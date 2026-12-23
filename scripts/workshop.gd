@@ -160,6 +160,7 @@ func _add_warehouse_door() -> void:
 	var door := StaticBody3D.new()
 	door.name = "WarehouseDoor"
 	door.position = Vector3(-1.4, 0.0, -6.78)
+	door.process_mode = Node.PROCESS_MODE_PAUSABLE
 	door.set_script(WAREHOUSE_DOOR_SCRIPT)
 	door.add_to_group("interactable")
 
@@ -245,6 +246,7 @@ func _add_street_door() -> void:
 	var door := StaticBody3D.new()
 	door.name = "StreetDoor"
 	door.position = Vector3(-1.4, 0.0, 6.78)
+	door.process_mode = Node.PROCESS_MODE_PAUSABLE
 	door.set_script(STREET_DOOR_SCRIPT)
 	door.add_to_group("interactable")
 
@@ -428,6 +430,7 @@ func _spawn_yarn_mountain() -> void:
 		for row in range(depth):
 			for column in range(width):
 				var ball := RigidBody3D.new()
+				ball.process_mode = Node.PROCESS_MODE_PAUSABLE
 				var ball_id := "yarn_%02d_%02d_%02d" % [layer, row, column]
 				ball.name = ball_id
 				ball.set_meta("save_id", ball_id)
@@ -1103,6 +1106,7 @@ func _restore_yarn_pile(saved_records: Array) -> void:
 
 func _create_saved_yarn(ball_id: String, ball_position: Vector3, ball_rotation: Vector3, color: Color, linear: Vector3, angular: Vector3) -> void:
 	var ball := RigidBody3D.new()
+	ball.process_mode = Node.PROCESS_MODE_PAUSABLE
 	ball.name = ball_id
 	ball.set_script(YARN_BALL_SCRIPT)
 	ball.set_meta("save_id", ball_id)
