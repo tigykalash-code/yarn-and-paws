@@ -4,9 +4,9 @@ A cozy first-person 3D crafting game about exploring a mountain of yarn, knittin
 
 ## Project status
 
-**Milestone 3 — Street, main menu, inventory slots, and world saving**
+**Milestone 4 — Enclosed level, illustrated menu, and first crochet mini-game**
 
-The playable prototype includes the workshop, warehouse, collectible physical yarn mountain, a bounded street outside the workshop, a title menu, color-stacked inventory slots, and JSON save/load. Saves include the player's position and view, opened doors, inventory, and the remaining yarn balls with their positions and velocities.
+The workshop, warehouse, and garden now have completed collision boundaries. The title screen uses a separate illustrated background with clickable menu areas. The workbench opens a first-person crochet mini-game: choose a yarn color, make five timed stitches, spend three matching yarn balls, and create a plush cat whose quality depends on timing. The hand and wooden crochet hook are visible in first person. Inventory, crafted toys, player position, opened doors, and the physical yarn pile are stored in the JSON save.
 
 ## Requirements
 
