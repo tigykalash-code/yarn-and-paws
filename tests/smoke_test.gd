@@ -27,8 +27,10 @@ func _run_smoke_tests() -> void:
 		return
 
 	game.call("_start_new_game")
-	game.set("yarn_inventory", [{"color": "f16699", "count": 2}])
-	game.call("_update_inventory_ui")
+	var sample_yarn_color := Color.from_string("#f16699", Color.WHITE)
+	game.call("_on_yarn_collected", sample_yarn_color)
+	game.call("_on_yarn_collected", sample_yarn_color)
+	print("Smoke inventory before save: ", game.get("yarn_inventory"))
 	player.global_position = Vector3(3.0, 0.04, 12.0)
 	player.rotation.y = 0.65
 
@@ -42,10 +44,12 @@ func _run_smoke_tests() -> void:
 	player.rotation.y = 0.0
 	warehouse_door.call("restore_closed")
 	street_door.call("restore_closed")
-	game.set("yarn_inventory", [])
+	var empty_inventory: Array[Dictionary] = []
+	game.set("yarn_inventory", empty_inventory)
 	game.call("_update_inventory_ui")
 
 	var loaded_ok: bool = bool(game.call("_load_game"))
+	print("Smoke inventory after load: ", game.get("yarn_inventory"), " total=", game.get("yarn_total"))
 	if not loaded_ok:
 		_fail("Save file could not be loaded.")
 		return
