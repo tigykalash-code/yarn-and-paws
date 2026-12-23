@@ -610,23 +610,55 @@ func _build_hud() -> void:
 	inventory_panel = _make_panel(
 		canvas,
 		"ИНВЕНТАРЬ",
-		"Собрано мотков: 0\n\nИсследуй ангар и собирай пряжу.",
-		Vector2(390, 230)
+		"Собрано мотков: 0",
+		Vector2(520, 430)
 	)
+	var inventory_content := inventory_panel.get_node("Content") as VBoxContainer
 	inventory_text_label = inventory_panel.get_node("Content/PanelBody") as Label
+	inventory_text_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	inventory_text_label.add_theme_font_size_override("font_size", 15)
+
+	inventory_slots = GridContainer.new()
+	inventory_slots.name = "YarnSlots"
+	inventory_slots.columns = 4
+	inventory_slots.add_theme_constant_override("h_separation", 10)
+	inventory_slots.add_theme_constant_override("v_separation", 10)
+	inventory_content.add_child(inventory_slots)
+	for slot_index in range(12):
+		var slot_panel := PanelContainer.new()
+		slot_panel.custom_minimum_size = Vector2(105, 82)
+		slot_panel.add_theme_stylebox_override("panel", _make_slot_style())
+		inventory_slots.add_child(slot_panel)
+
+		var slot_box := VBoxContainer.new()
+		slot_box.add_theme_constant_override("separation", 4)
+		slot_panel.add_child(slot_box)
+
+		var swatch := ColorRect.new()
+		swatch.custom_minimum_size = Vector2(70, 34)
+		swatch.color = Color(0.22, 0.20, 0.22)
+		slot_box.add_child(swatch)
+		inventory_slot_swatches.append(swatch)
+
+		var slot_label := Label.new()
+		slot_label.text = "Пусто"
+		slot_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		slot_label.add_theme_font_size_override("font_size", 13)
+		slot_box.add_child(slot_label)
+		inventory_slot_labels.append(slot_label)
 
 	pause_panel = PanelContainer.new()
 	pause_panel.name = "PausePanel"
 	pause_panel.set_anchors_preset(Control.PRESET_CENTER)
-	pause_panel.position = Vector2(-170, -150)
-	pause_panel.custom_minimum_size = Vector2(340, 300)
+	pause_panel.position = Vector2(-190, -205)
+	pause_panel.custom_minimum_size = Vector2(380, 410)
 	pause_panel.visible = false
 	pause_panel.process_mode = Node.PROCESS_MODE_ALWAYS
 	pause_panel.add_theme_stylebox_override("panel", _make_panel_style())
 	canvas.add_child(pause_panel)
 
 	var pause_box := VBoxContainer.new()
-	pause_box.add_theme_constant_override("separation", 14)
+	pause_box.add_theme_constant_override("separation", 12)
 	pause_panel.add_child(pause_box)
 
 	var pause_title := Label.new()
@@ -637,13 +669,95 @@ func _build_hud() -> void:
 
 	var resume_button := Button.new()
 	resume_button.text = "Продолжить"
+	resume_button.custom_minimum_size.y = 42
 	resume_button.pressed.connect(_toggle_pause)
 	pause_box.add_child(resume_button)
 
+	var save_button := Button.new()
+	save_button.text = "Сохранить игру"
+	save_button.custom_minimum_size.y = 42
+	save_button.pressed.connect(_save_from_pause)
+	pause_box.add_child(save_button)
+
+	var menu_button := Button.new()
+	menu_button.text = "Главное меню"
+	menu_button.custom_minimum_size.y = 42
+	menu_button.pressed.connect(_return_to_main_menu)
+	pause_box.add_child(menu_button)
+
 	var quit_button := Button.new()
 	quit_button.text = "Выйти из игры"
-	quit_button.pressed.connect(func() -> void: get_tree().quit())
+	quit_button.custom_minimum_size.y = 42
+	quit_button.pressed.connect(func() -> void:
+		_save_game()
+		get_tree().quit()
+	)
 	pause_box.add_child(quit_button)
+
+	main_menu_panel = PanelContainer.new()
+	main_menu_panel.name = "MainMenuPanel"
+	main_menu_panel.set_anchors_preset(Control.PRESET_CENTER)
+	main_menu_panel.position = Vector2(-260, -245)
+	main_menu_panel.custom_minimum_size = Vector2(520, 490)
+	main_menu_panel.visible = false
+	main_menu_panel.process_mode = Node.PROCESS_MODE_ALWAYS
+	main_menu_panel.add_theme_stylebox_override("panel", _make_panel_style())
+	canvas.add_child(main_menu_panel)
+
+	var menu_box := VBoxContainer.new()
+	menu_box.add_theme_constant_override("separation", 16)
+	main_menu_panel.add_child(menu_box)
+
+	var game_title := Label.new()
+	game_title.text = "YARN & PAWS"
+	game_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	game_title.add_theme_font_size_override("font_size", 36)
+	game_title.add_theme_color_override("font_color", Color(1.0, 0.84, 0.59))
+	menu_box.add_child(game_title)
+
+	var workshop_title := Label.new()
+	workshop_title.text = "МУР-МОТОК"
+	workshop_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	workshop_title.add_theme_font_size_override("font_size", 22)
+	menu_box.add_child(workshop_title)
+
+	var subtitle := Label.new()
+	subtitle.text = "Уютное приключение среди клубков пряжи"
+	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	subtitle.add_theme_font_size_override("font_size", 14)
+	menu_box.add_child(subtitle)
+
+	var new_game_button := Button.new()
+	new_game_button.text = "Новая игра"
+	new_game_button.custom_minimum_size.y = 48
+	new_game_button.pressed.connect(_start_new_game)
+	menu_box.add_child(new_game_button)
+
+	continue_button = Button.new()
+	continue_button.text = "Продолжить"
+	continue_button.custom_minimum_size.y = 48
+	continue_button.disabled = not FileAccess.file_exists(SAVE_PATH)
+	continue_button.pressed.connect(_continue_game)
+	menu_box.add_child(continue_button)
+
+	var menu_quit_button := Button.new()
+	menu_quit_button.text = "Выход"
+	menu_quit_button.custom_minimum_size.y = 44
+	menu_quit_button.pressed.connect(func() -> void: get_tree().quit())
+	menu_box.add_child(menu_quit_button)
+
+
+func _make_slot_style() -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.25, 0.20, 0.21, 0.96)
+	style.border_color = Color(0.55, 0.42, 0.38, 1.0)
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(8)
+	style.content_margin_left = 6
+	style.content_margin_right = 6
+	style.content_margin_top = 6
+	style.content_margin_bottom = 6
+	return style
 
 
 func _make_panel(parent: Node, title_text: String, body_text: String, panel_size: Vector2) -> PanelContainer:
