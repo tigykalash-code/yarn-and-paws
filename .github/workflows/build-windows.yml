@@ -5,6 +5,10 @@ on:
     branches: [main]
   workflow_dispatch:
 
+concurrency:
+  group: yarn-and-paws-windows-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -46,6 +50,12 @@ jobs:
         run: |
           set -euo pipefail
           "$GODOT_BIN" --headless --editor --path . --quit
+
+      - name: Run startup and save/load smoke tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$GODOT_BIN" --headless --path . --script res://tests/smoke_test.gd
 
       - name: Export Windows executable
         shell: bash
