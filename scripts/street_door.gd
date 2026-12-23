@@ -1,0 +1,42 @@
+extends StaticBody3D
+
+@onready var door_collision: CollisionShape3D = $CollisionShape3D
+
+var is_open: bool = false
+var is_moving: bool = false
+
+
+func get_interaction_text() -> String:
+	if is_open:
+		return "Дверь на улицу открыта"
+	return "ПКМ — выйти на улицу"
+
+
+func interact() -> String:
+	if is_open:
+		return "Дверь уже открыта. Можно выйти на улицу."
+	if is_moving:
+		return "Дверь открывается..."
+
+	is_open = true
+	is_moving = true
+	door_collision.set_deferred("disabled", true)
+	var tween := create_tween()
+	tween.set_trans(Tween.TRANS_CUBIC)
+	tween.set_ease(Tween.EASE_OUT)
+	tween.tween_property(self, "rotation:y", deg_to_rad(105.0), 0.7)
+	tween.finished.connect(func() -> void: is_moving = false)
+	return "Свежий воздух! Добро пожаловать на улицу."
+
+
+func restore_open() -> void:
+	is_open = true
+	rotation.y = deg_to_rad(105.0)
+	door_collision.disabled = true
+
+
+func restore_closed() -> void:
+	is_open = false
+	is_moving = false
+	rotation.y = 0.0
+	door_collision.disabled = false
