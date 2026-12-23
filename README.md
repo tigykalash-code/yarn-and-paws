@@ -30,7 +30,7 @@ Click the game window to capture the mouse again.
 
 Open the project.godot file in Godot 4.8 and press F6/F5, or use the included GitHub Actions workflow.
 
-The workflow builds a Windows x86_64 executable on every push to main. Download the `YarnAndPaws-Windows` artifact from the Actions run.
+The workflow can build a Windows x86_64 executable on pushes to main and on manual runs. To make the first build, open **Actions → Build Windows game → Run workflow**, select `main`, and press **Run workflow**. When the run finishes successfully, download the `YarnAndPaws-Windows` artifact from that run.
 
 ## Development approach
 
