@@ -239,6 +239,169 @@ func _build_warehouse() -> void:
 			_add_box(self, "Warehouse rack upright", Vector3(rack_x, 2.45, rack_z), Vector3(0.16, 4.9, 0.16), Color(0.34, 0.29, 0.26))
 
 
+
+func _add_street_door() -> void:
+	var door := StaticBody3D.new()
+	door.name = "StreetDoor"
+	door.position = Vector3(-1.4, 0.0, 6.78)
+	door.set_script(STREET_DOOR_SCRIPT)
+	door.add_to_group("interactable")
+
+	var collision := CollisionShape3D.new()
+	collision.name = "CollisionShape3D"
+	collision.position = Vector3(1.4, 1.62, 0.0)
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(2.8, 3.2, 0.22)
+	collision.shape = shape
+	door.add_child(collision)
+
+	var panel := MeshInstance3D.new()
+	panel.position = Vector3(1.4, 1.62, 0.0)
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(2.8, 3.2, 0.22)
+	panel.mesh = mesh
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color(0.48, 0.29, 0.23)
+	material.roughness = 0.9
+	panel.material_override = material
+	door.add_child(panel)
+
+	var handle := MeshInstance3D.new()
+	handle.position = Vector3(2.48, 1.6, 0.16)
+	var handle_mesh := SphereMesh.new()
+	handle_mesh.radius = 0.09
+	handle_mesh.height = 0.18
+	handle.mesh = handle_mesh
+	var handle_material := StandardMaterial3D.new()
+	handle_material.albedo_color = Color(0.95, 0.76, 0.4)
+	handle.material_override = handle_material
+	door.add_child(handle)
+	add_child(door)
+
+
+func _build_street() -> void:
+	# A small, enclosed street outside the workshop. Collision walls keep the player in the level.
+	_add_box(self, "Street ground", Vector3(0, -0.22, 24.3), Vector3(34, 0.44, 34.6), Color(0.76, 0.70, 0.61))
+	_add_box(self, "Street walking path", Vector3(0, 0.015, 24.0), Vector3(5.2, 0.035, 33.5), Color(0.61, 0.62, 0.59))
+	_add_box(self, "Left path curb", Vector3(-2.75, 0.055, 24.0), Vector3(0.16, 0.11, 33.5), Color(0.87, 0.82, 0.71))
+	_add_box(self, "Right path curb", Vector3(2.75, 0.055, 24.0), Vector3(0.16, 0.11, 33.5), Color(0.87, 0.82, 0.71))
+
+	# Solid map boundaries; the front remains open through the workshop door.
+	_add_box(self, "Street boundary left", Vector3(-17.0, 1.2, 24.2), Vector3(0.4, 2.4, 34.4), Color(0.62, 0.58, 0.51))
+	_add_box(self, "Street boundary right", Vector3(17.0, 1.2, 24.2), Vector3(0.4, 2.4, 34.4), Color(0.62, 0.58, 0.51))
+	_add_box(self, "Street boundary back", Vector3(0, 1.2, 41.4), Vector3(34.4, 2.4, 0.4), Color(0.62, 0.58, 0.51))
+
+	# Fence rails soften the hard boundary and make the end of the playable area readable.
+	for side in [-1.0, 1.0]:
+		var fence_x: float = side * 16.55
+		for rail_y in [0.55, 1.05, 1.55]:
+			_add_box(self, "Street fence rail", Vector3(fence_x, rail_y, 24.0), Vector3(0.16, 0.12, 33.0), Color(0.43, 0.32, 0.25))
+		for post_index in range(9):
+			var post_z: float = 8.5 + float(post_index) * 3.85
+			_add_box(self, "Street fence post", Vector3(fence_x, 0.85, post_z), Vector3(0.22, 1.7, 0.22), Color(0.38, 0.27, 0.22))
+
+	for tree_z in [12.0, 23.0, 34.0]:
+		_add_street_tree(Vector3(-12.0, 0.0, tree_z), Color(0.42, 0.63, 0.43))
+		_add_street_tree(Vector3(12.0, 0.0, tree_z + 1.4), Color(0.54, 0.68, 0.46))
+
+	for lamp_z in [13.0, 25.0, 36.0]:
+		_add_street_lamp(Vector3(-5.0, 0.0, lamp_z))
+		_add_street_lamp(Vector3(5.0, 0.0, lamp_z + 5.0))
+
+	_add_street_bench(Vector3(-7.2, 0.0, 18.0))
+	_add_street_bench(Vector3(7.2, 0.0, 30.0))
+	_add_flower_bed(Vector3(-10.0, 0.0, 18.0), Color(0.92, 0.49, 0.58))
+	_add_flower_bed(Vector3(10.0, 0.0, 31.0), Color(0.94, 0.74, 0.38))
+
+	var street_sign := Label3D.new()
+	street_sign.text = "МУР-МОТОК"
+	street_sign.position = Vector3(0.0, 3.65, 7.24)
+	street_sign.rotation_degrees.y = 180.0
+	street_sign.font_size = 54
+	street_sign.outline_size = 9
+	street_sign.modulate = Color(1.0, 0.84, 0.56)
+	street_sign.outline_modulate = Color(0.25, 0.15, 0.12)
+	add_child(street_sign)
+
+
+func _add_street_tree(tree_position: Vector3, leaf_color: Color) -> void:
+	var trunk := MeshInstance3D.new()
+	trunk.position = tree_position + Vector3(0.0, 1.0, 0.0)
+	var trunk_mesh := CylinderMesh.new()
+	trunk_mesh.top_radius = 0.22
+	trunk_mesh.bottom_radius = 0.34
+	trunk_mesh.height = 2.0
+	trunk.mesh = trunk_mesh
+	var trunk_material := StandardMaterial3D.new()
+	trunk_material.albedo_color = Color(0.42, 0.27, 0.19)
+	trunk_material.roughness = 1.0
+	trunk.material_override = trunk_material
+	add_child(trunk)
+
+	for canopy_offset in [Vector3(0, 2.5, 0), Vector3(-0.55, 2.15, 0.15), Vector3(0.55, 2.2, -0.12)]:
+		var canopy := MeshInstance3D.new()
+		canopy.position = tree_position + canopy_offset
+		var canopy_mesh := SphereMesh.new()
+		canopy_mesh.radius = 1.0
+		canopy_mesh.height = 1.8
+		canopy_mesh.radial_segments = 16
+		canopy_mesh.rings = 10
+		canopy.mesh = canopy_mesh
+		var canopy_material := StandardMaterial3D.new()
+		canopy_material.albedo_color = leaf_color
+		canopy_material.roughness = 1.0
+		canopy.material_override = canopy_material
+		add_child(canopy)
+
+
+func _add_street_lamp(lamp_position: Vector3) -> void:
+	_add_box(self, "Street lamp post", lamp_position + Vector3(0, 2.0, 0), Vector3(0.16, 4.0, 0.16), Color(0.25, 0.25, 0.27))
+	_add_box(self, "Street lamp arm", lamp_position + Vector3(0.38, 3.85, 0), Vector3(0.9, 0.12, 0.12), Color(0.25, 0.25, 0.27))
+	var globe := MeshInstance3D.new()
+	globe.position = lamp_position + Vector3(0.77, 3.72, 0)
+	var globe_mesh := SphereMesh.new()
+	globe_mesh.radius = 0.3
+	globe_mesh.height = 0.6
+	globe.mesh = globe_mesh
+	var globe_material := StandardMaterial3D.new()
+	globe_material.albedo_color = Color(1.0, 0.87, 0.62)
+	globe_material.emission_enabled = true
+	globe_material.emission = Color(1.0, 0.72, 0.4)
+	globe_material.emission_energy_multiplier = 0.8
+	globe.material_override = globe_material
+	add_child(globe)
+
+	var light := OmniLight3D.new()
+	light.position = globe.position
+	light.light_color = Color(1.0, 0.78, 0.54)
+	light.light_energy = 0.6
+	light.omni_range = 7.0
+	add_child(light)
+
+
+func _add_street_bench(bench_position: Vector3) -> void:
+	_add_box(self, "Street bench seat", bench_position + Vector3(0, 0.62, 0), Vector3(2.0, 0.18, 0.7), Color(0.55, 0.34, 0.25))
+	_add_box(self, "Street bench back", bench_position + Vector3(0, 1.12, -0.28), Vector3(2.0, 0.85, 0.16), Color(0.62, 0.40, 0.29))
+	for leg_x in [-0.78, 0.78]:
+		_add_box(self, "Street bench leg", bench_position + Vector3(leg_x, 0.3, 0), Vector3(0.13, 0.6, 0.13), Color(0.28, 0.27, 0.27))
+
+
+func _add_flower_bed(bed_position: Vector3, flower_color: Color) -> void:
+	_add_box(self, "Flower bed planter", bed_position + Vector3(0, 0.25, 0), Vector3(2.4, 0.5, 1.2), Color(0.53, 0.36, 0.27))
+	for flower_index in range(7):
+		var flower := MeshInstance3D.new()
+		flower.position = bed_position + Vector3(-0.9 + float(flower_index) * 0.3, 0.62, 0.0)
+		var flower_mesh := SphereMesh.new()
+		flower_mesh.radius = 0.18
+		flower_mesh.height = 0.18
+		flower.mesh = flower_mesh
+		var flower_material := StandardMaterial3D.new()
+		flower_material.albedo_color = flower_color if flower_index % 2 == 0 else Color(0.95, 0.82, 0.49)
+		flower_material.roughness = 0.9
+		flower.material_override = flower_material
+		add_child(flower)
+
+
 func _spawn_yarn_mountain() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 24731
