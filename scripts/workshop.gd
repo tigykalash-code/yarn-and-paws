@@ -1127,11 +1127,12 @@ func _finish_crafted_toy() -> void:
 	}
 	crafted_toys.append(toy_data)
 	_spawn_crafted_toy(selected_craft_color, quality)
-	craft_status_label.text = "Готово! Ты связал котика. Качество: %s.\nВсего игрушек: %d." % [quality, crafted_toys.size()]
-	craft_progress_label.text = "Игрушка готова! Точные петли: %d из 5." % craft_accuracy_score
+	var final_accuracy := craft_accuracy_score
 	craft_loop_count = 0
 	craft_accuracy_score = 0
 	_refresh_crafting_options()
+	craft_status_label.text = "Готово! Ты связал котика. Качество: %s.\nВсего игрушек: %d." % [quality, crafted_toys.size()]
+	craft_progress_label.text = "Игрушка готова! Точные петли: %d из 5." % final_accuracy
 	_save_game()
 
 
@@ -1240,6 +1241,8 @@ func _on_yarn_collected(yarn_color: Color) -> void:
 
 	yarn_total = _get_inventory_total()
 	_update_inventory_ui()
+	if craft_panel != null and crafting_open:
+		_refresh_crafting_options()
 	call_deferred("_save_game")
 
 
@@ -1270,7 +1273,11 @@ func _update_inventory_ui() -> void:
 func _show_main_menu() -> void:
 	in_main_menu = true
 	inventory_open = false
+	crafting_open = false
+	craft_panel.visible = false
 	get_tree().paused = true
+	if player != null:
+		player.process_mode = Node.PROCESS_MODE_PAUSABLE
 	main_menu_panel.visible = true
 	pause_panel.visible = false
 	inventory_panel.visible = false
@@ -1280,18 +1287,24 @@ func _show_main_menu() -> void:
 
 func _enter_game() -> void:
 	in_main_menu = false
+	crafting_open = false
 	main_menu_panel.visible = false
 	pause_panel.visible = false
 	inventory_panel.visible = false
+	craft_panel.visible = false
 	inventory_open = false
+	if player != null:
+		player.process_mode = Node.PROCESS_MODE_PAUSABLE
 	get_tree().paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
 func _start_new_game() -> void:
 	yarn_inventory.clear()
+	crafted_toys.clear()
 	yarn_total = 0
 	_update_inventory_ui()
+	_restore_crafted_toys()
 	_clear_yarn_pile()
 	_spawn_yarn_mountain()
 
@@ -1365,6 +1378,7 @@ func _save_game() -> void:
 		"version": 1,
 		"yarn_total": yarn_total,
 		"inventory": yarn_inventory.duplicate(true),
+		"crafted_toys": crafted_toys.duplicate(true),
 		"remaining_yarn": remaining_yarn,
 		"player_position": _vector_to_array(player.global_position),
 		"player_yaw": player.rotation.y,
@@ -1406,6 +1420,13 @@ func _load_game() -> bool:
 					yarn_inventory.append({"color": color_key, "count": count})
 	yarn_total = _get_inventory_total()
 	_update_inventory_ui()
+	crafted_toys.clear()
+	var saved_toys: Variant = data.get("crafted_toys", [])
+	if saved_toys is Array:
+		for raw_toy in saved_toys:
+			if raw_toy is Dictionary:
+				crafted_toys.append(raw_toy.duplicate(true))
+	_restore_crafted_toys()
 
 	var saved_yarn: Variant = data.get("remaining_yarn", [])
 	if saved_yarn is Array:
@@ -1523,6 +1544,10 @@ func _process(delta: float) -> void:
 		message_time_left -= delta
 		if message_time_left <= 0.0:
 			message_label.visible = false
+
+	if crafting_open and craft_meter != null:
+		craft_meter_phase += delta * 2.1
+		craft_meter.value = (sin(craft_meter_phase) + 1.0) * 0.5
 
 	if not in_main_menu and not get_tree().paused:
 		autosave_time += delta
