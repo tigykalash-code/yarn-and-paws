@@ -932,6 +932,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	if in_main_menu:
 		return
 
+	if crafting_open:
+		if event.is_action_pressed("pause") and not event.is_echo():
+			_close_crafting()
+			get_viewport().set_input_as_handled()
+		return
+
 	if event.is_action_pressed("pause") and not event.is_echo():
 		if inventory_open:
 			_toggle_inventory()
@@ -957,7 +963,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _toggle_inventory() -> void:
-	if get_tree().paused:
+	if get_tree().paused or crafting_open:
 		return
 	inventory_open = not inventory_open
 	inventory_panel.visible = inventory_open
@@ -965,6 +971,8 @@ func _toggle_inventory() -> void:
 
 
 func _toggle_pause() -> void:
+	if crafting_open:
+		return
 	var should_pause := not get_tree().paused
 	get_tree().paused = should_pause
 	pause_panel.visible = should_pause
@@ -976,6 +984,238 @@ func _toggle_pause() -> void:
 
 func _on_door_state_changed() -> void:
 	call_deferred("_save_game")
+
+
+
+func _on_crafting_requested() -> void:
+	if in_main_menu or get_tree().paused:
+		return
+	crafting_open = true
+	inventory_open = false
+	inventory_panel.visible = false
+	pause_panel.visible = false
+	craft_panel.visible = true
+	craft_loop_count = 0
+	craft_accuracy_score = 0
+	craft_progress_label.text = "Петель: 0 / 5   •   Точные попадания: 0"
+	craft_status_label.text = "Для игрушки нужно 3 мотка пряжи одного цвета."
+	craft_button.text = "Сделать петлю"
+	_refresh_crafting_options()
+	get_tree().paused = true
+	player.process_mode = Node.PROCESS_MODE_ALWAYS
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func _close_crafting() -> void:
+	crafting_open = false
+	craft_panel.visible = false
+	get_tree().paused = false
+	player.process_mode = Node.PROCESS_MODE_PAUSABLE
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _refresh_crafting_options() -> void:
+	if craft_yarn_option == null:
+		return
+	var previous_color := selected_craft_color
+	craft_yarn_option.clear()
+	var selected_index := -1
+	for entry in yarn_inventory:
+		var color_key := str(entry.get("color", "ffffff")).trim_prefix("#")
+		var count := int(entry.get("count", 0))
+		var display_color := Color.from_string("#" + color_key, Color.WHITE)
+		var color_name := "цвет #%s" % color_key.to_upper()
+		if display_color.r > 0.75 and display_color.g < 0.65:
+			color_name = "розовая"
+		elif display_color.r > 0.78 and display_color.g > 0.62 and display_color.b < 0.62:
+			color_name = "персиковая"
+		elif display_color.g > display_color.r and display_color.g > display_color.b:
+			color_name = "зелёная"
+		elif display_color.b > display_color.r and display_color.b > display_color.g:
+			color_name = "голубая"
+		craft_yarn_option.add_item("%s × %d" % [color_name, count])
+		var item_index := craft_yarn_option.item_count - 1
+		craft_yarn_option.set_item_metadata(item_index, color_key)
+		if color_key == previous_color:
+			selected_index = item_index
+
+	if craft_yarn_option.item_count == 0:
+		selected_craft_color = ""
+		craft_button.disabled = true
+		craft_status_label.text = "Пока нет пряжи. Сначала собери хотя бы 3 мотка одного цвета."
+		return
+
+	if selected_index < 0:
+		selected_index = 0
+	craft_yarn_option.select(selected_index)
+	selected_craft_color = str(craft_yarn_option.get_item_metadata(selected_index))
+	_on_craft_color_selected(selected_index)
+
+
+func _on_craft_color_selected(index: int) -> void:
+	if index < 0 or index >= craft_yarn_option.item_count:
+		return
+	selected_craft_color = str(craft_yarn_option.get_item_metadata(index))
+	var available := _get_yarn_count(selected_craft_color)
+	craft_button.disabled = available < 3
+	if available < 3:
+		craft_status_label.text = "Нужно 3 мотка выбранного цвета. Сейчас есть: %d." % available
+	else:
+		craft_status_label.text = "Пряжа готова! Поймай зелёную зону пять раз."
+	
+
+func _get_yarn_count(color_key: String) -> int:
+	for entry in yarn_inventory:
+		if str(entry.get("color", "")).trim_prefix("#") == color_key.trim_prefix("#"):
+			return int(entry.get("count", 0))
+	return 0
+
+
+func _remove_yarn(color_key: String, amount: int) -> bool:
+	if _get_yarn_count(color_key) < amount:
+		return false
+	for index in range(yarn_inventory.size() - 1, -1, -1):
+		if str(yarn_inventory[index].get("color", "")).trim_prefix("#") == color_key.trim_prefix("#"):
+			var remaining := int(yarn_inventory[index].get("count", 0)) - amount
+			if remaining <= 0:
+				yarn_inventory.remove_at(index)
+			else:
+				yarn_inventory[index]["count"] = remaining
+			break
+	_update_inventory_ui()
+	return true
+
+
+func _craft_stitch() -> void:
+	if selected_craft_color.is_empty() or _get_yarn_count(selected_craft_color) < 3:
+		craft_button.disabled = true
+		craft_status_label.text = "Не хватает пряжи: нужно 3 мотка одного цвета."
+		return
+
+	if craft_loop_count == 0:
+		craft_accuracy_score = 0
+		craft_status_label.text = "Вяжем! Нажимай в зелёной зоне, чтобы получить качество выше."
+	var meter_value := craft_meter.value
+	if meter_value >= 0.70 and meter_value <= 0.86:
+		craft_accuracy_score += 1
+	if player.has_method("play_crochet_action"):
+		player.call("play_crochet_action")
+	craft_loop_count += 1
+	craft_progress_label.text = "Петель: %d / 5   •   Точные попадания: %d" % [craft_loop_count, craft_accuracy_score]
+
+	if craft_loop_count >= 5:
+		_finish_crafted_toy()
+
+
+func _finish_crafted_toy() -> void:
+	if not _remove_yarn(selected_craft_color, 3):
+		craft_status_label.text = "Не хватает пряжи, чтобы закончить игрушку."
+		craft_loop_count = 0
+		craft_accuracy_score = 0
+		return
+
+	var quality := "Простое"
+	if craft_accuracy_score >= 4:
+		quality = "Отличное"
+	elif craft_accuracy_score >= 2:
+		quality = "Хорошее"
+
+	var toy_data: Dictionary = {
+		"name": "Вязаный котик",
+		"color": selected_craft_color,
+		"quality": quality
+	}
+	crafted_toys.append(toy_data)
+	_spawn_crafted_toy(selected_craft_color, quality)
+	craft_status_label.text = "Готово! Ты связал котика. Качество: %s.\nВсего игрушек: %d." % [quality, crafted_toys.size()]
+	craft_progress_label.text = "Игрушка готова! Точные петли: %d из 5." % craft_accuracy_score
+	craft_loop_count = 0
+	craft_accuracy_score = 0
+	_refresh_crafting_options()
+	_save_game()
+
+
+func _spawn_crafted_toy(color_key: String, quality: String) -> void:
+	var toy_root := Node3D.new()
+	toy_root.name = "CraftedCat_%03d" % crafted_toys.size()
+	toy_root.position = Vector3(1.15, 1.16, -0.95)
+	toy_root.add_to_group("crafted_toys")
+	var yarn_color := Color.from_string("#" + color_key.trim_prefix("#"), Color(0.9, 0.55, 0.65))
+	var yarn_material := StandardMaterial3D.new()
+	yarn_material.albedo_color = yarn_color
+	yarn_material.roughness = 1.0
+
+	var body := MeshInstance3D.new()
+	var body_mesh := SphereMesh.new()
+	body_mesh.radius = 0.24
+	body_mesh.height = 0.46
+	body.mesh = body_mesh
+	body.scale = Vector3(1.0, 1.0, 0.86)
+	body.position = Vector3(0.0, 0.25, 0.0)
+	body.material_override = yarn_material
+	toy_root.add_child(body)
+
+	var head := MeshInstance3D.new()
+	var head_mesh := SphereMesh.new()
+	head_mesh.radius = 0.22
+	head_mesh.height = 0.42
+	head.mesh = head_mesh
+	head.position = Vector3(0.0, 0.58, -0.02)
+	head.material_override = yarn_material
+	toy_root.add_child(head)
+
+	for side in [-1.0, 1.0]:
+		var ear := MeshInstance3D.new()
+		var ear_mesh := CylinderMesh.new()
+		ear_mesh.top_radius = 0.015
+		ear_mesh.bottom_radius = 0.09
+		ear_mesh.height = 0.20
+		ear_mesh.radial_segments = 12
+		ear.mesh = ear_mesh
+		ear.position = Vector3(side * 0.13, 0.79, -0.02)
+		ear.rotation.z = side * deg_to_rad(-12.0)
+		ear.material_override = yarn_material
+		toy_root.add_child(ear)
+
+	var face_material := StandardMaterial3D.new()
+	face_material.albedo_color = Color(0.22, 0.18, 0.20)
+	for side in [-1.0, 1.0]:
+		var eye := MeshInstance3D.new()
+		var eye_mesh := SphereMesh.new()
+		eye_mesh.radius = 0.025
+		eye_mesh.height = 0.05
+		eye.mesh = eye_mesh
+		eye.position = Vector3(side * 0.075, 0.60, -0.215)
+		eye.material_override = face_material
+		toy_root.add_child(eye)
+
+	var nose := MeshInstance3D.new()
+	var nose_mesh := SphereMesh.new()
+	nose_mesh.radius = 0.026
+	nose_mesh.height = 0.035
+	nose.mesh = nose_mesh
+	nose.position = Vector3(0.0, 0.545, -0.23)
+	var nose_material := StandardMaterial3D.new()
+	nose_material.albedo_color = Color(0.95, 0.59, 0.64)
+	nose.material_override = nose_material
+	toy_root.add_child(nose)
+
+	var quality_label := Label3D.new()
+	quality_label.text = quality
+	quality_label.position = Vector3(0.0, 1.0, 0.0)
+	quality_label.font_size = 26
+	quality_label.outline_size = 5
+	quality_label.modulate = Color(1.0, 0.91, 0.73)
+	quality_label.outline_modulate = Color(0.24, 0.16, 0.16)
+	toy_root.add_child(quality_label)
+	add_child(toy_root)
+
+
+func _restore_crafted_toys() -> void:
+	for node in get_tree().get_nodes_in_group("crafted_toys"):
+		node.queue_free()
+	for toy in crafted_toys:
+		_spawn_crafted_toy(str(toy.get("color", "e88da8")), str(toy.get("quality", "Простое")))
 
 func _on_prompt_changed(text: String) -> void:
 	prompt_label.text = text
