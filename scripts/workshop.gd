@@ -686,6 +686,64 @@ func _build_hud() -> void:
 		slot_box.add_child(slot_label)
 		inventory_slot_labels.append(slot_label)
 
+	craft_panel = _make_panel(
+		canvas,
+		"ВЯЖЕМ КОТИКА",
+		"Для игрушки нужно 3 мотка пряжи одного цвета.",
+		Vector2(520, 410)
+	)
+	var craft_content := craft_panel.get_node("Content") as VBoxContainer
+	craft_status_label = craft_panel.get_node("Content/PanelBody") as Label
+	craft_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	craft_status_label.add_theme_font_size_override("font_size", 15)
+
+	var yarn_select_label := Label.new()
+	yarn_select_label.text = "Выбери цвет пряжи:"
+	yarn_select_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	craft_content.add_child(yarn_select_label)
+
+	craft_yarn_option = OptionButton.new()
+	craft_yarn_option.custom_minimum_size = Vector2(300, 42)
+	craft_yarn_option.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	craft_yarn_option.item_selected.connect(_on_craft_color_selected)
+	craft_content.add_child(craft_yarn_option)
+
+	var timing_hint := Label.new()
+	timing_hint.text = "Нажимай «Сделать петлю», когда шкала будет в зелёной зоне (70–86%)."
+	timing_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	timing_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	timing_hint.add_theme_font_size_override("font_size", 14)
+	craft_content.add_child(timing_hint)
+
+	craft_meter = ProgressBar.new()
+	craft_meter.min_value = 0.0
+	craft_meter.max_value = 1.0
+	craft_meter.value = 0.0
+	craft_meter.show_percentage = false
+	craft_meter.custom_minimum_size = Vector2(420, 24)
+	craft_meter.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	craft_content.add_child(craft_meter)
+
+	craft_progress_label = Label.new()
+	craft_progress_label.text = "Петель: 0 / 5   •   Точные попадания: 0"
+	craft_progress_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	craft_progress_label.add_theme_font_size_override("font_size", 15)
+	craft_content.add_child(craft_progress_label)
+
+	craft_button = Button.new()
+	craft_button.text = "Сделать петлю"
+	craft_button.custom_minimum_size = Vector2(300, 48)
+	craft_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	craft_button.pressed.connect(_craft_stitch)
+	craft_content.add_child(craft_button)
+
+	var close_craft_button := Button.new()
+	close_craft_button.text = "Закончить вязание"
+	close_craft_button.custom_minimum_size = Vector2(300, 40)
+	close_craft_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	close_craft_button.pressed.connect(_close_crafting)
+	craft_content.add_child(close_craft_button)
+
 	pause_panel = PanelContainer.new()
 	pause_panel.name = "PausePanel"
 	pause_panel.set_anchors_preset(Control.PRESET_CENTER)
