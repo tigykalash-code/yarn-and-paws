@@ -302,7 +302,7 @@ func _spawn_yarn_mountain() -> void:
 					band.material_override = band_material
 					ball.add_child(band)
 
-				ball.collected.connect(_on_yarn_collected)
+				ball.connect("collected", _on_yarn_collected)
 				add_child(ball)
 
 
