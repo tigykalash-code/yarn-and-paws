@@ -203,11 +203,11 @@ func _add_yarn_ball(ball_position: Vector3, radius: float, color: Color) -> void
 
 
 func _spawn_player() -> void:
-	player = PLAYER_SCENE.instantiate()
+	player = PLAYER_SCENE.instantiate() as CharacterBody3D
 	player.process_mode = Node.PROCESS_MODE_PAUSABLE
 	player.position = Vector3(0, 0.04, 4.7)
 	add_child(player)
-	player.prompt_changed.connect(_on_prompt_changed)
+	player.connect("prompt_changed", _on_prompt_changed)
 
 
 func _build_hud() -> void:
@@ -302,7 +302,7 @@ func _build_hud() -> void:
 	pause_box.add_child(quit_button)
 
 
-func _make_panel(parent: Control, title_text: String, body_text: String, panel_size: Vector2) -> PanelContainer:
+func _make_panel(parent: Node, title_text: String, body_text: String, panel_size: Vector2) -> PanelContainer:
 	var panel := PanelContainer.new()
 	panel.set_anchors_preset(Control.PRESET_CENTER)
 	panel.position = -panel_size * 0.5
@@ -361,7 +361,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	if event.is_action_pressed("interact_mouse") and not event.is_echo():
 		if not get_tree().paused and not inventory_open and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-			_show_message(player.try_interact())
+			_show_message(str(player.call("try_interact")))
 			get_viewport().set_input_as_handled()
 		return
 
