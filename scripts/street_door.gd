@@ -1,5 +1,7 @@
 extends StaticBody3D
 
+signal door_state_changed
+
 @onready var door_collision: CollisionShape3D = $CollisionShape3D
 
 var is_open: bool = false
@@ -20,6 +22,7 @@ func interact() -> String:
 
 	is_open = true
 	is_moving = true
+	door_state_changed.emit()
 	door_collision.set_deferred("disabled", true)
 	var tween := create_tween()
 	tween.set_trans(Tween.TRANS_CUBIC)
