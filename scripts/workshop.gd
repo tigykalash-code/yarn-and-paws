@@ -1214,6 +1214,7 @@ func _spawn_crafted_toy(color_key: String, quality: String) -> void:
 
 func _restore_crafted_toys() -> void:
 	for node in get_tree().get_nodes_in_group("crafted_toys"):
+		node.remove_from_group("crafted_toys")
 		node.queue_free()
 	for toy in crafted_toys:
 		_spawn_crafted_toy(str(toy.get("color", "e88da8")), str(toy.get("quality", "Простое")))
