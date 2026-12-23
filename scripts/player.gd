@@ -21,6 +21,8 @@ var _standing_camera_height: float = 1.58
 var _crouching_camera_height: float = 1.08
 var _standing_capsule_height: float = 1.8
 var _crouching_capsule_height: float = 1.25
+var tool_rig: Node3D
+var tool_tween: Tween
 
 
 func _ready() -> void:
@@ -29,6 +31,7 @@ func _ready() -> void:
 	if capsule != null:
 		collision_shape.shape = capsule.duplicate()
 	interaction_ray.add_exception(self)
+	_create_first_person_crochet_hook()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -109,3 +112,81 @@ func try_interact() -> String:
 		return str(target.interact())
 
 	return "С этим предметом пока нельзя взаимодействовать."
+
+
+
+func _create_first_person_crochet_hook() -> void:
+	tool_rig = Node3D.new()
+	tool_rig.name = "FirstPersonCrochetHook"
+	tool_rig.position = Vector3(0.28, -0.34, -0.62)
+	camera.add_child(tool_rig)
+
+	var sleeve := MeshInstance3D.new()
+	sleeve.name = "Sleeve"
+	var sleeve_mesh := CapsuleMesh.new()
+	sleeve_mesh.radius = 0.105
+	sleeve_mesh.height = 0.46
+	sleeve.mesh = sleeve_mesh
+	sleeve.position = Vector3(-0.06, -0.16, 0.06)
+	sleeve.rotation.z = deg_to_rad(-38.0)
+	var sleeve_material := StandardMaterial3D.new()
+	sleeve_material.albedo_color = Color(0.77, 0.52, 0.63)
+	sleeve_material.roughness = 0.92
+	sleeve.material_override = sleeve_material
+	tool_rig.add_child(sleeve)
+
+	var hand := MeshInstance3D.new()
+	hand.name = "Hand"
+	var hand_mesh := SphereMesh.new()
+	hand_mesh.radius = 0.125
+	hand_mesh.height = 0.25
+	hand_mesh.radial_segments = 18
+	hand_mesh.rings = 10
+	hand.mesh = hand_mesh
+	hand.position = Vector3(0.10, 0.025, -0.01)
+	var hand_material := StandardMaterial3D.new()
+	hand_material.albedo_color = Color(0.91, 0.68, 0.55)
+	hand_material.roughness = 0.95
+	hand.material_override = hand_material
+	tool_rig.add_child(hand)
+
+	var hook := MeshInstance3D.new()
+	hook.name = "WoodenCrochetHook"
+	var hook_mesh := CylinderMesh.new()
+	hook_mesh.top_radius = 0.018
+	hook_mesh.bottom_radius = 0.028
+	hook_mesh.height = 0.48
+	hook_mesh.radial_segments = 10
+	hook.mesh = hook_mesh
+	hook.position = Vector3(0.22, 0.10, -0.12)
+	hook.rotation.z = deg_to_rad(-32.0)
+	var hook_material := StandardMaterial3D.new()
+	hook_material.albedo_color = Color(0.75, 0.43, 0.22)
+	hook_material.roughness = 0.82
+	hook.material_override = hook_material
+	tool_rig.add_child(hook)
+
+	var hook_tip := MeshInstance3D.new()
+	hook_tip.name = "CrochetHookTip"
+	var tip_mesh := SphereMesh.new()
+	tip_mesh.radius = 0.035
+	tip_mesh.height = 0.07
+	tip_mesh.radial_segments = 12
+	tip_mesh.rings = 8
+	hook_tip.mesh = tip_mesh
+	hook_tip.position = Vector3(0.345, 0.305, -0.12)
+	hook_tip.scale = Vector3(0.75, 1.2, 0.75)
+	hook_tip.material_override = hook_material
+	tool_rig.add_child(hook_tip)
+
+
+func play_crochet_action() -> void:
+	if tool_rig == null:
+		return
+	if tool_tween != null and tool_tween.is_running():
+		tool_tween.kill()
+	tool_rig.rotation = Vector3.ZERO
+	tool_tween = create_tween()
+	tool_tween.tween_property(tool_rig, "rotation:z", deg_to_rad(-12.0), 0.11)
+	tool_tween.tween_property(tool_rig, "rotation:z", deg_to_rad(6.0), 0.10)
+	tool_tween.tween_property(tool_rig, "rotation:z", 0.0, 0.12)
