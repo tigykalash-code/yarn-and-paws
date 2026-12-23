@@ -4,9 +4,9 @@ A cozy first-person 3D crafting game about exploring a mountain of yarn, knittin
 
 ## Project status
 
-**Milestone 1 — Workshop blockout and first-person movement**
+**Milestone 2 — Connected warehouse and physical yarn mountain**
 
-This is an early playable prototype. The workshop currently uses simple pastel 3D shapes; polished cartoon models, textures, the warehouse, street, crafting, customers, and saving will be added in later milestones.
+The playable prototype now includes the workshop, an opening warehouse door, a large connected hangar, and a physics-based pile of collectible yarn balls. Right-click a yarn ball to collect it; the inventory counter tracks the total. The mountain is an early blockout and will receive better models, yarn colors, and more refined collapse behavior in later milestones. The outdoor street, crafting, customers, character editor, and persistent world saves are still planned.
 
 ## Requirements
 
