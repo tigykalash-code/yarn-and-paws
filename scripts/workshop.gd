@@ -204,6 +204,7 @@ func _add_yarn_ball(ball_position: Vector3, radius: float, color: Color) -> void
 
 func _spawn_player() -> void:
 	player = PLAYER_SCENE.instantiate()
+	player.process_mode = Node.PROCESS_MODE_PAUSABLE
 	player.position = Vector3(0, 0.04, 4.7)
 	add_child(player)
 	player.prompt_changed.connect(_on_prompt_changed)
