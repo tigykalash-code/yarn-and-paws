@@ -806,6 +806,9 @@ func _make_panel_style() -> StyleBoxFlat:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if in_main_menu:
+		return
+
 	if event.is_action_pressed("pause") and not event.is_echo():
 		if inventory_open:
 			_toggle_inventory()
@@ -831,6 +834,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _toggle_inventory() -> void:
+	if get_tree().paused:
+		return
 	inventory_open = not inventory_open
 	inventory_panel.visible = inventory_open
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if inventory_open else Input.MOUSE_MODE_CAPTURED
@@ -856,10 +861,294 @@ func _show_message(text: String) -> void:
 	message_time_left = 3.2
 
 
-func _on_yarn_collected(_color: Color) -> void:
-	yarn_total += 1
+func _on_yarn_collected(yarn_color: Color) -> void:
+	var color_key := yarn_color.to_html(false)
+	var found := false
+	for index in range(yarn_inventory.size()):
+		if str(yarn_inventory[index].get("color", "")) == color_key:
+			yarn_inventory[index]["count"] = int(yarn_inventory[index].get("count", 0)) + 1
+			found = true
+			break
+	if not found:
+		yarn_inventory.append({"color": color_key, "count": 1})
+
+	yarn_total = _get_inventory_total()
+	_update_inventory_ui()
+	call_deferred("_save_game")
+
+
+func _get_inventory_total() -> int:
+	var total := 0
+	for entry in yarn_inventory:
+		total += int(entry.get("count", 0))
+	return total
+
+
+func _update_inventory_ui() -> void:
+	yarn_total = _get_inventory_total()
 	if inventory_text_label != null:
-		inventory_text_label.text = "Собрано мотков: %d\n\nВ следующих этапах здесь появятся ячейки, цвета и количество пряжи." % yarn_total
+		inventory_text_label.text = "Собрано мотков: %d   •   Разновидностей: %d" % [yarn_total, yarn_inventory.size()]
+
+	for slot_index in range(inventory_slot_labels.size()):
+		if slot_index < yarn_inventory.size():
+			var entry: Dictionary = yarn_inventory[slot_index]
+			var color_hex := str(entry.get("color", "ffffff"))
+			var slot_color := Color.from_string("#" + color_hex.trim_prefix("#"), Color.WHITE)
+			inventory_slot_swatches[slot_index].color = slot_color
+			inventory_slot_labels[slot_index].text = "Пряжа  x%d" % int(entry.get("count", 0))
+		else:
+			inventory_slot_swatches[slot_index].color = Color(0.22, 0.20, 0.22)
+			inventory_slot_labels[slot_index].text = "Пусто"
+
+
+func _show_main_menu() -> void:
+	in_main_menu = true
+	inventory_open = false
+	get_tree().paused = true
+	main_menu_panel.visible = true
+	pause_panel.visible = false
+	inventory_panel.visible = false
+	continue_button.disabled = not FileAccess.file_exists(SAVE_PATH)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func _enter_game() -> void:
+	in_main_menu = false
+	main_menu_panel.visible = false
+	pause_panel.visible = false
+	inventory_panel.visible = false
+	inventory_open = false
+	get_tree().paused = false
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _start_new_game() -> void:
+	yarn_inventory.clear()
+	yarn_total = 0
+	_update_inventory_ui()
+	_clear_yarn_pile()
+	_spawn_yarn_mountain()
+
+	var warehouse_door := get_node_or_null("WarehouseDoor")
+	if warehouse_door != null:
+		warehouse_door.call("restore_closed")
+	var street_door := get_node_or_null("StreetDoor")
+	if street_door != null:
+		street_door.call("restore_closed")
+
+	player.global_position = Vector3(0.0, 0.04, 4.7)
+	player.rotation = Vector3.ZERO
+	player.velocity = Vector3.ZERO
+	var head := player.get_node("Head") as Node3D
+	head.rotation = Vector3.ZERO
+	_enter_game()
+	_save_game()
+
+
+func _continue_game() -> void:
+	if not _load_game():
+		_show_message("Сохранение не удалось прочитать. Начинаем новую игру.")
+		_start_new_game()
+		return
+	_enter_game()
+
+
+func _save_from_pause() -> void:
+	_save_game()
+	_show_message("Игра сохранена!")
+
+
+func _return_to_main_menu() -> void:
+	_save_game()
+	_show_main_menu()
+
+
+func _vector_to_array(value: Vector3) -> Array:
+	return [value.x, value.y, value.z]
+
+
+func _array_to_vector3(value: Variant, fallback: Vector3 = Vector3.ZERO) -> Vector3:
+	if value is Array and value.size() >= 3:
+		return Vector3(float(value[0]), float(value[1]), float(value[2]))
+	return fallback
+
+
+func _save_game() -> void:
+	if player == null:
+		return
+
+	var remaining_yarn: Array[Dictionary] = []
+	for node in get_tree().get_nodes_in_group("yarn_pile"):
+		var ball := node as RigidBody3D
+		if ball == null or bool(ball.get("was_collected")):
+			continue
+		var yarn_color: Color = ball.get("yarn_color")
+		remaining_yarn.append({
+			"id": str(ball.get_meta("save_id", ball.name)),
+			"position": _vector_to_array(ball.global_position),
+			"rotation": _vector_to_array(ball.global_rotation),
+			"color": yarn_color.to_html(false),
+			"linear_velocity": _vector_to_array(ball.linear_velocity),
+			"angular_velocity": _vector_to_array(ball.angular_velocity)
+		})
+
+	var head := player.get_node("Head") as Node3D
+	var warehouse_door := get_node_or_null("WarehouseDoor")
+	var street_door := get_node_or_null("StreetDoor")
+	var data := {
+		"version": 1,
+		"yarn_total": yarn_total,
+		"inventory": yarn_inventory.duplicate(true),
+		"remaining_yarn": remaining_yarn,
+		"player_position": _vector_to_array(player.global_position),
+		"player_yaw": player.rotation.y,
+		"camera_pitch": head.rotation.x,
+		"warehouse_door_open": warehouse_door != null and bool(warehouse_door.get("is_open")),
+		"street_door_open": street_door != null and bool(street_door.get("is_open"))
+	}
+
+	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	if file == null:
+		push_warning("Could not write save file: " + SAVE_PATH)
+		return
+	file.store_string(JSON.stringify(data, "\t"))
+	file.close()
+	if continue_button != null:
+		continue_button.disabled = false
+
+
+func _load_game() -> bool:
+	if not FileAccess.file_exists(SAVE_PATH):
+		return false
+	var file := FileAccess.open(SAVE_PATH, FileAccess.READ)
+	if file == null:
+		return false
+	var parsed: Variant = JSON.parse_string(file.get_as_text())
+	file.close()
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return false
+
+	var data: Dictionary = parsed
+	yarn_inventory.clear()
+	var saved_inventory: Variant = data.get("inventory", [])
+	if saved_inventory is Array:
+		for raw_entry in saved_inventory:
+			if raw_entry is Dictionary:
+				var color_key := str(raw_entry.get("color", "ffffff")).trim_prefix("#")
+				var count := maxi(0, int(raw_entry.get("count", 0)))
+				if count > 0:
+					yarn_inventory.append({"color": color_key, "count": count})
+	yarn_total = _get_inventory_total()
+	_update_inventory_ui()
+
+	var saved_yarn: Variant = data.get("remaining_yarn", [])
+	if saved_yarn is Array:
+		_restore_yarn_pile(saved_yarn)
+
+	player.global_position = _array_to_vector3(data.get("player_position", []), Vector3(0.0, 0.04, 4.7))
+	player.rotation.y = float(data.get("player_yaw", 0.0))
+	var head := player.get_node("Head") as Node3D
+	head.rotation.x = clampf(float(data.get("camera_pitch", 0.0)), deg_to_rad(-86.0), deg_to_rad(86.0))
+	player.velocity = Vector3.ZERO
+
+	var warehouse_door := get_node_or_null("WarehouseDoor")
+	if warehouse_door != null:
+		if bool(data.get("warehouse_door_open", false)):
+			warehouse_door.call("restore_open")
+		else:
+			warehouse_door.call("restore_closed")
+	var street_door := get_node_or_null("StreetDoor")
+	if street_door != null:
+		if bool(data.get("street_door_open", false)):
+			street_door.call("restore_open")
+		else:
+			street_door.call("restore_closed")
+	return true
+
+
+func _clear_yarn_pile() -> void:
+	for node in get_tree().get_nodes_in_group("yarn_pile"):
+		node.remove_from_group("yarn_pile")
+		node.queue_free()
+
+
+func _restore_yarn_pile(saved_records: Array) -> void:
+	_clear_yarn_pile()
+	for raw_record in saved_records:
+		if not raw_record is Dictionary:
+			continue
+		var record: Dictionary = raw_record
+		var color_hex := str(record.get("color", "ffffff")).trim_prefix("#")
+		var yarn_color := Color.from_string("#" + color_hex, Color.WHITE)
+		var ball_position := _array_to_vector3(record.get("position", []))
+		var ball_rotation := _array_to_vector3(record.get("rotation", []))
+		var linear_velocity := _array_to_vector3(record.get("linear_velocity", []))
+		var angular_velocity := _array_to_vector3(record.get("angular_velocity", []))
+		_create_saved_yarn(
+			str(record.get("id", "restored_yarn")),
+			ball_position,
+			ball_rotation,
+			yarn_color,
+			linear_velocity,
+			angular_velocity
+		)
+
+
+func _create_saved_yarn(ball_id: String, ball_position: Vector3, ball_rotation: Vector3, color: Color, linear: Vector3, angular: Vector3) -> void:
+	var ball := RigidBody3D.new()
+	ball.name = ball_id
+	ball.set_script(YARN_BALL_SCRIPT)
+	ball.set_meta("save_id", ball_id)
+	ball.add_to_group("yarn_pile")
+	ball.mass = 0.42
+	ball.linear_damp = 1.4
+	ball.angular_damp = 1.8
+	var physics_material := PhysicsMaterial.new()
+	physics_material.friction = 0.92
+	physics_material.bounce = 0.02
+	ball.physics_material_override = physics_material
+	ball.set("yarn_color", color)
+
+	var collision := CollisionShape3D.new()
+	var sphere_shape := SphereShape3D.new()
+	sphere_shape.radius = 0.37
+	collision.shape = sphere_shape
+	ball.add_child(collision)
+
+	var sphere_mesh := SphereMesh.new()
+	sphere_mesh.radius = 0.37
+	sphere_mesh.height = 0.74
+	sphere_mesh.radial_segments = 24
+	sphere_mesh.rings = 16
+	var ball_mesh := MeshInstance3D.new()
+	ball_mesh.mesh = sphere_mesh
+	var yarn_material := StandardMaterial3D.new()
+	yarn_material.albedo_color = color
+	yarn_material.roughness = 0.96
+	ball_mesh.material_override = yarn_material
+	ball.add_child(ball_mesh)
+
+	for band_index in range(2):
+		var band := MeshInstance3D.new()
+		var torus := TorusMesh.new()
+		torus.inner_radius = 0.315
+		torus.outer_radius = 0.345
+		torus.ring_segments = 18
+		torus.rings = 10
+		band.mesh = torus
+		band.rotation_degrees = Vector3(38.0 + band_index * 88.0, 22.0 + band_index * 45.0, 18.0)
+		var band_material := StandardMaterial3D.new()
+		band_material.albedo_color = color.darkened(0.12)
+		band_material.roughness = 1.0
+		band.material_override = band_material
+		ball.add_child(band)
+
+	ball.connect("collected", _on_yarn_collected)
+	ball.position = ball_position
+	ball.rotation = ball_rotation
+	add_child(ball)
+	ball.linear_velocity = linear
+	ball.angular_velocity = angular
 
 
 func _process(delta: float) -> void:
@@ -867,3 +1156,15 @@ func _process(delta: float) -> void:
 		message_time_left -= delta
 		if message_time_left <= 0.0:
 			message_label.visible = false
+
+	if not in_main_menu and not get_tree().paused:
+		autosave_time += delta
+		if autosave_time >= 45.0:
+			autosave_time = 0.0
+			_save_game()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		_save_game()
+		get_tree().quit()
