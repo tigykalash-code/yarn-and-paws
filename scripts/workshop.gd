@@ -2,7 +2,9 @@ extends Node3D
 
 const PLAYER_SCENE: PackedScene = preload("res://scenes/player.tscn")
 const WAREHOUSE_DOOR_SCRIPT: Script = preload("res://scripts/warehouse_door.gd")
+const STREET_DOOR_SCRIPT: Script = preload("res://scripts/street_door.gd")
 const MIRROR_SCRIPT: Script = preload("res://scripts/mirror.gd")
+const SAVE_PATH: String = "user://yarn_and_paws_save.json"
 const YARN_BALL_SCRIPT: Script = preload("res://scripts/yarn_ball.gd")
 
 var player: CharacterBody3D
@@ -10,10 +12,18 @@ var prompt_label: Label
 var message_label: Label
 var inventory_panel: PanelContainer
 var inventory_text_label: Label
+var inventory_slots: GridContainer
+var inventory_slot_swatches: Array[ColorRect] = []
+var inventory_slot_labels: Array[Label] = []
 var pause_panel: PanelContainer
+var main_menu_panel: PanelContainer
+var continue_button: Button
 var inventory_open: bool = false
+var in_main_menu: bool = true
 var message_time_left: float = 0.0
+var autosave_time: float = 0.0
 var yarn_total: int = 0
+var yarn_inventory: Array[Dictionary] = []
 
 
 func _ready() -> void:
@@ -22,10 +32,11 @@ func _ready() -> void:
 	_build_environment()
 	_build_workshop()
 	_build_warehouse()
+	_build_street()
 	_spawn_player()
-	_build_hud()
 	_spawn_yarn_mountain()
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	_build_hud()
+	_show_main_menu()
 
 
 func _setup_input_map() -> void:
@@ -88,7 +99,13 @@ func _build_workshop() -> void:
 	_add_box(self, "Ceiling", Vector3(0, 4.65, 0), Vector3(18, 0.3, 14), Color(0.92, 0.85, 0.75))
 	_add_box(self, "Left wall", Vector3(-9, 2.25, 0), Vector3(0.35, 4.5, 14), Color(0.91, 0.78, 0.72))
 	_add_box(self, "Right wall", Vector3(9, 2.25, 0), Vector3(0.35, 4.5, 14), Color(0.91, 0.78, 0.72))
-	_add_box(self, "Front wall", Vector3(0, 2.25, 7), Vector3(18, 4.5, 0.35), Color(0.94, 0.84, 0.75))
+	_add_box(self, "Front wall left", Vector3(-5.35, 2.25, 7), Vector3(7.3, 4.5, 0.35), Color(0.94, 0.84, 0.75))
+	_add_box(self, "Front wall right", Vector3(5.35, 2.25, 7), Vector3(7.3, 4.5, 0.35), Color(0.94, 0.84, 0.75))
+	_add_box(self, "Front wall above street door", Vector3(0, 4.1, 7), Vector3(3.4, 0.8, 0.35), Color(0.94, 0.84, 0.75))
+	_add_street_door()
+	_add_box(self, "Street door frame left", Vector3(-1.58, 1.65, 6.76), Vector3(0.18, 3.35, 0.38), Color(0.36, 0.22, 0.18))
+	_add_box(self, "Street door frame right", Vector3(1.58, 1.65, 6.76), Vector3(0.18, 3.35, 0.38), Color(0.36, 0.22, 0.18))
+	_add_box(self, "Street door frame top", Vector3(0, 3.32, 6.76), Vector3(3.35, 0.18, 0.38), Color(0.36, 0.22, 0.18))
 
 	# Opening to the warehouse.
 	_add_box(self, "Back wall left", Vector3(-5.35, 2.25, -7), Vector3(7.3, 4.5, 0.35), Color(0.94, 0.84, 0.75))
