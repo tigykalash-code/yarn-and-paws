@@ -426,7 +426,9 @@ func _spawn_yarn_mountain() -> void:
 		for row in range(depth):
 			for column in range(width):
 				var ball := RigidBody3D.new()
-				ball.name = "YarnBall_%03d" % (get_child_count())
+				var ball_id := "yarn_%02d_%02d_%02d" % [layer, row, column]
+				ball.name = ball_id
+				ball.set_meta("save_id", ball_id)
 				ball.set_script(YARN_BALL_SCRIPT)
 				ball.add_to_group("yarn_pile")
 				ball.mass = 0.42
