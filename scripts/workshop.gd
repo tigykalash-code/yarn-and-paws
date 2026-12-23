@@ -1,16 +1,19 @@
 extends Node3D
 
 const PLAYER_SCENE: PackedScene = preload("res://scenes/player.tscn")
-const LOCKED_DOOR_SCRIPT: Script = preload("res://scripts/locked_door.gd")
+const WAREHOUSE_DOOR_SCRIPT: Script = preload("res://scripts/warehouse_door.gd")
 const MIRROR_SCRIPT: Script = preload("res://scripts/mirror.gd")
+const YARN_BALL_SCRIPT: Script = preload("res://scripts/yarn_ball.gd")
 
 var player: CharacterBody3D
 var prompt_label: Label
 var message_label: Label
 var inventory_panel: PanelContainer
+var inventory_text_label: Label
 var pause_panel: PanelContainer
 var inventory_open: bool = false
 var message_time_left: float = 0.0
+var yarn_total: int = 0
 
 
 func _ready() -> void:
@@ -18,8 +21,10 @@ func _ready() -> void:
 	_setup_input_map()
 	_build_environment()
 	_build_workshop()
+	_build_warehouse()
 	_spawn_player()
 	_build_hud()
+	_spawn_yarn_mountain()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
@@ -78,22 +83,18 @@ func _build_environment() -> void:
 
 
 func _build_workshop() -> void:
-	# A simple, enclosed 18 x 14 m workshop blockout.
+	# The workshop remains the same size and keeps all milestone-1 props.
 	_add_box(self, "Wooden floor", Vector3(0, -0.2, 0), Vector3(18, 0.4, 14), Color(0.66, 0.48, 0.34))
 	_add_box(self, "Ceiling", Vector3(0, 4.65, 0), Vector3(18, 0.3, 14), Color(0.92, 0.85, 0.75))
 	_add_box(self, "Left wall", Vector3(-9, 2.25, 0), Vector3(0.35, 4.5, 14), Color(0.91, 0.78, 0.72))
 	_add_box(self, "Right wall", Vector3(9, 2.25, 0), Vector3(0.35, 4.5, 14), Color(0.91, 0.78, 0.72))
 	_add_box(self, "Front wall", Vector3(0, 2.25, 7), Vector3(18, 4.5, 0.35), Color(0.94, 0.84, 0.75))
 
-	# The central opening is reserved for the future yarn warehouse.
+	# Opening to the warehouse.
 	_add_box(self, "Back wall left", Vector3(-5.35, 2.25, -7), Vector3(7.3, 4.5, 0.35), Color(0.94, 0.84, 0.75))
 	_add_box(self, "Back wall right", Vector3(5.35, 2.25, -7), Vector3(7.3, 4.5, 0.35), Color(0.94, 0.84, 0.75))
 	_add_box(self, "Back wall above door", Vector3(0, 4.1, -7), Vector3(3.4, 0.8, 0.35), Color(0.94, 0.84, 0.75))
-
-	# Door is intentionally staged: the warehouse is added in milestone 2.
-	var warehouse_door := _add_box(self, "Warehouse door", Vector3(0, 1.62, -6.78), Vector3(2.8, 3.2, 0.22), Color(0.43, 0.26, 0.22))
-	warehouse_door.set_script(LOCKED_DOOR_SCRIPT)
-	warehouse_door.add_to_group("interactable")
+	_add_warehouse_door()
 	_add_box(self, "Door frame left", Vector3(-1.58, 1.65, -6.76), Vector3(0.18, 3.35, 0.38), Color(0.36, 0.22, 0.18))
 	_add_box(self, "Door frame right", Vector3(1.58, 1.65, -6.76), Vector3(0.18, 3.35, 0.38), Color(0.36, 0.22, 0.18))
 	_add_box(self, "Door frame top", Vector3(0, 3.32, -6.76), Vector3(3.35, 0.18, 0.38), Color(0.36, 0.22, 0.18))
@@ -107,24 +108,21 @@ func _build_workshop() -> void:
 	sign.outline_modulate = Color(0.27, 0.16, 0.13)
 	add_child(sign)
 
-	# Workbench and its legs.
 	_add_box(self, "Workbench top", Vector3(0.2, 1.0, -1.0), Vector3(3.8, 0.22, 1.35), Color(0.48, 0.29, 0.2))
 	for x in [-1.45, 1.85]:
 		for z in [-1.48, -0.52]:
 			_add_box(self, "Workbench leg", Vector3(x, 0.48, z), Vector3(0.22, 1.0, 0.22), Color(0.34, 0.21, 0.16))
 	_add_box(self, "Pastel work mat", Vector3(0.2, 1.125, -1.0), Vector3(2.0, 0.035, 0.82), Color(0.89, 0.67, 0.66))
 
-	# Shelves on the right wall, with decorative yarn balls.
 	_add_box(self, "Shelf support", Vector3(8.15, 1.85, -1.0), Vector3(0.45, 3.3, 3.8), Color(0.55, 0.35, 0.25))
 	for shelf_y in [0.75, 1.85, 2.95]:
 		_add_box(self, "Shelf board", Vector3(7.72, shelf_y, -1.0), Vector3(1.05, 0.13, 3.8), Color(0.69, 0.47, 0.32))
-	_add_yarn_ball(Vector3(7.55, 1.2, -2.25), 0.34, Color(0.92, 0.44, 0.47))
-	_add_yarn_ball(Vector3(7.55, 1.22, -1.35), 0.34, Color(0.95, 0.72, 0.38))
-	_add_yarn_ball(Vector3(7.55, 1.2, -0.45), 0.34, Color(0.45, 0.68, 0.69))
-	_add_yarn_ball(Vector3(7.55, 2.3, -1.95), 0.34, Color(0.68, 0.56, 0.77))
-	_add_yarn_ball(Vector3(7.55, 2.3, -0.95), 0.34, Color(0.94, 0.83, 0.72))
+	_add_yarn_decoration(Vector3(7.55, 1.2, -2.25), 0.34, Color(0.92, 0.44, 0.47))
+	_add_yarn_decoration(Vector3(7.55, 1.22, -1.35), 0.34, Color(0.95, 0.72, 0.38))
+	_add_yarn_decoration(Vector3(7.55, 1.2, -0.45), 0.34, Color(0.45, 0.68, 0.69))
+	_add_yarn_decoration(Vector3(7.55, 2.3, -1.95), 0.34, Color(0.68, 0.56, 0.77))
+	_add_yarn_decoration(Vector3(7.55, 2.3, -0.95), 0.34, Color(0.94, 0.83, 0.72))
 
-	# A tall mirror prop on the left wall.
 	var mirror := _add_box(self, "Workshop mirror", Vector3(-8.72, 1.72, -1.6), Vector3(0.13, 2.55, 1.45), Color(0.48, 0.68, 0.73))
 	mirror.set_script(MIRROR_SCRIPT)
 	mirror.add_to_group("interactable")
@@ -133,13 +131,179 @@ func _build_workshop() -> void:
 	_add_box(self, "Mirror frame side A", Vector3(-8.62, 1.72, -2.39), Vector3(0.26, 2.8, 0.14), Color(0.57, 0.34, 0.23))
 	_add_box(self, "Mirror frame side B", Vector3(-8.62, 1.72, -0.81), Vector3(0.26, 2.8, 0.14), Color(0.57, 0.34, 0.23))
 
-	# Small storage cabinet and a few soft decorative details.
 	_add_box(self, "Storage cabinet", Vector3(-5.9, 0.72, 3.7), Vector3(2.1, 1.45, 0.8), Color(0.71, 0.52, 0.39))
 	_add_box(self, "Cabinet top", Vector3(-5.9, 1.48, 3.7), Vector3(2.2, 0.12, 0.9), Color(0.83, 0.66, 0.49))
 	_add_box(self, "Welcome rug", Vector3(0, 0.015, 4.6), Vector3(4.2, 0.04, 1.25), Color(0.78, 0.55, 0.58))
-	_add_yarn_ball(Vector3(-0.8, 1.32, -1.0), 0.19, Color(0.95, 0.74, 0.39))
-	_add_yarn_ball(Vector3(-0.35, 1.32, -1.0), 0.19, Color(0.47, 0.69, 0.68))
-	_add_yarn_ball(Vector3(0.1, 1.32, -1.0), 0.19, Color(0.86, 0.55, 0.63))
+	_add_yarn_decoration(Vector3(-0.8, 1.32, -1.0), 0.19, Color(0.95, 0.74, 0.39))
+	_add_yarn_decoration(Vector3(-0.35, 1.32, -1.0), 0.19, Color(0.47, 0.69, 0.68))
+	_add_yarn_decoration(Vector3(0.1, 1.32, -1.0), 0.19, Color(0.86, 0.55, 0.63))
+
+
+func _add_warehouse_door() -> void:
+	var door := StaticBody3D.new()
+	door.name = "WarehouseDoor"
+	door.position = Vector3(-1.4, 0.0, -6.78)
+	door.set_script(WAREHOUSE_DOOR_SCRIPT)
+	door.add_to_group("interactable")
+
+	var collision := CollisionShape3D.new()
+	collision.name = "CollisionShape3D"
+	collision.position = Vector3(1.4, 1.62, 0.0)
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(2.8, 3.2, 0.22)
+	collision.shape = shape
+	door.add_child(collision)
+
+	var panel := MeshInstance3D.new()
+	panel.name = "DoorPanel"
+	panel.position = Vector3(1.4, 1.62, 0.0)
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(2.8, 3.2, 0.22)
+	panel.mesh = mesh
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color(0.43, 0.26, 0.22)
+	material.roughness = 0.9
+	panel.material_override = material
+	door.add_child(panel)
+
+	var handle := MeshInstance3D.new()
+	handle.position = Vector3(2.48, 1.6, 0.16)
+	var handle_mesh := SphereMesh.new()
+	handle_mesh.radius = 0.09
+	handle_mesh.height = 0.18
+	handle.mesh = handle_mesh
+	var handle_material := StandardMaterial3D.new()
+	handle_material.albedo_color = Color(0.9, 0.72, 0.35)
+	handle.material_override = handle_material
+	door.add_child(handle)
+
+	add_child(door)
+
+
+func _build_warehouse() -> void:
+	# Large connected room beyond the workshop doorway.
+	_add_box(self, "Warehouse floor", Vector3(0, -0.2, -18.5), Vector3(21, 0.4, 24), Color(0.48, 0.43, 0.40))
+	_add_box(self, "Warehouse left wall", Vector3(-10.5, 3.7, -18.5), Vector3(0.35, 7.4, 24), Color(0.66, 0.65, 0.61))
+	_add_box(self, "Warehouse right wall", Vector3(10.5, 3.7, -18.5), Vector3(0.35, 7.4, 24), Color(0.66, 0.65, 0.61))
+	_add_box(self, "Warehouse rear wall", Vector3(0, 3.7, -30.5), Vector3(21, 7.4, 0.35), Color(0.66, 0.65, 0.61))
+	_add_box(self, "Warehouse roof", Vector3(0, 7.5, -18.5), Vector3(21, 0.3, 24), Color(0.55, 0.56, 0.55))
+
+	# Roof beams give the hangar a recognizable industrial silhouette.
+	for beam_z in [-10.0, -16.0, -22.0, -28.0]:
+		_add_box(self, "Roof support beam", Vector3(0, 7.05, beam_z), Vector3(20.5, 0.22, 0.3), Color(0.39, 0.40, 0.40))
+		_add_box(self, "Left roof support", Vector3(-9.7, 6.75, beam_z), Vector3(0.22, 0.7, 0.22), Color(0.39, 0.40, 0.40))
+		_add_box(self, "Right roof support", Vector3(9.7, 6.75, beam_z), Vector3(0.22, 0.7, 0.22), Color(0.39, 0.40, 0.40))
+
+	for light_z in [-11.0, -18.0, -25.0]:
+		var lamp := OmniLight3D.new()
+		lamp.position = Vector3(0, 6.65, light_z)
+		lamp.light_color = Color(1.0, 0.86, 0.68)
+		lamp.light_energy = 2.0
+		lamp.omni_range = 13.0
+		add_child(lamp)
+		_add_box(self, "Ceiling lamp housing", Vector3(0, 7.12, light_z), Vector3(1.2, 0.12, 0.55), Color(0.87, 0.82, 0.68))
+
+	# Painted-style signs on the warehouse walls.
+	var warehouse_sign := Label3D.new()
+	warehouse_sign.text = "АНГАР • ЗАПАСЫ ПРЯЖИ"
+	warehouse_sign.position = Vector3(0, 5.3, -29.95)
+	warehouse_sign.font_size = 48
+	warehouse_sign.outline_size = 8
+	warehouse_sign.modulate = Color(0.96, 0.82, 0.62)
+	warehouse_sign.outline_modulate = Color(0.25, 0.24, 0.23)
+	add_child(warehouse_sign)
+
+	# Old storage racks at the far sides leave the center clear for the yarn mountain.
+	for side in [-1.0, 1.0]:
+		var rack_x: float = side * 8.9
+		for shelf_y in [1.2, 2.5, 3.8]:
+			_add_box(self, "Warehouse storage shelf", Vector3(rack_x, shelf_y, -20.0), Vector3(1.6, 0.16, 7.0), Color(0.42, 0.34, 0.29))
+		for rack_z in [-23.2, -20.0, -16.8]:
+			_add_box(self, "Warehouse rack upright", Vector3(rack_x, 2.45, rack_z), Vector3(0.16, 4.9, 0.16), Color(0.34, 0.29, 0.26))
+
+
+func _spawn_yarn_mountain() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 24731
+	var colors: Array[Color] = [
+		Color(0.91, 0.42, 0.49),
+		Color(0.96, 0.69, 0.34),
+		Color(0.39, 0.67, 0.69),
+		Color(0.68, 0.55, 0.78),
+		Color(0.94, 0.82, 0.68),
+		Color(0.55, 0.72, 0.48),
+		Color(0.84, 0.58, 0.68)
+	]
+	var layer_widths: Array[int] = [9, 7, 5, 3, 1]
+	var layer_depths: Array[int] = [7, 6, 5, 3, 1]
+	var yarn_spacing: float = 0.77
+	var layer_height: float = 0.67
+	var mountain_center := Vector3(0.0, 0.0, -20.2)
+
+	for layer in range(layer_widths.size()):
+		var width: int = layer_widths[layer]
+		var depth: int = layer_depths[layer]
+		for row in range(depth):
+			for column in range(width):
+				var ball := RigidBody3D.new()
+				ball.name = "YarnBall_%03d" % (get_child_count())
+				ball.set_script(YARN_BALL_SCRIPT)
+				ball.add_to_group("yarn_pile")
+				ball.mass = 0.42
+				ball.linear_damp = 1.4
+				ball.angular_damp = 1.8
+				var physics_material := PhysicsMaterial.new()
+				physics_material.friction = 0.92
+				physics_material.bounce = 0.02
+				ball.physics_material_override = physics_material
+
+				var color: Color = colors[rng.randi_range(0, colors.size() - 1)]
+				ball.set("yarn_color", color)
+				var x_offset := (float(column) - float(width - 1) * 0.5) * yarn_spacing
+				var z_offset := (float(row) - float(depth - 1) * 0.5) * yarn_spacing
+				ball.position = mountain_center + Vector3(
+					x_offset + rng.randf_range(-0.035, 0.035),
+					0.39 + float(layer) * layer_height,
+					z_offset + rng.randf_range(-0.035, 0.035)
+				)
+
+				var collision := CollisionShape3D.new()
+				var sphere_shape := SphereShape3D.new()
+				sphere_shape.radius = 0.37
+				collision.shape = sphere_shape
+				ball.add_child(collision)
+
+				var sphere_mesh := SphereMesh.new()
+				sphere_mesh.radius = 0.37
+				sphere_mesh.height = 0.74
+				sphere_mesh.radial_segments = 24
+				sphere_mesh.rings = 16
+				var ball_mesh := MeshInstance3D.new()
+				ball_mesh.mesh = sphere_mesh
+				var yarn_material := StandardMaterial3D.new()
+				yarn_material.albedo_color = color
+				yarn_material.roughness = 0.96
+				ball_mesh.material_override = yarn_material
+				ball.add_child(ball_mesh)
+
+				# Raised winding bands make the balls read as yarn from a distance.
+				for band_index in range(2):
+					var band := MeshInstance3D.new()
+					var torus := TorusMesh.new()
+					torus.inner_radius = 0.315
+					torus.outer_radius = 0.345
+					torus.ring_segments = 18
+					torus.rings = 10
+					band.mesh = torus
+					band.rotation_degrees = Vector3(38.0 + band_index * 88.0, 22.0 + band_index * 45.0, 18.0)
+					var band_material := StandardMaterial3D.new()
+					band_material.albedo_color = color.darkened(0.12)
+					band_material.roughness = 1.0
+					band.material_override = band_material
+					ball.add_child(band)
+
+				ball.collected.connect(_on_yarn_collected)
+				add_child(ball)
 
 
 func _add_box(parent: Node3D, object_name: String, object_position: Vector3, object_size: Vector3, color: Color) -> StaticBody3D:
@@ -168,7 +332,7 @@ func _add_box(parent: Node3D, object_name: String, object_position: Vector3, obj
 	return body
 
 
-func _add_yarn_ball(ball_position: Vector3, radius: float, color: Color) -> void:
+func _add_yarn_decoration(ball_position: Vector3, radius: float, color: Color) -> void:
 	var ball := MeshInstance3D.new()
 	ball.name = "Decorative yarn ball"
 	ball.position = ball_position
@@ -184,7 +348,6 @@ func _add_yarn_ball(ball_position: Vector3, radius: float, color: Color) -> void
 	ball.material_override = material
 	add_child(ball)
 
-	# A few raised rings hint at wound yarn without expensive thread simulation.
 	for index in range(3):
 		var groove := MeshInstance3D.new()
 		var torus := TorusMesh.new()
@@ -216,7 +379,7 @@ func _build_hud() -> void:
 	add_child(canvas)
 
 	var title := Label.new()
-	title.text = "YARN & PAWS  •  ПРОТОТИП"
+	title.text = "YARN & PAWS  •  МУР-МОТОК"
 	title.position = Vector2(22, 18)
 	title.add_theme_font_size_override("font_size", 17)
 	title.add_theme_color_override("font_color", Color(1.0, 0.93, 0.82))
@@ -267,9 +430,10 @@ func _build_hud() -> void:
 	inventory_panel = _make_panel(
 		canvas,
 		"ИНВЕНТАРЬ",
-		"Пока здесь пусто.\nНа следующем этапе добавим слоты, предметы и мотки пряжи.",
+		"Собрано мотков: 0\n\nИсследуй ангар и собирай пряжу.",
 		Vector2(390, 230)
 	)
+	inventory_text_label = inventory_panel.get_node("Content/PanelBody") as Label
 
 	pause_panel = PanelContainer.new()
 	pause_panel.name = "PausePanel"
@@ -313,6 +477,7 @@ func _make_panel(parent: Node, title_text: String, body_text: String, panel_size
 	parent.add_child(panel)
 
 	var box := VBoxContainer.new()
+	box.name = "Content"
 	box.add_theme_constant_override("separation", 18)
 	panel.add_child(box)
 
@@ -323,6 +488,7 @@ func _make_panel(parent: Node, title_text: String, body_text: String, panel_size
 	box.add_child(title)
 
 	var body := Label.new()
+	body.name = "PanelBody"
 	body.text = body_text
 	body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	body.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -394,6 +560,12 @@ func _show_message(text: String) -> void:
 	message_label.text = text
 	message_label.visible = true
 	message_time_left = 3.2
+
+
+func _on_yarn_collected(_color: Color) -> void:
+	yarn_total += 1
+	if inventory_text_label != null:
+		inventory_text_label.text = "Собрано мотков: %d\n\nВ следующих этапах здесь появятся ячейки, цвета и количество пряжи." % yarn_total
 
 
 func _process(delta: float) -> void:
