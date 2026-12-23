@@ -733,57 +733,83 @@ func _build_hud() -> void:
 	)
 	pause_box.add_child(quit_button)
 
-	main_menu_panel = PanelContainer.new()
+	main_menu_panel = Control.new()
 	main_menu_panel.name = "MainMenuPanel"
-	main_menu_panel.set_anchors_preset(Control.PRESET_CENTER)
-	main_menu_panel.position = Vector2(-260, -245)
-	main_menu_panel.custom_minimum_size = Vector2(520, 490)
+	main_menu_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	main_menu_panel.offset_left = 0
+	main_menu_panel.offset_top = 0
+	main_menu_panel.offset_right = 0
+	main_menu_panel.offset_bottom = 0
 	main_menu_panel.visible = false
 	main_menu_panel.process_mode = Node.PROCESS_MODE_ALWAYS
-	main_menu_panel.add_theme_stylebox_override("panel", _make_panel_style())
 	canvas.add_child(main_menu_panel)
 
-	var menu_box := VBoxContainer.new()
-	menu_box.add_theme_constant_override("separation", 16)
-	main_menu_panel.add_child(menu_box)
+	var menu_background := TextureRect.new()
+	menu_background.name = "MenuIllustration"
+	menu_background.texture = MENU_BACKGROUND_TEXTURE
+	menu_background.set_anchors_preset(Control.PRESET_FULL_RECT)
+	menu_background.offset_left = 0
+	menu_background.offset_top = 0
+	menu_background.offset_right = 0
+	menu_background.offset_bottom = 0
+	menu_background.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	menu_background.stretch_mode = TextureRect.STRETCH_SCALE
+	menu_background.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	main_menu_panel.add_child(menu_background)
 
-	var game_title := Label.new()
-	game_title.text = "YARN & PAWS"
-	game_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	game_title.add_theme_font_size_override("font_size", 36)
-	game_title.add_theme_color_override("font_color", Color(1.0, 0.84, 0.59))
-	menu_box.add_child(game_title)
+	# The illustration contains the painted menu labels; invisible hitboxes make each button clickable.
+	_add_menu_hitbox(main_menu_panel, Vector2(82, 326), Vector2(282, 74), _start_new_game)
+	continue_button = _add_menu_hitbox(
+		main_menu_panel,
+		Vector2(82, 400),
+		Vector2(282, 68),
+		_continue_game,
+		FileAccess.file_exists(SAVE_PATH)
+	)
+	_add_menu_hitbox(
+		main_menu_panel,
+		Vector2(82, 470),
+		Vector2(282, 62),
+		_show_settings_placeholder
+	)
+	_add_menu_hitbox(
+		main_menu_panel,
+		Vector2(82, 535),
+		Vector2(282, 62),
+		_show_character_editor_placeholder
+	)
+	_add_menu_hitbox(
+		main_menu_panel,
+		Vector2(82, 600),
+		Vector2(282, 60),
+		func() -> void: get_tree().quit()
+	)
 
-	var workshop_title := Label.new()
-	workshop_title.text = "МУР-МОТОК"
-	workshop_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	workshop_title.add_theme_font_size_override("font_size", 22)
-	menu_box.add_child(workshop_title)
 
-	var subtitle := Label.new()
-	subtitle.text = "Уютное приключение среди клубков пряжи"
-	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	subtitle.add_theme_font_size_override("font_size", 14)
-	menu_box.add_child(subtitle)
 
-	var new_game_button := Button.new()
-	new_game_button.text = "Новая игра"
-	new_game_button.custom_minimum_size.y = 48
-	new_game_button.pressed.connect(_start_new_game)
-	menu_box.add_child(new_game_button)
+func _add_menu_hitbox(parent: Control, hit_position: Vector2, hit_size: Vector2, action: Callable, enabled: bool = true) -> Button:
+	var button := Button.new()
+	button.position = hit_position
+	button.size = hit_size
+	button.text = ""
+	button.flat = true
+	button.focus_mode = Control.FOCUS_NONE
+	button.disabled = not enabled
+	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	var invisible_style := StyleBoxEmpty.new()
+	for state_name in ["normal", "hover", "pressed", "disabled", "focus"]:
+		button.add_theme_stylebox_override(state_name, invisible_style)
+	button.pressed.connect(action)
+	parent.add_child(button)
+	return button
 
-	continue_button = Button.new()
-	continue_button.text = "Продолжить"
-	continue_button.custom_minimum_size.y = 48
-	continue_button.disabled = not FileAccess.file_exists(SAVE_PATH)
-	continue_button.pressed.connect(_continue_game)
-	menu_box.add_child(continue_button)
 
-	var menu_quit_button := Button.new()
-	menu_quit_button.text = "Выход"
-	menu_quit_button.custom_minimum_size.y = 44
-	menu_quit_button.pressed.connect(func() -> void: get_tree().quit())
-	menu_box.add_child(menu_quit_button)
+func _show_settings_placeholder() -> void:
+	_show_message("Настройки появятся в следующем обновлении.")
+
+
+func _show_character_editor_placeholder() -> void:
+	_show_message("Редактор персонажа скоро откроется в зеркале мастерской.")
 
 
 func _make_slot_style() -> StyleBoxFlat:
