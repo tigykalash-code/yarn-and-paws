@@ -6,6 +6,8 @@ const STREET_DOOR_SCRIPT: Script = preload("res://scripts/street_door.gd")
 const MIRROR_SCRIPT: Script = preload("res://scripts/mirror.gd")
 const SAVE_PATH: String = "user://yarn_and_paws_save.json"
 const YARN_BALL_SCRIPT: Script = preload("res://scripts/yarn_ball.gd")
+const CRAFTING_STATION_SCRIPT: Script = preload("res://scripts/crafting_station.gd")
+const MENU_BACKGROUND_TEXTURE: Texture2D = preload("res://assets/menu_background.webp")
 
 var player: CharacterBody3D
 var prompt_label: Label
@@ -16,8 +18,20 @@ var inventory_slots: GridContainer
 var inventory_slot_swatches: Array[ColorRect] = []
 var inventory_slot_labels: Array[Label] = []
 var pause_panel: PanelContainer
-var main_menu_panel: PanelContainer
+var craft_panel: PanelContainer
+var craft_yarn_option: OptionButton
+var craft_meter: ProgressBar
+var craft_progress_label: Label
+var craft_status_label: Label
+var craft_button: Button
+var main_menu_panel: Control
 var continue_button: Button
+var crafting_open: bool = false
+var selected_craft_color: String = ""
+var craft_loop_count: int = 0
+var craft_accuracy_score: int = 0
+var craft_meter_phase: float = 0.0
+var crafted_toys: Array[Dictionary] = []
 var inventory_open: bool = false
 var in_main_menu: bool = true
 var message_time_left: float = 0.0
@@ -125,7 +139,12 @@ func _build_workshop() -> void:
 	sign.outline_modulate = Color(0.27, 0.16, 0.13)
 	add_child(sign)
 
-	_add_box(self, "Workbench top", Vector3(0.2, 1.0, -1.0), Vector3(3.8, 0.22, 1.35), Color(0.48, 0.29, 0.2))
+	var workbench := _add_box(self, "Workbench top", Vector3(0.2, 1.0, -1.0), Vector3(3.8, 0.22, 1.35), Color(0.48, 0.29, 0.2))
+	workbench.name = "CrochetWorkbench"
+	workbench.set_script(CRAFTING_STATION_SCRIPT)
+	workbench.add_to_group("interactable")
+	workbench.process_mode = Node.PROCESS_MODE_PAUSABLE
+	workbench.connect("crafting_requested", _on_crafting_requested)
 	for x in [-1.45, 1.85]:
 		for z in [-1.48, -0.52]:
 			_add_box(self, "Workbench leg", Vector3(x, 0.48, z), Vector3(0.22, 1.0, 0.22), Color(0.34, 0.21, 0.16))
@@ -205,6 +224,10 @@ func _build_warehouse() -> void:
 	_add_box(self, "Warehouse left wall", Vector3(-10.5, 3.7, -18.5), Vector3(0.35, 7.4, 24), Color(0.66, 0.65, 0.61))
 	_add_box(self, "Warehouse right wall", Vector3(10.5, 3.7, -18.5), Vector3(0.35, 7.4, 24), Color(0.66, 0.65, 0.61))
 	_add_box(self, "Warehouse rear wall", Vector3(0, 3.7, -30.5), Vector3(21, 7.4, 0.35), Color(0.66, 0.65, 0.61))
+	# Close the hangar entrance wall around the existing doorway. The center stays open for the hinged door.
+	_add_box(self, "Warehouse front wall left", Vector3(-5.95, 3.7, -6.5), Vector3(9.1, 7.4, 0.35), Color(0.66, 0.65, 0.61))
+	_add_box(self, "Warehouse front wall right", Vector3(5.95, 3.7, -6.5), Vector3(9.1, 7.4, 0.35), Color(0.66, 0.65, 0.61))
+	_add_box(self, "Warehouse front lintel", Vector3(0, 6.95, -6.5), Vector3(3.5, 0.9, 0.35), Color(0.66, 0.65, 0.61))
 	_add_box(self, "Warehouse roof", Vector3(0, 7.5, -18.5), Vector3(21, 0.3, 24), Color(0.55, 0.56, 0.55))
 
 	# Roof beams give the hangar a recognizable industrial silhouette.
@@ -290,10 +313,19 @@ func _build_street() -> void:
 	_add_box(self, "Left path curb", Vector3(-2.75, 0.055, 24.0), Vector3(0.16, 0.11, 33.5), Color(0.87, 0.82, 0.71))
 	_add_box(self, "Right path curb", Vector3(2.75, 0.055, 24.0), Vector3(0.16, 0.11, 33.5), Color(0.87, 0.82, 0.71))
 
-	# Solid map boundaries; the front remains open through the workshop door.
-	_add_box(self, "Street boundary left", Vector3(-17.0, 1.2, 24.2), Vector3(0.4, 2.4, 34.4), Color(0.62, 0.58, 0.51))
-	_add_box(self, "Street boundary right", Vector3(17.0, 1.2, 24.2), Vector3(0.4, 2.4, 34.4), Color(0.62, 0.58, 0.51))
-	_add_box(self, "Street boundary back", Vector3(0, 1.2, 41.4), Vector3(34.4, 2.4, 0.4), Color(0.62, 0.58, 0.51))
+	# Complete tall garden perimeter. The front wall has a doorway aligned with the workshop exit.
+	var garden_left := _add_box(self, "Garden boundary left", Vector3(-17.0, 2.0, 24.2), Vector3(0.55, 4.0, 34.8), Color(0.52, 0.48, 0.42))
+	garden_left.add_to_group("world_bounds")
+	var garden_right := _add_box(self, "Garden boundary right", Vector3(17.0, 2.0, 24.2), Vector3(0.55, 4.0, 34.8), Color(0.52, 0.48, 0.42))
+	garden_right.add_to_group("world_bounds")
+	var garden_back := _add_box(self, "Garden boundary back", Vector3(0, 2.0, 41.4), Vector3(34.5, 4.0, 0.55), Color(0.52, 0.48, 0.42))
+	garden_back.add_to_group("world_bounds")
+	var garden_front_left := _add_box(self, "Garden entrance wall left", Vector3(-13.0, 2.0, 7.0), Vector3(8.0, 4.0, 0.55), Color(0.52, 0.48, 0.42))
+	garden_front_left.add_to_group("world_bounds")
+	var garden_front_right := _add_box(self, "Garden entrance wall right", Vector3(13.0, 2.0, 7.0), Vector3(8.0, 4.0, 0.55), Color(0.52, 0.48, 0.42))
+	garden_front_right.add_to_group("world_bounds")
+	var garden_front_lintel := _add_box(self, "Garden entrance lintel", Vector3(0, 3.8, 7.0), Vector3(3.0, 0.4, 0.55), Color(0.52, 0.48, 0.42))
+	garden_front_lintel.add_to_group("world_bounds")
 
 	# Fence rails soften the hard boundary and make the end of the playable area readable.
 	for side in [-1.0, 1.0]:
