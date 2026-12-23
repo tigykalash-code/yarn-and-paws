@@ -195,6 +195,7 @@ func _add_warehouse_door() -> void:
 	door.add_child(handle)
 
 	add_child(door)
+	door.connect("door_state_changed", _on_door_state_changed)
 
 
 func _build_warehouse() -> void:
@@ -277,6 +278,7 @@ func _add_street_door() -> void:
 	handle.material_override = handle_material
 	door.add_child(handle)
 	add_child(door)
+	door.connect("door_state_changed", _on_door_state_changed)
 
 
 func _build_street() -> void:
@@ -852,6 +854,9 @@ func _toggle_pause() -> void:
 	else:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
+
+func _on_door_state_changed() -> void:
+	call_deferred("_save_game")
 
 func _on_prompt_changed(text: String) -> void:
 	prompt_label.text = text
