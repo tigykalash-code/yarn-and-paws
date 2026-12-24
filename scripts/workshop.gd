@@ -1667,8 +1667,8 @@ func _on_crafting_requested() -> void:
 	craft_panel.visible = true
 	craft_loop_count = 0
 	craft_accuracy_score = 0
-	craft_progress_label.text = "Петель: 0 / 5   •   Точные попадания: 0"
-	craft_status_label.text = "Выбери изделие и цвет пряжи, затем вяжи петли в нужный момент."
+	craft_progress_label.text = "Петель: 0 / %d   •   Точные попадания: 0" % craft_loop_target
+	craft_status_label.text = "Выбери схему и цвет пряжи. Для изготовления можно сочетать разные цвета."
 	craft_button.text = "Сделать петлю"
 	_refresh_recipe_options()
 	_refresh_crafting_options()
@@ -1713,7 +1713,7 @@ func _refresh_crafting_options() -> void:
 	if craft_yarn_option.item_count == 0:
 		selected_craft_color = ""
 		craft_button.disabled = true
-		craft_status_label.text = "Пока нет пряжи. Сначала собери хотя бы 3 мотка одного цвета."
+		craft_status_label.text = "Пока нет пряжи. Собери мотки в саду или в ангаре."
 		return
 
 	if selected_index < 0:
@@ -1728,8 +1728,9 @@ func _refresh_recipe_options() -> void:
 		return
 	craft_recipe_option.clear()
 	var selected := 0
-	for index in range(CRAFT_RECIPES.size()):
-		var recipe: Dictionary = CRAFT_RECIPES[index]
+	var available_recipes := _get_unlocked_recipes()
+	for index in range(available_recipes.size()):
+		var recipe: Dictionary = available_recipes[index]
 		craft_recipe_option.add_item("%s  •  %d мотк.  •  %d петель" % [recipe.name, recipe.yarn_cost, recipe.loops])
 		craft_recipe_option.set_item_metadata(index, recipe.id)
 		if str(recipe.id) == str(selected_craft_recipe.get("id", "plush_cat")):
@@ -1758,12 +1759,14 @@ func _update_craft_availability() -> void:
 		craft_button.disabled = true
 		return
 	var required := int(selected_craft_recipe.get("yarn_cost", 3))
-	var available := _get_yarn_count(selected_craft_color)
+	var available := _get_inventory_total()
 	craft_button.disabled = available < required
 	if available < required:
-		craft_status_label.text = "Для «%s» нужно %d мотка. Сейчас есть: %d." % [str(selected_craft_recipe.name), required, available]
+		craft_status_label.text = "Для «%s» нужно %d мотка. В инвентаре: %d/%d." % [
+			str(selected_craft_recipe.name), required, available, _get_inventory_capacity()
+		]
 	else:
-		craft_status_label.text = "Материалы готовы для «%s»! Поймай зелёную зону." % str(selected_craft_recipe.name)
+		craft_status_label.text = "Материалы готовы для «%s»! Выбранный цвет задаёт основной цвет изделия." % str(selected_craft_recipe.name)
 
 
 func _on_craft_color_selected(index: int) -> void:
@@ -1780,17 +1783,50 @@ func _get_yarn_count(color_key: String) -> int:
 	return 0
 
 
-func _remove_yarn(color_key: String, amount: int) -> bool:
-	if _get_yarn_count(color_key) < amount:
+func _get_inventory_capacity() -> int:
+	return BASE_INVENTORY_CAPACITY + inventory_upgrade_level * 3
+
+
+func _get_unlocked_recipes() -> Array[Dictionary]:
+	var available: Array[Dictionary] = []
+	for recipe in CRAFT_RECIPES:
+		if int(recipe.get("unlock_level", 0)) <= workshop_level:
+			available.append(recipe)
+	return available
+
+
+func _can_collect_yarn() -> bool:
+	if _get_inventory_total() >= _get_inventory_capacity():
+		_show_message("Инвентарь заполнен (%d/%d мотка). Улучши рюкзак или используй пряжу." % [
+			_get_inventory_total(), _get_inventory_capacity()
+		])
 		return false
-	for index in range(yarn_inventory.size() - 1, -1, -1):
-		if str(yarn_inventory[index].get("color", "")).trim_prefix("#") == color_key.trim_prefix("#"):
-			var remaining := int(yarn_inventory[index].get("count", 0)) - amount
-			if remaining <= 0:
+	return true
+
+
+func _remove_yarn(color_key: String, amount: int) -> bool:
+	if _get_inventory_total() < amount:
+		return false
+	var remaining_to_remove := amount
+	# Use the chosen color first, then any remaining colors so the starter capacity
+	# can always craft one item even when the three collected balls differ in color.
+	for pass_index in range(2):
+		for index in range(yarn_inventory.size() - 1, -1, -1):
+			if remaining_to_remove <= 0:
+				break
+			var matches_selected := str(yarn_inventory[index].get("color", "")).trim_prefix("#") == color_key.trim_prefix("#")
+			if (pass_index == 0 and not matches_selected) or (pass_index == 1 and matches_selected):
+				continue
+			var current_count := int(yarn_inventory[index].get("count", 0))
+			var used := mini(current_count, remaining_to_remove)
+			var after_use := current_count - used
+			remaining_to_remove -= used
+			if after_use <= 0:
 				yarn_inventory.remove_at(index)
 			else:
-				yarn_inventory[index]["count"] = remaining
-			break
+				yarn_inventory[index]["count"] = after_use
+	if remaining_to_remove > 0:
+		return false
 	_update_inventory_ui()
 	return true
 
@@ -1810,11 +1846,11 @@ func _update_craft_progress_label() -> void:
 	var stitches := ""
 	for index in range(craft_loop_target):
 		stitches += "● " if index < craft_loop_count else "○ "
-	craft_progress_label.text = "%s   Точные: %d / 5" % [stitches.strip_edges(), craft_accuracy_score]
+	craft_progress_label.text = "%s   Точные: %d / %d" % [stitches.strip_edges(), craft_accuracy_score, craft_loop_target]
 
 
 func _craft_stitch() -> void:
-	if selected_craft_color.is_empty() or _get_yarn_count(selected_craft_color) < int(selected_craft_recipe.get("yarn_cost", 3)):
+	if selected_craft_color.is_empty() or _get_inventory_total() < int(selected_craft_recipe.get("yarn_cost", 3)):
 		craft_button.disabled = true
 		craft_status_label.text = "Не хватает пряжи для выбранного изделия."
 		return
@@ -1847,9 +1883,11 @@ func _finish_crafted_toy() -> void:
 		return
 
 	var quality := "Простое"
-	if craft_accuracy_score >= 4:
+	if craft_accuracy_score == craft_loop_target:
+		quality = "Идеальное"
+	elif craft_accuracy_score >= 8:
 		quality = "Отличное"
-	elif craft_accuracy_score >= 2:
+	elif craft_accuracy_score >= 5:
 		quality = "Хорошее"
 
 	var visual_id := "toy_%06d" % toy_visual_serial
@@ -2031,9 +2069,17 @@ func _make_customer_order(order_index: int) -> Dictionary:
 	var quality_requirements: Array[String] = ["Отличное", "Хорошее", "Простое", "Отличное", "Хорошее", "Отличное"]
 	var customer_index := posmod(order_index, customer_names.size())
 	var visit_number := int(order_index / customer_names.size()) + 1
-	var recipe_index := posmod(order_index + visit_number - 1, CRAFT_RECIPES.size())
+	var unlocked_recipes := _get_unlocked_recipes()
+	var recipe_index := posmod(order_index + visit_number - 1, unlocked_recipes.size())
 	var quality_index := posmod(order_index + visit_number - 1, quality_requirements.size())
-	var recipe: Dictionary = CRAFT_RECIPES[recipe_index]
+	var required_quality := quality_requirements[quality_index]
+	if shop_rating_count >= 2 and float(shop_rating_total) / float(shop_rating_count) < 3.0:
+		var easy_order_roll := posmod(order_index * 7 + visit_number, 10)
+		if easy_order_roll < 8:
+			required_quality = "Простое"
+		else:
+			required_quality = "Хорошее"
+	var recipe: Dictionary = unlocked_recipes[recipe_index]
 	return {
 		"order_number": order_index + 1,
 		"customer_name": customer_names[customer_index],
@@ -2041,7 +2087,7 @@ func _make_customer_order(order_index: int) -> Dictionary:
 		"fur_color": fur_colors[customer_index].to_html(false),
 		"recipe_id": str(recipe.get("id", "plush_cat")),
 		"recipe_name": str(recipe.get("name", "Вязаный котик")),
-		"required_quality": quality_requirements[quality_index],
+		"required_quality": required_quality,
 		"personality_name": personalities[customer_index],
 		"visit_number": visit_number
 	}
@@ -2075,6 +2121,8 @@ func _get_toy_price(quality: String, toy_name: String = "Вязаный коти
 			base_price = int(recipe.base_price)
 			break
 	match quality:
+		"Идеальное":
+			return base_price + 18
 		"Отличное":
 			return base_price + 10
 		"Хорошее":
@@ -2394,6 +2442,8 @@ func _clear_active_customer() -> void:
 
 func _quality_rank(quality: String) -> int:
 	match quality:
+		"Идеальное":
+			return 3
 		"Отличное":
 			return 2
 		"Хорошее":
@@ -2787,6 +2837,9 @@ func _show_message(text: String) -> void:
 
 
 func _on_yarn_collected(yarn_color: Color) -> void:
+	if _get_inventory_total() >= _get_inventory_capacity():
+		_show_message("Инвентарь заполнен. Улучши рюкзак или используй пряжу.")
+		return
 	var color_key := yarn_color.to_html(false)
 	var found := false
 	for index in range(yarn_inventory.size()):
@@ -2814,7 +2867,7 @@ func _get_inventory_total() -> int:
 func _update_inventory_ui() -> void:
 	yarn_total = _get_inventory_total()
 	if inventory_text_label != null:
-		inventory_text_label.text = "Собрано мотков: %d   •   Разновидностей: %d" % [yarn_total, yarn_inventory.size()]
+		inventory_text_label.text = "Пряжа: %d / %d мотков   •   Цветов: %d" % [yarn_total, _get_inventory_capacity(), yarn_inventory.size()]
 
 	for slot_index in range(inventory_slot_labels.size()):
 		if slot_index < yarn_inventory.size():
