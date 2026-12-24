@@ -157,9 +157,9 @@ func _run_smoke_tests() -> void:
 
 	game.call("_start_new_game")
 	# New Game replaces the initial cluster; all pickup/save checks use the active pile.
-	for legacy_index in [0, 5, 6, 11]:
-		var migrated_index := int(game.call("_map_legacy_yarn_index", legacy_index))
-		var expected_index := int(legacy_index / 6) * 30 + legacy_index % 6
+	for legacy_index: int in [0, 5, 6, 11]:
+		var migrated_index: int = int(game.call("_map_legacy_yarn_index", legacy_index))
+		var expected_index: int = int(legacy_index / 6) * 30 + legacy_index % 6
 		if migrated_index != expected_index:
 			_fail("Legacy sixfold yarn collection indices were not mapped into the new dense mountain.")
 			return
