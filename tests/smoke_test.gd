@@ -86,6 +86,15 @@ func _run_smoke_tests() -> void:
 	if game.get_node_or_null("HUD/EconomyLabel") == null:
 		_fail("Shop economy HUD is missing.")
 		return
+	if game.get_node_or_null("HUD/CustomerTimerLabel") == null:
+		_fail("Customer countdown HUD is missing.")
+		return
+	if game.get_node_or_null("HUD/OrderQueueLabel") == null:
+		_fail("Customer order queue HUD is missing.")
+		return
+	if game.get("shop_upgrades_panel") == null:
+		_fail("Shop upgrades panel is missing.")
+		return
 
 	game.call("_start_new_game")
 	if game.get("active_customer") == null or get_nodes_in_group("customers").size() != 1:
@@ -94,6 +103,9 @@ func _run_smoke_tests() -> void:
 	var first_customer := game.get("active_customer") as Node
 	if first_customer.get_node_or_null("CatTail") == null or first_customer.get_node_or_null("CatHead") == null:
 		_fail("Cat customer is missing the nodes required for its idle animation.")
+		return
+	if is_equal_approx(float(game.get("customer_time_left")), 0.0) or first_customer.get_node_or_null("CustomerTimer") == null:
+		_fail("Customer timer did not start or its 3D display is missing.")
 		return
 	if str(first_customer.get("preferred_recipe_name")) != "Вязаный котик" or str(first_customer.get("required_quality")) != "Отличное" or str(first_customer.get("personality_name")) != "Мечтатель":
 		_fail("The first customer order does not clearly specify the exact item and required quality.")
@@ -158,6 +170,14 @@ func _run_smoke_tests() -> void:
 		return
 	if get_nodes_in_group("crafted_toys").size() != 1:
 		_fail("Crafted plush toy visual was not placed on the workbench.")
+		return
+	var plush_visual := get_nodes_in_group("crafted_toys")[0] as Node3D
+	for required_part in ["ToyCatBody", "ToyCatHead", "ToyCatBelly", "ToyCatNose", "ToyCatTail", "ToyCatTailTip"]:
+		if plush_visual.get_node_or_null(required_part) == null:
+			_fail("Knitted kitten visual is missing part: " + required_part)
+			return
+	if plush_visual.get_children().size() < 25:
+		_fail("Knitted kitten model is still too simple and lacks handmade details.")
 		return
 	game.call("_close_crafting")
 
@@ -256,6 +276,9 @@ func _run_smoke_tests() -> void:
 	if int(game.get("shop_reputation")) != 1:
 		_fail("Shop reputation did not increase after a fulfilled order.")
 		return
+	if int(game.get("shop_rating_total")) != 5 or int(game.get("shop_rating_count")) != 1 or int(game.get("bad_reviews")) != 0:
+		_fail("A fulfilled order did not add a five-star customer rating.")
+		return
 	if game.get("recent_orders").size() != 1:
 		_fail("Completed order was not added to recent order history.")
 		return
@@ -286,6 +309,44 @@ func _run_smoke_tests() -> void:
 	if not bool(warehouse_door.get("is_open")) or not bool(street_door.get("is_open")):
 		_fail("Door states did not restore correctly.")
 		return
+
+	# A customer who is not served before the deadline leaves a one-star review.
+	var waiting_customer := game.get("active_customer") as Node
+	if waiting_customer == null:
+		_fail("The next customer was not spawned for timeout testing.")
+		return
+	game.set("customer_time_left", 1.0)
+	game.call("_process", 2.0)
+	if game.get("active_customer") != null:
+		_fail("A customer stayed in the garden after their timer expired.")
+		return
+	if int(game.get("bad_reviews")) != 1 or int(game.get("shop_rating_count")) != 2 or int(game.get("shop_rating_total")) != 6:
+		_fail("An unserved customer did not leave a one-star review.")
+		return
+	if game.get("recent_orders").is_empty() or bool(game.get("recent_orders")[0].get("fulfilled", true)):
+		_fail("The missed order was not recorded in the order history.")
+		return
+	if not str(game.get("order_history_label").text).contains("не дождался"):
+		_fail("The order history does not show the missed order and bad review.")
+		return
+	if int(game.get("orders_resolved")) != 2:
+		_fail("Resolved order count was not advanced after the timeout.")
+		return
+
+	# Upgrades require both coins and reputation, then persist across saves.
+	game.set("coins", 50)
+	game.set("shop_reputation", 4)
+	game.call("_purchase_shop_upgrade", "waiting_area")
+	if not bool(game.get("has_waiting_area")) or int(game.get("coins")) != 25:
+		_fail("The waiting area upgrade did not charge the correct price or unlock.")
+		return
+	if not is_equal_approx(float(game.call("_get_customer_wait_time")), 120.0):
+		_fail("The waiting area upgrade did not extend the customer timer to 120 seconds.")
+		return
+	game.call("_purchase_shop_upgrade", "showcase")
+	if not bool(game.get("has_showcase")) or int(game.get("coins")) != 25:
+		_fail("The showcase upgrade did not charge the correct price or unlock.")
+		return
 	if get_nodes_in_group("yarn_pile").size() != 140:
 		_fail("Remaining yarn balls did not restore correctly.")
 		return
@@ -293,7 +354,7 @@ func _run_smoke_tests() -> void:
 	var save_path := ProjectSettings.globalize_path("user://yarn_and_paws_save.json")
 	if FileAccess.file_exists("user://yarn_and_paws_save.json"):
 		DirAccess.remove_absolute(save_path)
-	print("Yarn & Paws smoke tests passed: enclosed level, high-resolution 3D menu, shop signs, garden cat customers, yarn pickup, crochet mini-game, toy sale, coin persistence, doors, and save/load.")
+	print("Yarn & Paws smoke tests passed: knitted kitten model, customer countdown and one-star missed-order reviews, shop upgrades, order queue, crochet mini-game, sales, doors, and save/load.")
 	quit(0)
 
 

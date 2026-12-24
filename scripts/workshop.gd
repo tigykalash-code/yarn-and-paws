@@ -33,15 +33,29 @@ const CRAFT_RECIPES: Array[Dictionary] = [
 	{"id": "warm_scarf", "name": "Мини-шарфик", "yarn_cost": 4, "loops": 6, "base_price": 12}
 ]
 const ORDER_QUEUE_CAPACITY: int = 3
+const CUSTOMER_WAIT_TIME: float = 90.0
+const CUSTOMER_WARNING_TIME: float = 20.0
 var main_menu_panel: Control
 var continue_button: Button
 var menu_notice_label: Label
 var economy_label: Label
 var active_customer: StaticBody3D
+var customer_timer_hud_label: Label
 var customer_spawn_cooldown: float = 0.0
+var customer_time_left: float = 0.0
+var orders_resolved: int = 0
 var coins: int = 0
 var customers_served: int = 0
 var shop_reputation: int = 0
+var shop_rating_total: int = 0
+var shop_rating_count: int = 0
+var bad_reviews: int = 0
+var has_waiting_area: bool = false
+var has_showcase: bool = false
+var shop_upgrades_open: bool = false
+var shop_upgrades_panel: PanelContainer
+var waiting_area_button: Button
+var showcase_button: Button
 var recent_orders: Array[Dictionary] = []
 var pending_order_queue: Array[Dictionary] = []
 var order_history_label: Label
@@ -84,6 +98,7 @@ func _setup_input_map() -> void:
 	_register_key_action("crouch", KEY_CTRL)
 	_register_key_action("inventory", KEY_E)
 	_register_key_action("pause", KEY_ESCAPE)
+	_register_key_action("shop_upgrades", KEY_U)
 	_register_mouse_action("interact_mouse", MOUSE_BUTTON_RIGHT)
 
 
@@ -658,7 +673,7 @@ func _build_hud() -> void:
 	economy_label.offset_left = -280
 	economy_label.offset_right = -22
 	economy_label.offset_top = 18
-	economy_label.offset_bottom = 104
+	economy_label.offset_bottom = 124
 	economy_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	economy_label.add_theme_font_size_override("font_size", 17)
 	economy_label.add_theme_color_override("font_color", Color(1.0, 0.93, 0.82))
@@ -671,7 +686,7 @@ func _build_hud() -> void:
 	order_history_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	order_history_label.offset_left = -340
 	order_history_label.offset_right = -22
-	order_history_label.offset_top = 112
+	order_history_label.offset_top = 132
 	order_history_label.offset_bottom = 270
 	order_history_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	order_history_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
@@ -699,9 +714,26 @@ func _build_hud() -> void:
 	order_queue_label.add_theme_constant_override("shadow_offset_x", 2)
 	order_queue_label.add_theme_constant_override("shadow_offset_y", 2)
 	canvas.add_child(order_queue_label)
+
+	customer_timer_hud_label = Label.new()
+	customer_timer_hud_label.name = "CustomerTimerLabel"
+	customer_timer_hud_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	customer_timer_hud_label.offset_left = -190
+	customer_timer_hud_label.offset_right = 190
+	customer_timer_hud_label.offset_top = 54
+	customer_timer_hud_label.offset_bottom = 82
+	customer_timer_hud_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	customer_timer_hud_label.add_theme_font_size_override("font_size", 18)
+	customer_timer_hud_label.add_theme_color_override("font_color", Color(1.0, 0.91, 0.69))
+	customer_timer_hud_label.add_theme_color_override("font_shadow_color", Color(0.15, 0.1, 0.1, 0.85))
+	customer_timer_hud_label.add_theme_constant_override("shadow_offset_x", 2)
+	customer_timer_hud_label.add_theme_constant_override("shadow_offset_y", 2)
+	customer_timer_hud_label.visible = false
+	canvas.add_child(customer_timer_hud_label)
 	_update_economy_ui()
 	_update_order_history_ui()
 	_update_order_queue_ui()
+	_update_customer_timer_display()
 
 	var crosshair := Label.new()
 	crosshair.text = "+"
@@ -723,7 +755,7 @@ func _build_hud() -> void:
 	canvas.add_child(prompt_label)
 
 	var controls := Label.new()
-	controls.text = "WASD — ходьба   Shift — бег   Space — прыжок   Ctrl — присесть\nПКМ — взаимодействие   E — инвентарь   Esc — меню\nВ саду ищи котиков-покупателей и продавай им игрушки."
+	controls.text = "WASD — ходьба   Shift — бег   Space — прыжок   Ctrl — присесть\nПКМ — взаимодействие   E — инвентарь   U — улучшения   Esc — меню\nУ котиков есть время на заказ: не заставляй их ждать слишком долго."
 	controls.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	controls.position = Vector2(22, -78)
 	controls.add_theme_font_size_override("font_size", 14)
@@ -905,6 +937,32 @@ func _build_hud() -> void:
 		get_tree().quit()
 	)
 	pause_box.add_child(quit_button)
+
+	shop_upgrades_panel = _make_panel(canvas, "УЛУЧШЕНИЯ МАГАЗИНА", "Покупай улучшения за монеты и репутацию. Окно приостанавливает время заказов.", Vector2(570, 390))
+	var upgrades_content := shop_upgrades_panel.get_node("Content") as VBoxContainer
+	var upgrades_hint := Label.new()
+	upgrades_hint.text = "Зона ожидания увеличивает время заказа. Витрина приносит дополнительные чаевые."
+	upgrades_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	upgrades_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	upgrades_hint.add_theme_font_size_override("font_size", 14)
+	upgrades_content.add_child(upgrades_hint)
+	waiting_area_button = Button.new()
+	waiting_area_button.custom_minimum_size = Vector2(420, 48)
+	waiting_area_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	waiting_area_button.pressed.connect(_purchase_shop_upgrade.bind("waiting_area"))
+	upgrades_content.add_child(waiting_area_button)
+	showcase_button = Button.new()
+	showcase_button.custom_minimum_size = Vector2(420, 48)
+	showcase_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	showcase_button.pressed.connect(_purchase_shop_upgrade.bind("showcase"))
+	upgrades_content.add_child(showcase_button)
+	var close_upgrades_button := Button.new()
+	close_upgrades_button.text = "Закрыть (U / Esc)"
+	close_upgrades_button.custom_minimum_size = Vector2(300, 42)
+	close_upgrades_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	close_upgrades_button.pressed.connect(_toggle_shop_upgrades)
+	upgrades_content.add_child(close_upgrades_button)
+	_update_shop_upgrades_ui()
 
 	main_menu_panel = Control.new()
 	main_menu_panel.name = "MainMenuPanel"
@@ -1346,6 +1404,17 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		return
 
+	if shop_upgrades_open:
+		if event.is_action_pressed("pause") and not event.is_echo():
+			_toggle_shop_upgrades()
+			get_viewport().set_input_as_handled()
+		return
+
+	if event.is_action_pressed("shop_upgrades") and not event.is_echo() and not get_tree().paused:
+		_toggle_shop_upgrades()
+		get_viewport().set_input_as_handled()
+		return
+
 	if event.is_action_pressed("pause") and not event.is_echo():
 		if inventory_open:
 			_toggle_inventory()
@@ -1368,6 +1437,26 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
 		if not get_tree().paused and not inventory_open:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _toggle_shop_upgrades() -> void:
+	if crafting_open:
+		return
+	if not shop_upgrades_open and get_tree().paused:
+		return
+	shop_upgrades_open = not shop_upgrades_open
+	shop_upgrades_panel.visible = shop_upgrades_open
+	if shop_upgrades_open:
+		inventory_open = false
+		inventory_panel.visible = false
+		pause_panel.visible = false
+		get_tree().paused = true
+		player.process_mode = Node.PROCESS_MODE_ALWAYS
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	else:
+		get_tree().paused = false
+		player.process_mode = Node.PROCESS_MODE_PAUSABLE
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
 func _toggle_inventory() -> void:
@@ -1621,13 +1710,60 @@ func _update_order_history_ui() -> void:
 	var lines: Array[String] = ["ПОСЛЕДНИЕ ЗАКАЗЫ"]
 	for index in range(mini(recent_orders.size(), 5)):
 		var order: Dictionary = recent_orders[index]
-		lines.append("%s: %s — %s (+%d)" % [
-			str(order.get("customer", "Котик")),
-			str(order.get("item", "Изделие")),
-			str(order.get("quality", "Простое")),
-			int(order.get("price", 0))
-		])
+		if bool(order.get("fulfilled", true)):
+			lines.append("%s: %s — %s (+%d)  ★★★★★" % [
+				str(order.get("customer", "Котик")),
+				str(order.get("item", "Изделие")),
+				str(order.get("quality", "Простое")),
+				int(order.get("price", 0))
+			])
+		else:
+			lines.append("%s: не дождался заказа  ★☆☆☆☆" % str(order.get("customer", "Котик")))
 	order_history_label.text = "\n".join(lines)
+
+
+func _get_shop_rating_text() -> String:
+	if shop_rating_count <= 0:
+		return "без оценок"
+	var average := float(shop_rating_total) / float(shop_rating_count)
+	return "%.1f/5 (%d отзывов)" % [average, shop_rating_count]
+
+
+func _update_shop_upgrades_ui() -> void:
+	if waiting_area_button != null:
+		waiting_area_button.text = "Зона ожидания — куплено" if has_waiting_area else "Уютная зона ожидания — 25 монет • репутация 2"
+		waiting_area_button.disabled = has_waiting_area or coins < 25 or shop_reputation < 2
+	if showcase_button != null:
+		showcase_button.text = "Красивая витрина — куплено" if has_showcase else "Красивая витрина — 40 монет • репутация 4"
+		showcase_button.disabled = has_showcase or coins < 40 or shop_reputation < 4
+
+
+func _purchase_shop_upgrade(upgrade_id: String) -> void:
+	if upgrade_id == "waiting_area":
+		if has_waiting_area:
+			_show_message("Зона ожидания уже установлена.")
+			return
+		if coins < 25 or shop_reputation < 2:
+			_show_message("Нужно 25 монет и репутация 2 для уютной зоны ожидания.")
+			return
+		coins -= 25
+		has_waiting_area = true
+		_show_message("Готово! Теперь котики ждут на 30 секунд дольше.")
+	elif upgrade_id == "showcase":
+		if has_showcase:
+			_show_message("Красивая витрина уже установлена.")
+			return
+		if coins < 40 or shop_reputation < 4:
+			_show_message("Нужно 40 монет и репутация 4 для красивой витрины.")
+			return
+		coins -= 40
+		has_showcase = true
+		_show_message("Готово! Красивая витрина увеличивает чаевые за каждый заказ.")
+	else:
+		return
+	_update_economy_ui()
+	_update_shop_upgrades_ui()
+	_save_game()
 
 
 func _update_order_queue_ui() -> void:
@@ -1683,7 +1819,7 @@ func _make_customer_order(order_index: int) -> Dictionary:
 
 func _ensure_order_queue() -> void:
 	while pending_order_queue.size() < ORDER_QUEUE_CAPACITY:
-		var next_order_index := customers_served + pending_order_queue.size()
+		var next_order_index := orders_resolved + pending_order_queue.size()
 		pending_order_queue.append(_make_customer_order(next_order_index))
 	_update_order_queue_ui()
 
@@ -1691,12 +1827,15 @@ func _ensure_order_queue() -> void:
 func _update_economy_ui() -> void:
 	if economy_label == null:
 		return
-	economy_label.text = "Монеты: %d\nИгрушки: %d  •  Котики: %d\nРепутация: %d" % [
+	economy_label.text = "Монеты: %d\nИгрушки: %d  •  Покупки: %d\nРепутация: %d\nРейтинг: %s  •  Плохие отзывы: %d" % [
 		coins,
 		crafted_toys.size(),
 		customers_served,
-		shop_reputation
+		shop_reputation,
+		_get_shop_rating_text(),
+		bad_reviews
 	]
+	_update_shop_upgrades_ui()
 
 
 func _get_toy_price(quality: String, toy_name: String = "Вязаный котик") -> int:
@@ -1714,10 +1853,12 @@ func _get_toy_price(quality: String, toy_name: String = "Вязаный коти
 			return base_price
 
 
-func _spawn_customer() -> void:
+func _spawn_customer(restore_timer: bool = false) -> void:
 	if active_customer != null and is_instance_valid(active_customer):
 		return
 	_ensure_order_queue()
+	if not restore_timer or customer_time_left <= 0.0:
+		customer_time_left = _get_customer_wait_time()
 	if pending_order_queue.is_empty():
 		return
 
@@ -1732,7 +1873,7 @@ func _spawn_customer() -> void:
 	var visit_number := maxi(1, int(order.get("visit_number", 1)))
 
 	var customer := StaticBody3D.new()
-	customer.name = "Customer_%02d" % int(order.get("order_number", customers_served + 1))
+	customer.name = "Customer_%02d" % int(order.get("order_number", orders_resolved + 1))
 	customer.position = Vector3(-1.45, 0.0, 11.8)
 	customer.process_mode = Node.PROCESS_MODE_PAUSABLE
 	customer.set_script(CUSTOMER_CAT_SCRIPT)
@@ -1854,8 +1995,84 @@ func _spawn_customer() -> void:
 	customer.add_child(speech)
 
 	add_child(customer)
+	var timer_label := Label3D.new()
+	timer_label.name = "CustomerTimer"
+	timer_label.text = _format_customer_time(customer_time_left)
+	timer_label.position = Vector3(0.0, 2.70, 0.0)
+	timer_label.font_size = 17
+	timer_label.outline_size = 5
+	timer_label.modulate = Color(0.98, 0.85, 0.53)
+	timer_label.outline_modulate = Color(0.22, 0.13, 0.16)
+	customer.add_child(timer_label)
+
+	add_child(customer)
 	active_customer = customer
 	_update_order_queue_ui()
+	_update_customer_timer_display()
+
+
+func _get_customer_wait_time() -> float:
+	return CUSTOMER_WAIT_TIME + (30.0 if has_waiting_area else 0.0)
+
+
+func _format_customer_time(time_left: float) -> String:
+	var seconds := maxi(0, int(ceil(time_left)))
+	return "%02d:%02d" % [int(seconds / 60), seconds % 60]
+
+
+func _update_customer_timer_display() -> void:
+	var has_customer := active_customer != null and is_instance_valid(active_customer)
+	if customer_timer_hud_label != null:
+		customer_timer_hud_label.visible = has_customer
+		if has_customer:
+			customer_timer_hud_label.text = "Время на заказ: %s" % _format_customer_time(customer_time_left)
+			var timer_color := Color(1.0, 0.91, 0.69) if customer_time_left > CUSTOMER_WARNING_TIME else Color(1.0, 0.43, 0.38)
+			customer_timer_hud_label.add_theme_color_override("font_color", timer_color)
+	if has_customer:
+		var timer_label := active_customer.get_node_or_null("CustomerTimer") as Label3D
+		if timer_label != null:
+			timer_label.text = "Осталось: %s" % _format_customer_time(customer_time_left)
+			timer_label.modulate = Color(0.98, 0.85, 0.53) if customer_time_left > CUSTOMER_WARNING_TIME else Color(1.0, 0.38, 0.32)
+
+
+func _expire_active_customer() -> void:
+	if active_customer == null or not is_instance_valid(active_customer):
+		return
+	var buyer_name := str(active_customer.get("customer_name"))
+	var order: Dictionary = pending_order_queue[0].duplicate(true) if not pending_order_queue.is_empty() else {}
+	recent_orders.push_front({
+		"customer": buyer_name,
+		"personality": str(active_customer.get("personality_name")),
+		"item": str(order.get("recipe_name", active_customer.get("preferred_recipe_name"))),
+		"recipe_id": str(order.get("recipe_id", active_customer.get("preferred_recipe_id"))),
+		"quality": "Не выполнен",
+		"required_quality": str(order.get("required_quality", active_customer.get("required_quality"))),
+		"price": 0,
+		"tip": 0,
+		"fulfilled": false,
+		"rating": 1
+	})
+	while recent_orders.size() > 5:
+		recent_orders.pop_back()
+	shop_rating_total += 1
+	shop_rating_count += 1
+	bad_reviews += 1
+	shop_reputation = maxi(0, shop_reputation - 2)
+	orders_resolved += 1
+	if not pending_order_queue.is_empty():
+		pending_order_queue.pop_front()
+	_ensure_order_queue()
+	active_customer.remove_from_group("customers")
+	active_customer.queue_free()
+	active_customer = null
+	customer_time_left = 0.0
+	customer_spawn_cooldown = 8.0
+	_update_economy_ui()
+	_update_order_history_ui()
+	_update_order_queue_ui()
+	_update_customer_timer_display()
+	_save_game()
+	_show_message("%s не дождался заказа и ушёл. Он оставил 1 звезду. Репутация мастерской снизилась." % buyer_name)
 
 
 func _clear_active_customer() -> void:
@@ -1943,17 +2160,25 @@ func sell_toy_to_customer(customer: Node) -> String:
 	})
 	while recent_orders.size() > 5:
 		recent_orders.pop_back()
+	if has_showcase:
+		quality_bonus += 2
+		reaction += " Витрина подчеркнула красоту изделия!"
 	coins += price
 	customers_served += 1
+	orders_resolved += 1
 	shop_reputation += 1
 	if quality_bonus > 0:
 		shop_reputation += 1
+	shop_rating_total += 5
+	shop_rating_count += 1
 	if not pending_order_queue.is_empty():
 		pending_order_queue.pop_front()
 	_ensure_order_queue()
 	active_customer = null
 	customer.queue_free()
+	customer_time_left = 0.0
 	customer_spawn_cooldown = 12.0
+	_update_customer_timer_display()
 	_update_economy_ui()
 	_update_order_history_ui()
 	_update_order_queue_ui()
@@ -1965,6 +2190,18 @@ func sell_toy_to_customer(customer: Node) -> String:
 	return "%s: %s «%s» качества «%s» продано за %d монет!" % [
 		buyer_name, reaction, toy_name, quality, price
 	]
+
+
+func _add_toy_part(parent: Node3D, part_name: String, part_mesh: Mesh, part_position: Vector3, part_material: Material, part_scale: Vector3 = Vector3.ONE, part_rotation: Vector3 = Vector3.ZERO) -> MeshInstance3D:
+	var part := MeshInstance3D.new()
+	part.name = part_name
+	part.mesh = part_mesh
+	part.position = part_position
+	part.scale = part_scale
+	part.rotation = part_rotation
+	part.material_override = part_material
+	parent.add_child(part)
+	return part
 
 
 func _spawn_crafted_toy(color_key: String, quality: String, toy_name: String = "Вязаный котик", recipe_id: String = "plush_cat") -> void:
@@ -2048,47 +2285,118 @@ func _spawn_crafted_toy(color_key: String, quality: String, toy_name: String = "
 				fringe.material_override = yarn_material
 				toy_root.add_child(fringe)
 	else:
-		# Classic plush cat: rounded body, head, ears and embroidered face.
-		var body := MeshInstance3D.new()
+		# Seated knitted kitten with a rounded torso, cheeks, paws, curled tail and embroidered details.
+		var soft_yarn := StandardMaterial3D.new()
+		soft_yarn.albedo_color = yarn_color.lightened(0.17)
+		soft_yarn.roughness = 1.0
+		var stitch_material := StandardMaterial3D.new()
+		stitch_material.albedo_color = yarn_color.darkened(0.20)
+		stitch_material.roughness = 1.0
+		var inner_ear_material := StandardMaterial3D.new()
+		inner_ear_material.albedo_color = Color(0.94, 0.56, 0.64)
+		inner_ear_material.roughness = 0.95
+		var eye_glint_material := StandardMaterial3D.new()
+		eye_glint_material.albedo_color = Color(1.0, 0.96, 0.87)
+		eye_glint_material.roughness = 0.25
+
 		var body_mesh := SphereMesh.new()
-		body_mesh.radius = 0.24
-		body_mesh.height = 0.46
-		body.mesh = body_mesh
-		body.scale = Vector3(1.0, 1.0, 0.86)
-		body.position = Vector3(0.0, 0.25, 0.0)
-		body.material_override = yarn_material
-		toy_root.add_child(body)
-		var head := MeshInstance3D.new()
+		body_mesh.radius = 0.255
+		body_mesh.height = 0.55
+		body_mesh.radial_segments = 32
+		body_mesh.rings = 20
+		_add_toy_part(toy_root, "ToyCatBody", body_mesh, Vector3(0.0, 0.29, 0.055), yarn_material, Vector3(1.0, 1.0, 0.88))
+
+		var belly_mesh := SphereMesh.new()
+		belly_mesh.radius = 0.145
+		belly_mesh.height = 0.21
+		_add_toy_part(toy_root, "ToyCatBelly", belly_mesh, Vector3(0.0, 0.28, -0.165), soft_yarn, Vector3(1.0, 0.92, 0.30))
+
 		var head_mesh := SphereMesh.new()
-		head_mesh.radius = 0.22
-		head_mesh.height = 0.42
-		head.mesh = head_mesh
-		head.position = Vector3(0.0, 0.58, -0.02)
-		head.material_override = yarn_material
-		toy_root.add_child(head)
+		head_mesh.radius = 0.225
+		head_mesh.height = 0.43
+		head_mesh.radial_segments = 32
+		head_mesh.rings = 20
+		_add_toy_part(toy_root, "ToyCatHead", head_mesh, Vector3(0.0, 0.66, -0.075), yarn_material, Vector3(1.04, 1.0, 0.96))
+
 		for side in [-1.0, 1.0]:
-			var ear := MeshInstance3D.new()
 			var ear_mesh := CylinderMesh.new()
-			ear_mesh.top_radius = 0.015
-			ear_mesh.bottom_radius = 0.09
+			ear_mesh.top_radius = 0.006
+			ear_mesh.bottom_radius = 0.085
 			ear_mesh.height = 0.20
-			ear.mesh = ear_mesh
-			ear.position = Vector3(side * 0.13, 0.79, -0.02)
-			ear.rotation.z = side * deg_to_rad(-12.0)
-			ear.material_override = yarn_material
-			toy_root.add_child(ear)
-		for side in [-1.0, 1.0]:
-			var eye := MeshInstance3D.new()
+			ear_mesh.radial_segments = 12
+			_add_toy_part(toy_root, "ToyCatEar", ear_mesh, Vector3(side * 0.145, 0.86, -0.07), yarn_material, Vector3.ONE, Vector3(0.0, 0.0, side * deg_to_rad(-11.0)))
+
+			var inner_ear_mesh := CylinderMesh.new()
+			inner_ear_mesh.top_radius = 0.003
+			inner_ear_mesh.bottom_radius = 0.044
+			inner_ear_mesh.height = 0.125
+			inner_ear_mesh.radial_segments = 10
+			_add_toy_part(toy_root, "ToyCatInnerEar", inner_ear_mesh, Vector3(side * 0.145, 0.868, -0.126), inner_ear_material, Vector3.ONE, Vector3(0.0, 0.0, side * deg_to_rad(-11.0)))
+
 			var eye_mesh := SphereMesh.new()
-			eye_mesh.radius = 0.025
-			eye.mesh = eye_mesh
-			eye.position = Vector3(side * 0.075, 0.60, -0.215)
-			eye.material_override = dark_material
-			toy_root.add_child(eye)
+			eye_mesh.radius = 0.026
+			_add_toy_part(toy_root, "ToyCatEye", eye_mesh, Vector3(side * 0.078, 0.68, -0.278), dark_material)
+
+			var glint_mesh := SphereMesh.new()
+			glint_mesh.radius = 0.008
+			_add_toy_part(toy_root, "ToyCatEyeGlint", glint_mesh, Vector3(side * 0.071, 0.69, -0.299), eye_glint_material)
+
+			var cheek_mesh := SphereMesh.new()
+			cheek_mesh.radius = 0.077
+			cheek_mesh.height = 0.115
+			_add_toy_part(toy_root, "ToyCatCheek", cheek_mesh, Vector3(side * 0.052, 0.585, -0.263), soft_yarn, Vector3(1.0, 0.80, 0.72))
+
+			var arm_mesh := CapsuleMesh.new()
+			arm_mesh.radius = 0.062
+			arm_mesh.height = 0.245
+			_add_toy_part(toy_root, "ToyCatArm", arm_mesh, Vector3(side * 0.205, 0.29, -0.035), yarn_material, Vector3.ONE, Vector3(0.0, 0.0, side * deg_to_rad(-24.0)))
+
+			var front_paw_mesh := SphereMesh.new()
+			front_paw_mesh.radius = 0.074
+			front_paw_mesh.height = 0.105
+			_add_toy_part(toy_root, "ToyCatFrontPaw", front_paw_mesh, Vector3(side * 0.16, 0.105, -0.115), soft_yarn)
+
+			var back_paw_mesh := SphereMesh.new()
+			back_paw_mesh.radius = 0.075
+			back_paw_mesh.height = 0.11
+			_add_toy_part(toy_root, "ToyCatBackPaw", back_paw_mesh, Vector3(side * 0.14, 0.105, 0.17), yarn_material)
+
+			for whisker_index in range(2):
+				var whisker_mesh := CapsuleMesh.new()
+				whisker_mesh.radius = 0.0045
+				whisker_mesh.height = 0.115
+				var whisker_y := 0.585 + float(whisker_index) * 0.035
+				_add_toy_part(toy_root, "ToyCatWhisker", whisker_mesh, Vector3(side * (0.155 + float(whisker_index) * 0.005), whisker_y, -0.268), stitch_material, Vector3.ONE, Vector3(0.0, 0.0, side * deg_to_rad(78.0 - float(whisker_index) * 18.0)))
+
+		var nose_mesh := SphereMesh.new()
+		nose_mesh.radius = 0.032
+		nose_mesh.height = 0.043
+		_add_toy_part(toy_root, "ToyCatNose", nose_mesh, Vector3(0.0, 0.605, -0.315), inner_ear_material)
+
+		var mouth_mesh := CapsuleMesh.new()
+		mouth_mesh.radius = 0.008
+		mouth_mesh.height = 0.055
+		_add_toy_part(toy_root, "ToyCatMouthLeft", mouth_mesh, Vector3(-0.015, 0.555, -0.31), dark_material, Vector3.ONE, Vector3(0.0, 0.0, deg_to_rad(-28.0)))
+		_add_toy_part(toy_root, "ToyCatMouthRight", mouth_mesh, Vector3(0.015, 0.555, -0.31), dark_material, Vector3.ONE, Vector3(0.0, 0.0, deg_to_rad(28.0)))
+
+		var tail_base_mesh := CapsuleMesh.new()
+		tail_base_mesh.radius = 0.065
+		tail_base_mesh.height = 0.30
+		_add_toy_part(toy_root, "ToyCatTail", tail_base_mesh, Vector3(0.255, 0.31, 0.19), yarn_material, Vector3.ONE, Vector3(0.0, 0.0, deg_to_rad(-48.0)))
+		var tail_tip_mesh := SphereMesh.new()
+		tail_tip_mesh.radius = 0.068
+		_add_toy_part(toy_root, "ToyCatTailTip", tail_tip_mesh, Vector3(0.36, 0.44, 0.19), soft_yarn)
+
+		# Small embroidered knit bars make the plush look visibly handmade.
+		for stitch_index in range(5):
+			var stitch_mesh := CapsuleMesh.new()
+			stitch_mesh.radius = 0.007
+			stitch_mesh.height = 0.032
+			_add_toy_part(toy_root, "ToyCatKnitStitch", stitch_mesh, Vector3(-0.052 + float(stitch_index) * 0.026, 0.31 + sin(float(stitch_index) * 0.7) * 0.018, -0.205), stitch_material, Vector3.ONE, Vector3(0.0, 0.0, PI * 0.5))
 
 	var quality_label := Label3D.new()
 	quality_label.text = "%s\n%s" % [toy_name, quality]
-	quality_label.position = Vector3(0.0, 0.88, 0.0)
+	quality_label.position = Vector3(0.0, 1.18, 0.0)
 	quality_label.font_size = 26
 	quality_label.outline_size = 5
 	quality_label.modulate = Color(1.0, 0.91, 0.73)
@@ -2159,6 +2467,8 @@ func _show_main_menu() -> void:
 	in_main_menu = true
 	inventory_open = false
 	crafting_open = false
+	shop_upgrades_open = false
+	shop_upgrades_panel.visible = false
 	craft_panel.visible = false
 	get_tree().paused = true
 	if player != null:
@@ -2167,6 +2477,8 @@ func _show_main_menu() -> void:
 	menu_notice_label.visible = false
 	pause_panel.visible = false
 	inventory_panel.visible = false
+	shop_upgrades_open = false
+	shop_upgrades_panel.visible = false
 	continue_button.disabled = not FileAccess.file_exists(SAVE_PATH)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
@@ -2174,11 +2486,15 @@ func _show_main_menu() -> void:
 func _enter_game() -> void:
 	in_main_menu = false
 	crafting_open = false
+	shop_upgrades_open = false
+	shop_upgrades_panel.visible = false
 	main_menu_panel.visible = false
 	menu_notice_label.visible = false
 	pause_panel.visible = false
 	inventory_panel.visible = false
 	craft_panel.visible = false
+	shop_upgrades_open = false
+	shop_upgrades_panel.visible = false
 	inventory_open = false
 	if player != null:
 		player.process_mode = Node.PROCESS_MODE_PAUSABLE
@@ -2192,7 +2508,14 @@ func _start_new_game() -> void:
 	yarn_total = 0
 	coins = 0
 	customers_served = 0
+	orders_resolved = 0
 	shop_reputation = 0
+	shop_rating_total = 0
+	shop_rating_count = 0
+	bad_reviews = 0
+	has_waiting_area = false
+	has_showcase = false
+	customer_time_left = CUSTOMER_WAIT_TIME
 	recent_orders.clear()
 	pending_order_queue.clear()
 	_ensure_order_queue()
@@ -2280,7 +2603,14 @@ func _save_game() -> void:
 		"crafted_toys": crafted_toys.duplicate(true),
 		"coins": coins,
 		"customers_served": customers_served,
+		"orders_resolved": orders_resolved,
 		"shop_reputation": shop_reputation,
+		"shop_rating_total": shop_rating_total,
+		"shop_rating_count": shop_rating_count,
+		"bad_reviews": bad_reviews,
+		"has_waiting_area": has_waiting_area,
+		"has_showcase": has_showcase,
+		"customer_time_left": customer_time_left,
 		"recent_orders": recent_orders.duplicate(true),
 		"pending_order_queue": pending_order_queue.duplicate(true),
 		"remaining_yarn": remaining_yarn,
@@ -2316,7 +2646,14 @@ func _load_game() -> bool:
 	_clear_active_customer()
 	coins = maxi(0, int(data.get("coins", 0)))
 	customers_served = maxi(0, int(data.get("customers_served", 0)))
+	orders_resolved = maxi(customers_served, int(data.get("orders_resolved", customers_served)))
 	shop_reputation = maxi(0, int(data.get("shop_reputation", 0)))
+	shop_rating_total = maxi(0, int(data.get("shop_rating_total", 0)))
+	shop_rating_count = maxi(0, int(data.get("shop_rating_count", 0)))
+	bad_reviews = maxi(0, int(data.get("bad_reviews", 0)))
+	has_waiting_area = bool(data.get("has_waiting_area", false))
+	has_showcase = bool(data.get("has_showcase", false))
+	customer_time_left = clampf(float(data.get("customer_time_left", _get_customer_wait_time())), 0.0, _get_customer_wait_time())
 	recent_orders.clear()
 	var saved_orders: Variant = data.get("recent_orders", [])
 	if saved_orders is Array:
@@ -2334,6 +2671,7 @@ func _load_game() -> bool:
 	_ensure_order_queue()
 	_update_economy_ui()
 	_update_order_history_ui()
+	_update_shop_upgrades_ui()
 	yarn_inventory.clear()
 	var saved_inventory: Variant = data.get("inventory", [])
 	if saved_inventory is Array:
@@ -2375,7 +2713,8 @@ func _load_game() -> bool:
 			street_door.call("restore_open")
 		else:
 			street_door.call("restore_closed")
-	_spawn_customer()
+	_spawn_customer(true)
+	_update_customer_timer_display()
 	return true
 
 
@@ -2481,7 +2820,13 @@ func _process(delta: float) -> void:
 			customer_spawn_cooldown = maxf(0.0, customer_spawn_cooldown - delta)
 			if customer_spawn_cooldown <= 0.0:
 				_spawn_customer()
-				_show_message("В сад пришёл новый котик-покупатель!")
+				if active_customer != null:
+					_show_message("В сад пришёл новый котик-покупатель!")
+		else:
+			customer_time_left = maxf(0.0, customer_time_left - delta)
+			_update_customer_timer_display()
+			if customer_time_left <= 0.0:
+				_expire_active_customer()
 		autosave_time += delta
 		if autosave_time >= 45.0:
 			autosave_time = 0.0
