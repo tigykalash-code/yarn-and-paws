@@ -3848,8 +3848,6 @@ func _restore_yarn_pile(saved_records: Array) -> void:
 							var old_ball_index := int(remapped_ball.get("index", -1))
 							remapped_ball["index"] = int(old_ball_index / 6) * YARN_PILE_MULTIPLIER + old_ball_index % 6
 						active_physics_balls.append(remapped_ball)
-					else:
-						active_physics_balls.append(remapped_ball)
 			_spawn_yarn_mountain(collected_indices, active_physics_balls)
 		return
 	var remaining_ids: Dictionary = {}
