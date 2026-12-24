@@ -862,6 +862,8 @@ func _build_hud() -> void:
 	var menu_viewport := SubViewport.new()
 	menu_viewport.name = "MenuViewport"
 	menu_viewport.size = Vector2i(1600, 900)
+	# Keep the decorative menu shop in its own 3D world, never in the playable workshop.
+	menu_viewport.own_world_3d = true
 	menu_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	menu_viewport.process_mode = Node.PROCESS_MODE_ALWAYS
 	menu_viewport.msaa_3d = Viewport.MSAA_4X
@@ -1177,6 +1179,7 @@ func _menu_add_cat(parent: Node3D, position: Vector3, fur_color: Color, scarf_co
 		_menu_add_sphere(cat, "CatEye", Vector3(side * 0.13, 1.00, -0.52), 0.035, Color(0.18, 0.14, 0.14))
 	_menu_add_sphere(cat, "CatNose", Vector3(0.0, 0.88, -0.535), 0.04, Color(0.92, 0.55, 0.63))
 	var tail := MeshInstance3D.new()
+	tail.name = "CatTail"
 	var tail_mesh := CapsuleMesh.new()
 	tail_mesh.radius = 0.10
 	tail_mesh.height = 0.84
@@ -1538,6 +1541,7 @@ func _spawn_customer() -> void:
 	nose_material.albedo_color = Color(0.94, 0.58, 0.65)
 
 	var body := MeshInstance3D.new()
+	body.name = "CatBody"
 	var body_mesh := SphereMesh.new()
 	body_mesh.radius = 0.39
 	body_mesh.height = 0.72
@@ -1547,6 +1551,7 @@ func _spawn_customer() -> void:
 	customer.add_child(body)
 
 	var head := MeshInstance3D.new()
+	head.name = "CatHead"
 	var head_mesh := SphereMesh.new()
 	head_mesh.radius = 0.30
 	head_mesh.height = 0.58
