@@ -53,11 +53,13 @@ var bad_reviews: int = 0
 var has_waiting_area: bool = false
 var has_showcase: bool = false
 var has_precision_hook: bool = false
+var has_crochet_lamp: bool = false
 var shop_upgrades_open: bool = false
 var shop_upgrades_panel: PanelContainer
 var waiting_area_button: Button
 var showcase_button: Button
 var precision_hook_button: Button
+var crochet_lamp_button: Button
 var craft_timing_hint: Label
 var toy_visual_serial: int = 0
 var recent_orders: Array[Dictionary] = []
@@ -189,6 +191,7 @@ func _build_workshop() -> void:
 		for z in [-1.48, -0.52]:
 			_add_box(self, "Workbench leg", Vector3(x, 0.48, z), Vector3(0.22, 1.0, 0.22), Color(0.34, 0.21, 0.16))
 	_add_box(self, "Pastel work mat", Vector3(0.2, 1.125, -1.0), Vector3(2.0, 0.035, 0.82), Color(0.89, 0.67, 0.66))
+	_build_crochet_lamp()
 
 	_add_box(self, "Shelf support", Vector3(8.15, 1.85, -1.0), Vector3(0.45, 3.3, 3.8), Color(0.55, 0.35, 0.25))
 	for shelf_y in [0.75, 1.85, 2.95]:
@@ -213,6 +216,74 @@ func _build_workshop() -> void:
 	_add_yarn_decoration(Vector3(-0.8, 1.32, -1.0), 0.19, Color(0.95, 0.74, 0.39))
 	_add_yarn_decoration(Vector3(-0.35, 1.32, -1.0), 0.19, Color(0.47, 0.69, 0.68))
 	_add_yarn_decoration(Vector3(0.1, 1.32, -1.0), 0.19, Color(0.86, 0.55, 0.63))
+
+
+func _build_crochet_lamp() -> void:
+	var lamp := Node3D.new()
+	lamp.name = "CrochetLamp"
+	lamp.position = Vector3(-1.36, 1.13, -1.02)
+	add_child(lamp)
+	var metal_material := StandardMaterial3D.new()
+	metal_material.albedo_color = Color(0.39, 0.34, 0.31)
+	metal_material.metallic = 0.58
+	metal_material.roughness = 0.38
+	var shade_material := StandardMaterial3D.new()
+	shade_material.albedo_color = Color(0.92, 0.72, 0.48)
+	shade_material.roughness = 0.72
+	var bulb_material := StandardMaterial3D.new()
+	bulb_material.albedo_color = Color(1.0, 0.89, 0.63)
+	bulb_material.emission_enabled = true
+	bulb_material.emission = Color(1.0, 0.73, 0.36)
+	bulb_material.emission_energy_multiplier = 1.2
+	var base := MeshInstance3D.new()
+	base.name = "LampBase"
+	var base_mesh := CylinderMesh.new()
+	base_mesh.top_radius = 0.14
+	base_mesh.bottom_radius = 0.16
+	base_mesh.height = 0.045
+	base_mesh.radial_segments = 24
+	base.mesh = base_mesh
+	base.material_override = metal_material
+	base.position.y = 0.025
+	lamp.add_child(base)
+	var stem := MeshInstance3D.new()
+	stem.name = "LampStem"
+	var stem_mesh := CapsuleMesh.new()
+	stem_mesh.radius = 0.025
+	stem_mesh.height = 0.43
+	stem.mesh = stem_mesh
+	stem.material_override = metal_material
+	stem.position = Vector3(0.0, 0.25, 0.0)
+	lamp.add_child(stem)
+	var shade := MeshInstance3D.new()
+	shade.name = "LampShade"
+	var shade_mesh := CylinderMesh.new()
+	shade_mesh.top_radius = 0.065
+	shade_mesh.bottom_radius = 0.17
+	shade_mesh.height = 0.17
+	shade_mesh.radial_segments = 24
+	shade.mesh = shade_mesh
+	shade.material_override = shade_material
+	shade.position = Vector3(0.0, 0.51, -0.015)
+	lamp.add_child(shade)
+	var bulb := MeshInstance3D.new()
+	bulb.name = "LampBulb"
+	var bulb_mesh := SphereMesh.new()
+	bulb_mesh.radius = 0.052
+	bulb_mesh.height = 0.052
+	bulb.mesh = bulb_mesh
+	bulb.material_override = bulb_material
+	bulb.position = Vector3(0.0, 0.405, -0.015)
+	lamp.add_child(bulb)
+	var light := OmniLight3D.new()
+	light.name = "WorkLight"
+	light.position = Vector3(0.0, 0.39, -0.08)
+	light.light_color = Color(1.0, 0.79, 0.52)
+	light.light_energy = 1.15
+	light.omni_range = 3.8
+	light.shadow_enabled = true
+	lamp.add_child(light)
+	lamp.visible = has_crochet_lamp
 
 
 func _add_warehouse_door() -> void:
@@ -703,30 +774,13 @@ func _build_hud() -> void:
 	order_history_label.add_theme_constant_override("shadow_offset_y", 2)
 	canvas.add_child(order_history_label)
 
-	order_queue_label = Label.new()
-	order_queue_label.name = "OrderQueueLabel"
-	order_queue_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	order_queue_label.offset_left = -390
-	order_queue_label.offset_right = -22
-	order_queue_label.offset_top = 280
-	order_queue_label.offset_bottom = 455
-	order_queue_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	order_queue_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-	order_queue_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	order_queue_label.add_theme_font_size_override("font_size", 14)
-	order_queue_label.add_theme_color_override("font_color", Color(1.0, 0.91, 0.79))
-	order_queue_label.add_theme_color_override("font_shadow_color", Color(0.15, 0.1, 0.1, 0.8))
-	order_queue_label.add_theme_constant_override("shadow_offset_x", 2)
-	order_queue_label.add_theme_constant_override("shadow_offset_y", 2)
-	canvas.add_child(order_queue_label)
-
 	customer_timer_hud_label = Label.new()
 	customer_timer_hud_label.name = "CustomerTimerLabel"
 	customer_timer_hud_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	customer_timer_hud_label.offset_left = -190
 	customer_timer_hud_label.offset_right = 190
-	customer_timer_hud_label.offset_top = 54
-	customer_timer_hud_label.offset_bottom = 82
+	customer_timer_hud_label.offset_top = 40
+	customer_timer_hud_label.offset_bottom = 68
 	customer_timer_hud_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	customer_timer_hud_label.add_theme_font_size_override("font_size", 18)
 	customer_timer_hud_label.add_theme_color_override("font_color", Color(1.0, 0.91, 0.69))
@@ -944,10 +998,10 @@ func _build_hud() -> void:
 	)
 	pause_box.add_child(quit_button)
 
-	shop_upgrades_panel = _make_panel(canvas, "УЛУЧШЕНИЯ МАГАЗИНА", "Покупай улучшения за монеты и репутацию. Окно приостанавливает время заказов.", Vector2(570, 450))
+	shop_upgrades_panel = _make_panel(canvas, "УЛУЧШЕНИЯ МАГАЗИНА", "Покупай улучшения за монеты и репутацию. Окно приостанавливает время заказов.", Vector2(570, 510))
 	var upgrades_content := shop_upgrades_panel.get_node("Content") as VBoxContainer
 	var upgrades_hint := Label.new()
-	upgrades_hint.text = "Зона ожидания увеличивает время заказа. Витрина приносит дополнительные чаевые."
+	upgrades_hint.text = "Зона ожидания продлевает заказ, витрина добавляет чаевые, а инструменты помогают вязать точнее."
 	upgrades_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	upgrades_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	upgrades_hint.add_theme_font_size_override("font_size", 14)
@@ -967,6 +1021,11 @@ func _build_hud() -> void:
 	precision_hook_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	precision_hook_button.pressed.connect(_purchase_shop_upgrade.bind("precision_hook"))
 	upgrades_content.add_child(precision_hook_button)
+	crochet_lamp_button = Button.new()
+	crochet_lamp_button.custom_minimum_size = Vector2(420, 48)
+	crochet_lamp_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	crochet_lamp_button.pressed.connect(_purchase_shop_upgrade.bind("crochet_lamp"))
+	upgrades_content.add_child(crochet_lamp_button)
 	var close_upgrades_button := Button.new()
 	close_upgrades_button.text = "Закрыть (U / Esc)"
 	close_upgrades_button.custom_minimum_size = Vector2(300, 42)
@@ -1753,19 +1812,34 @@ func _update_shop_upgrades_ui() -> void:
 	if precision_hook_button != null:
 		precision_hook_button.text = "Точный крючок — куплено" if has_precision_hook else "Точный крючок — 60 монет • репутация 6"
 		precision_hook_button.disabled = has_precision_hook or coins < 60 or shop_reputation < 6
+	if crochet_lamp_button != null:
+		crochet_lamp_button.text = "Лампа для вязания — куплено" if has_crochet_lamp else "Рабочая лампа — 85 монет • репутация 8"
+		crochet_lamp_button.disabled = has_crochet_lamp or coins < 85 or shop_reputation < 8
+	var lamp := get_node_or_null("CrochetLamp") as Node3D
+	if lamp != null:
+		lamp.visible = has_crochet_lamp
 
 
 func _update_precision_hint() -> void:
 	if craft_timing_hint == null:
 		return
-	if has_precision_hook:
+	if has_precision_hook and has_crochet_lamp:
+		craft_timing_hint.text = "Точный крючок и лампа расширяют зелёную зону до 60–94%. Нажимай «Сделать петлю» в зелёной зоне."
+	elif has_precision_hook:
 		craft_timing_hint.text = "Точный крючок расширяет зелёную зону до 64–90%. Нажимай «Сделать петлю» в зелёной зоне."
+	elif has_crochet_lamp:
+		craft_timing_hint.text = "Рабочая лампа помогает видеть петли: зелёная зона расширена до 66–90%."
 	else:
 		craft_timing_hint.text = "Нажимай «Сделать петлю», когда шкала будет в зелёной зоне (70–86%)."
 
 
 func _is_precise_stitch(value: float) -> bool:
-	var window := Vector2(0.64, 0.90) if has_precision_hook else Vector2(0.70, 0.86)
+	var window := Vector2(0.70, 0.86)
+	if has_precision_hook:
+		window = Vector2(0.64, 0.90)
+	if has_crochet_lamp:
+		window.x -= 0.04
+		window.y += 0.04
 	return value >= window.x and value <= window.y
 
 
@@ -1801,6 +1875,17 @@ func _purchase_shop_upgrade(upgrade_id: String) -> void:
 		has_precision_hook = true
 		_update_precision_hint()
 		_show_message("Готово! Теперь легче попадать в зелёную зону вязания.")
+	elif upgrade_id == "crochet_lamp":
+		if has_crochet_lamp:
+			_show_message("Рабочая лампа уже установлена.")
+			return
+		if coins < 85 or shop_reputation < 8:
+			_show_message("Нужно 85 монет и репутация 8 для рабочей лампы.")
+			return
+		coins -= 85
+		has_crochet_lamp = true
+		_update_precision_hint()
+		_show_message("Готово! Лампа освещает стол и расширяет зелёную зону вязания.")
 	else:
 		return
 	_update_economy_ui()
@@ -1949,12 +2034,24 @@ func _spawn_customer(restore_timer: bool = false) -> void:
 	body.position = Vector3(0.0, 0.36, 0.04)
 	body.material_override = fur_material
 	customer.add_child(body)
-
+	var chest_patch := MeshInstance3D.new()
+	chest_patch.name = "CatChestPatch"
+	var chest_mesh := SphereMesh.new()
+	chest_mesh.radius = 0.17
+	chest_mesh.height = 0.16
+	chest_patch.mesh = chest_mesh
+	chest_patch.position = Vector3(0.0, 0.35, -0.245)
+	chest_patch.scale = Vector3(1.0, 0.88, 0.38)
+	var chest_material := StandardMaterial3D.new()
+	chest_material.albedo_color = fur_color.lightened(0.17)
+	chest_material.roughness = 0.98
+	chest_patch.material_override = chest_material
+	customer.add_child(chest_patch)
 	var head := MeshInstance3D.new()
 	head.name = "CatHead"
 	var head_mesh := SphereMesh.new()
-	head_mesh.radius = 0.30
-	head_mesh.height = 0.58
+	head_mesh.radius = 0.33
+	head_mesh.height = 0.62
 	head.mesh = head_mesh
 	head.position = Vector3(0.0, 0.89, -0.12)
 	head.material_override = fur_material
@@ -1972,7 +2069,18 @@ func _spawn_customer(restore_timer: bool = false) -> void:
 		ear.rotation.z = side * deg_to_rad(-10.0)
 		ear.material_override = fur_material
 		customer.add_child(ear)
-
+		var inner_ear := MeshInstance3D.new()
+		inner_ear.name = "CatInnerEar"
+		var inner_ear_mesh := CylinderMesh.new()
+		inner_ear_mesh.top_radius = 0.006
+		inner_ear_mesh.bottom_radius = 0.043
+		inner_ear_mesh.height = 0.12
+		inner_ear_mesh.radial_segments = 10
+		inner_ear.mesh = inner_ear_mesh
+		inner_ear.position = Vector3(side * 0.18, 1.145, -0.185)
+		inner_ear.rotation.z = side * deg_to_rad(-10.0)
+		inner_ear.material_override = nose_material
+		customer.add_child(inner_ear)
 		var eye := MeshInstance3D.new()
 		var eye_mesh := SphereMesh.new()
 		eye_mesh.radius = 0.032
@@ -1981,7 +2089,17 @@ func _spawn_customer(restore_timer: bool = false) -> void:
 		eye.position = Vector3(side * 0.105, 0.91, -0.385)
 		eye.material_override = dark_material
 		customer.add_child(eye)
-
+		var eye_glint := MeshInstance3D.new()
+		eye_glint.name = "CatEyeGlint"
+		var eye_glint_mesh := SphereMesh.new()
+		eye_glint_mesh.radius = 0.009
+		eye_glint_mesh.height = 0.018
+		eye_glint.mesh = eye_glint_mesh
+		eye_glint.position = Vector3(side * 0.095, 0.925, -0.414)
+		var glint_material := StandardMaterial3D.new()
+		glint_material.albedo_color = Color(1.0, 0.96, 0.88)
+		eye_glint.material_override = glint_material
+		customer.add_child(eye_glint)
 	var nose := MeshInstance3D.new()
 	var nose_mesh := SphereMesh.new()
 	nose_mesh.radius = 0.036
@@ -1990,7 +2108,28 @@ func _spawn_customer(restore_timer: bool = false) -> void:
 	nose.position = Vector3(0.0, 0.84, -0.403)
 	nose.material_override = nose_material
 	customer.add_child(nose)
-
+	for side in [-1.0, 1.0]:
+		var mouth_line := MeshInstance3D.new()
+		mouth_line.name = "CatMouth"
+		var mouth_mesh := CapsuleMesh.new()
+		mouth_mesh.radius = 0.007
+		mouth_mesh.height = 0.043
+		mouth_line.mesh = mouth_mesh
+		mouth_line.position = Vector3(side * 0.014, 0.81, -0.424)
+		mouth_line.rotation.z = side * deg_to_rad(24.0)
+		mouth_line.material_override = dark_material
+		customer.add_child(mouth_line)
+		for whisker_index in range(2):
+			var whisker := MeshInstance3D.new()
+			whisker.name = "CatWhisker"
+			var whisker_mesh := CapsuleMesh.new()
+			whisker_mesh.radius = 0.004
+			whisker_mesh.height = 0.105
+			whisker.mesh = whisker_mesh
+			whisker.position = Vector3(side * (0.21 + float(whisker_index) * 0.025), 0.84 + float(whisker_index) * 0.035, -0.385)
+			whisker.rotation.z = side * deg_to_rad(72.0 + float(whisker_index) * 12.0)
+			whisker.material_override = dark_material
+			customer.add_child(whisker)
 	var scarf := MeshInstance3D.new()
 	var scarf_mesh := SphereMesh.new()
 	scarf_mesh.radius = 0.28
@@ -2003,17 +2142,44 @@ func _spawn_customer(restore_timer: bool = false) -> void:
 	scarf_material.roughness = 0.9
 	scarf.material_override = scarf_material
 	customer.add_child(scarf)
-
+	var front_paw_mesh := SphereMesh.new()
+	front_paw_mesh.radius = 0.095
+	front_paw_mesh.height = 0.14
+	var back_paw_mesh := SphereMesh.new()
+	back_paw_mesh.radius = 0.10
+	back_paw_mesh.height = 0.14
+	for side in [-1.0, 1.0]:
+		var front_paw := MeshInstance3D.new()
+		front_paw.name = "CatFrontPawLeft" if side < 0.0 else "CatFrontPawRight"
+		front_paw.mesh = front_paw_mesh
+		front_paw.position = Vector3(side * 0.23, 0.12, -0.16)
+		front_paw.material_override = fur_material
+		customer.add_child(front_paw)
+		var back_paw := MeshInstance3D.new()
+		back_paw.name = "CatBackPawLeft" if side < 0.0 else "CatBackPawRight"
+		back_paw.mesh = back_paw_mesh
+		back_paw.position = Vector3(side * 0.23, 0.12, 0.27)
+		back_paw.material_override = fur_material
+		customer.add_child(back_paw)
 	var tail := MeshInstance3D.new()
 	tail.name = "CatTail"
 	var tail_mesh := CapsuleMesh.new()
-	tail_mesh.radius = 0.095
-	tail_mesh.height = 0.55
+	tail_mesh.radius = 0.075
+	tail_mesh.height = 0.36
 	tail.mesh = tail_mesh
-	tail.position = Vector3(0.36, 0.37, 0.25)
-	tail.rotation.z = deg_to_rad(-38.0)
+	tail.position = Vector3(0.34, 0.32, 0.25)
+	tail.rotation.z = deg_to_rad(-62.0)
 	tail.material_override = fur_material
 	customer.add_child(tail)
+	var tail_tip := MeshInstance3D.new()
+	tail_tip.name = "CatTailTip"
+	var tail_tip_mesh := SphereMesh.new()
+	tail_tip_mesh.radius = 0.078
+	tail_tip_mesh.height = 0.09
+	tail_tip.mesh = tail_tip_mesh
+	tail_tip.position = Vector3(0.0, 0.17, 0.0)
+	tail_tip.material_override = fur_material
+	tail.add_child(tail_tip)
 
 	var name_label := Label3D.new()
 	name_label.name = "CustomerName"
@@ -2039,7 +2205,7 @@ func _spawn_customer(restore_timer: bool = false) -> void:
 	var timer_label := Label3D.new()
 	timer_label.name = "CustomerTimer"
 	timer_label.text = _format_customer_time(customer_time_left)
-	timer_label.position = Vector3(0.0, 3.08, 0.0)
+	timer_label.position = Vector3(0.0, 3.22, 0.0)
 	timer_label.font_size = 17
 	timer_label.outline_size = 5
 	timer_label.modulate = Color(0.98, 0.85, 0.53)
@@ -2463,12 +2629,13 @@ func _spawn_crafted_toy(color_key: String, quality: String, toy_name: String = "
 		_add_toy_part(toy_root, "ToyCatMouthRight", mouth_mesh, Vector3(0.015, 0.555, -0.31), dark_material, Vector3.ONE, Vector3(0.0, 0.0, deg_to_rad(28.0)))
 
 		var tail_base_mesh := CapsuleMesh.new()
-		tail_base_mesh.radius = 0.065
-		tail_base_mesh.height = 0.30
-		_add_toy_part(toy_root, "ToyCatTail", tail_base_mesh, Vector3(0.255, 0.31, 0.19), yarn_material, Vector3.ONE, Vector3(0.0, 0.0, deg_to_rad(-48.0)))
+		tail_base_mesh.radius = 0.052
+		tail_base_mesh.height = 0.20
+		_add_toy_part(toy_root, "ToyCatTail", tail_base_mesh, Vector3(0.29, 0.235, 0.18), yarn_material, Vector3.ONE, Vector3(0.0, 0.0, deg_to_rad(86.0)))
 		var tail_tip_mesh := SphereMesh.new()
-		tail_tip_mesh.radius = 0.068
-		_add_toy_part(toy_root, "ToyCatTailTip", tail_tip_mesh, Vector3(0.36, 0.44, 0.19), soft_yarn)
+		tail_tip_mesh.radius = 0.055
+		tail_tip_mesh.height = 0.06
+		_add_toy_part(toy_root, "ToyCatTailTip", tail_tip_mesh, Vector3(0.405, 0.245, 0.18), soft_yarn)
 
 		# Small embroidered knit bars make the plush look visibly handmade.
 		for stitch_index in range(5):
@@ -2611,6 +2778,7 @@ func _start_new_game() -> void:
 	has_waiting_area = false
 	has_showcase = false
 	has_precision_hook = false
+	has_crochet_lamp = false
 	toy_visual_serial = 0
 	customer_time_left = CUSTOMER_WAIT_TIME
 	recent_orders.clear()
@@ -2622,6 +2790,8 @@ func _start_new_game() -> void:
 	_clear_active_customer()
 	_update_inventory_ui()
 	_update_economy_ui()
+	_update_shop_upgrades_ui()
+	_update_precision_hint()
 	_restore_crafted_toys()
 	_clear_yarn_pile()
 	_spawn_yarn_mountain()
@@ -2708,6 +2878,7 @@ func _save_game() -> void:
 		"has_waiting_area": has_waiting_area,
 		"has_showcase": has_showcase,
 		"has_precision_hook": has_precision_hook,
+		"has_crochet_lamp": has_crochet_lamp,
 		"toy_visual_serial": toy_visual_serial,
 		"customer_time_left": customer_time_left,
 		"recent_orders": recent_orders.duplicate(true),
@@ -2753,6 +2924,7 @@ func _load_game() -> bool:
 	has_waiting_area = bool(data.get("has_waiting_area", false))
 	has_showcase = bool(data.get("has_showcase", false))
 	has_precision_hook = bool(data.get("has_precision_hook", false))
+	has_crochet_lamp = bool(data.get("has_crochet_lamp", false))
 	toy_visual_serial = maxi(int(data.get("toy_visual_serial", 0)), 0)
 	customer_time_left = clampf(float(data.get("customer_time_left", _get_customer_wait_time())), 0.0, _get_customer_wait_time())
 	recent_orders.clear()
@@ -2773,6 +2945,7 @@ func _load_game() -> bool:
 	_update_economy_ui()
 	_update_order_history_ui()
 	_update_shop_upgrades_ui()
+	_update_precision_hint()
 	yarn_inventory.clear()
 	var saved_inventory: Variant = data.get("inventory", [])
 	if saved_inventory is Array:

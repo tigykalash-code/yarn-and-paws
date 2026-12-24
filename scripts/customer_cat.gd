@@ -58,7 +58,7 @@ func _process(delta: float) -> void:
 		head.rotation.x = sin(idle_time * 1.4) * 0.035
 	var tail := get_node_or_null("CatTail") as Node3D
 	if tail != null:
-		tail.rotation.z = deg_to_rad(-38.0) + sin(idle_time * 2.8) * 0.24
+		tail.rotation.z = deg_to_rad(-62.0) + sin(idle_time * 2.8) * 0.16
 
 	if wander_pause > 0.0:
 		wander_pause = maxf(0.0, wander_pause - delta)

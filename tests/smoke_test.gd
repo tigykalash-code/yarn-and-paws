@@ -89,8 +89,12 @@ func _run_smoke_tests() -> void:
 	if game.get_node_or_null("HUD/CustomerTimerLabel") == null:
 		_fail("Customer countdown HUD is missing.")
 		return
-	if game.get_node_or_null("HUD/OrderQueueLabel") == null:
-		_fail("Customer order queue HUD is missing.")
+	var timer_hud := game.get("customer_timer_hud_label") as Label
+	if timer_hud == null or timer_hud.offset_top >= 54:
+		_fail("The order countdown label was not raised above its previous HUD position.")
+		return
+	if game.get_node_or_null("HUD/OrderQueueLabel") != null or game.get("order_queue_label") != null:
+		_fail("An extra upcoming-orders panel is still overlapping the active order.")
 		return
 	if game.get("shop_upgrades_panel") == null:
 		_fail("Shop upgrades panel is missing.")
@@ -101,14 +105,23 @@ func _run_smoke_tests() -> void:
 		_fail("A first cat customer did not arrive in the garden.")
 		return
 	var first_customer := game.get("active_customer") as Node
-	if first_customer.get_node_or_null("CatTail") == null or first_customer.get_node_or_null("CatHead") == null:
-		_fail("Cat customer is missing the nodes required for its idle animation.")
+	if first_customer.get_node_or_null("CatTail") == null or first_customer.get_node_or_null("CatHead") == null or first_customer.get_node_or_null("CatTail/CatTailTip") == null:
+		_fail("Cat customer is missing its head or shortened tail model.")
 		return
+	var customer_tail := first_customer.get_node("CatTail") as MeshInstance3D
+	var customer_tail_mesh := customer_tail.mesh as CapsuleMesh
+	if customer_tail_mesh == null or customer_tail_mesh.height > 0.38 or customer_tail.rotation.z > deg_to_rad(-50.0):
+		_fail("Customer cat tail is too long or too vertical.")
+		return
+	for required_cat_part in ["CatChestPatch", "CatInnerEar", "CatEyeGlint", "CatWhisker", "CatFrontPawLeft", "CatFrontPawRight", "CatBackPawLeft", "CatBackPawRight"]:
+		if first_customer.get_node_or_null(required_cat_part) == null:
+			_fail("Customer cat model is missing a detail: " + required_cat_part)
+			return
 	if is_equal_approx(float(game.get("customer_time_left")), 0.0) or first_customer.get_node_or_null("CustomerTimer") == null:
 		_fail("Customer timer did not start or its 3D display is missing.")
 		return
 	var customer_timer_3d := first_customer.get_node("CustomerTimer") as Label3D
-	if customer_timer_3d.position.y < 3.0:
+	if customer_timer_3d.position.y < 3.18:
 		_fail("The customer timer label is not positioned high enough above the cat.")
 		return
 	var economy_hud := game.get("economy_label") as Label
@@ -124,9 +137,8 @@ func _run_smoke_tests() -> void:
 	if game.get("pending_order_queue").size() != 3:
 		_fail("The shop did not prepare a three-order customer queue.")
 		return
-	var queue_label := game.get("order_queue_label") as Label
-	if queue_label == null or not queue_label.text.contains("Плюш") or not queue_label.text.contains("Мини-шарфик"):
-		_fail("The order queue HUD does not show the upcoming customer requests.")
+	if game.get_node_or_null("CrochetLamp") == null or (game.get_node("CrochetLamp") as Node3D).visible:
+		_fail("The new crochet lamp should exist on the bench and remain unlit until purchased.")
 		return
 	var returning_order: Dictionary = game.call("_make_customer_order", 6)
 	if str(returning_order.get("customer_name")) != "Луна" or int(returning_order.get("visit_number")) != 2 or str(returning_order.get("recipe_id")) != "star_charm":
@@ -194,6 +206,11 @@ func _run_smoke_tests() -> void:
 			return
 	if plush_visual.get_children().size() < 25:
 		_fail("Knitted kitten model is still too simple and lacks handmade details.")
+		return
+	var knitted_tail := plush_visual.get_node("ToyCatTail") as MeshInstance3D
+	var knitted_tail_mesh := knitted_tail.mesh as CapsuleMesh
+	if knitted_tail_mesh == null or knitted_tail_mesh.height > 0.22 or knitted_tail.rotation.z < 1.3:
+		_fail("Knitted kitten tail is still long and vertical instead of short and sideways.")
 		return
 	game.call("_close_crafting")
 
@@ -396,13 +413,25 @@ func _run_smoke_tests() -> void:
 	if not showcase_sale.contains("14 монет") or int(game.get("coins")) != 14:
 		_fail("The showcase did not add its two-coin bonus to a completed sale.")
 		return
+	game.set("coins", 85)
+	game.set("shop_reputation", 8)
+	game.call("_purchase_shop_upgrade", "crochet_lamp")
+	var work_lamp := game.get_node("CrochetLamp") as Node3D
+	if not bool(game.get("has_crochet_lamp")) or int(game.get("coins")) != 0 or not work_lamp.visible or work_lamp.get_node_or_null("WorkLight") == null:
+		_fail("The crochet lamp upgrade did not charge correctly or illuminate the workbench.")
+		return
+	if not bool(game.call("_is_precise_stitch", 0.61)) or not bool(game.call("_is_precise_stitch", 0.93)) or bool(game.call("_is_precise_stitch", 0.59)):
+		_fail("The crochet lamp did not widen the timing window together with the precision hook.")
+		return
 	game.call("_save_game")
 	game.set("has_waiting_area", false)
 	game.set("has_showcase", false)
+	game.set("has_crochet_lamp", false)
+	game.get_node("CrochetLamp").visible = false
 	game.set("bad_reviews", 0)
 	game.set("shop_rating_total", 0)
 	var upgrade_save_loaded: bool = bool(game.call("_load_game"))
-	if not upgrade_save_loaded or not bool(game.get("has_waiting_area")) or not bool(game.get("has_showcase")) or not bool(game.get("has_precision_hook")):
+	if not upgrade_save_loaded or not bool(game.get("has_waiting_area")) or not bool(game.get("has_showcase")) or not bool(game.get("has_precision_hook")) or not bool(game.get("has_crochet_lamp")) or not bool((game.get_node("CrochetLamp") as Node3D).visible):
 		_fail("Shop upgrades did not persist through save/load.")
 		return
 	if int(game.get("bad_reviews")) != 1 or int(game.get("shop_rating_total")) != 11 or int(game.get("shop_rating_count")) != 3:
