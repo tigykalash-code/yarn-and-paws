@@ -56,6 +56,12 @@ func _run_smoke_tests() -> void:
 	if menu_viewport.msaa_3d != Viewport.MSAA_4X:
 		_fail("Main menu 3D anti-aliasing is not set to 4x MSAA.")
 		return
+	if not menu_viewport.own_world_3d:
+		_fail("Main menu scene is sharing the playable world instead of using an isolated 3D world.")
+		return
+	if game.get_node_or_null("ShopBody") != null:
+		_fail("Decorative menu shop leaked into the playable workshop as a duplicate model.")
+		return
 	if game.get_node_or_null("HUD/MainMenuPanel/MenuCard/MenuButtons/НОВАЯИГРА") == null:
 		_fail("Main menu does not contain a real New Game button.")
 		return
@@ -84,6 +90,10 @@ func _run_smoke_tests() -> void:
 	game.call("_start_new_game")
 	if game.get("active_customer") == null or get_nodes_in_group("customers").size() != 1:
 		_fail("A first cat customer did not arrive in the garden.")
+		return
+	var first_customer := game.get("active_customer") as Node
+	if first_customer.get_node_or_null("CatTail") == null or first_customer.get_node_or_null("CatHead") == null:
+		_fail("Cat customer is missing the nodes required for its idle animation.")
 		return
 	var sample_yarn_color := Color.from_string("#f16699", Color.WHITE)
 	for _index in range(5):
