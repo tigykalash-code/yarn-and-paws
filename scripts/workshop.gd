@@ -37,6 +37,7 @@ var selected_craft_color: String = ""
 var craft_loop_count: int = 0
 var craft_accuracy_score: int = 0
 var craft_meter_phase: float = 0.0
+var craft_meter_in_zone: bool = false
 var crafted_toys: Array[Dictionary] = []
 var inventory_open: bool = false
 var in_main_menu: bool = true
@@ -768,6 +769,14 @@ func _build_hud() -> void:
 	craft_meter.show_percentage = false
 	craft_meter.custom_minimum_size = Vector2(420, 24)
 	craft_meter.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var meter_background := StyleBoxFlat.new()
+	meter_background.bg_color = Color(0.16, 0.13, 0.15)
+	meter_background.set_corner_radius_all(8)
+	craft_meter.add_theme_stylebox_override("background", meter_background)
+	var meter_fill := StyleBoxFlat.new()
+	meter_fill.bg_color = Color(0.91, 0.53, 0.40)
+	meter_fill.set_corner_radius_all(8)
+	craft_meter.add_theme_stylebox_override("fill", meter_fill)
 	craft_content.add_child(craft_meter)
 
 	craft_progress_label = Label.new()
@@ -1425,6 +1434,24 @@ func _remove_yarn(color_key: String, amount: int) -> bool:
 	return true
 
 
+func _update_craft_meter_feedback() -> void:
+	var in_zone := craft_meter.value >= 0.70 and craft_meter.value <= 0.86
+	if in_zone == craft_meter_in_zone:
+		return
+	craft_meter_in_zone = in_zone
+	var fill_style := StyleBoxFlat.new()
+	fill_style.bg_color = Color(0.35, 0.78, 0.49) if in_zone else Color(0.91, 0.53, 0.40)
+	fill_style.set_corner_radius_all(8)
+	craft_meter.add_theme_stylebox_override("fill", fill_style)
+
+
+func _update_craft_progress_label() -> void:
+	var stitches := ""
+	for index in range(5):
+		stitches += "● " if index < craft_loop_count else "○ "
+	craft_progress_label.text = "%s   Точные: %d / 5" % [stitches.strip_edges(), craft_accuracy_score]
+
+
 func _craft_stitch() -> void:
 	if selected_craft_color.is_empty() or _get_yarn_count(selected_craft_color) < 3:
 		craft_button.disabled = true
@@ -1435,12 +1462,16 @@ func _craft_stitch() -> void:
 		craft_accuracy_score = 0
 		craft_status_label.text = "Вяжем! Нажимай в зелёной зоне, чтобы получить качество выше."
 	var meter_value := craft_meter.value
-	if meter_value >= 0.70 and meter_value <= 0.86:
+	var precise_stitch := meter_value >= 0.70 and meter_value <= 0.86
+	if precise_stitch:
 		craft_accuracy_score += 1
+		craft_status_label.text = "Отлично! Петля ровная — так держать."
+	else:
+		craft_status_label.text = "Петля готова, но можно точнее. Попробуй попасть в зелёную зону."
 	if player.has_method("play_crochet_action"):
 		player.call("play_crochet_action")
 	craft_loop_count += 1
-	craft_progress_label.text = "Петель: %d / 5   •   Точные попадания: %d" % [craft_loop_count, craft_accuracy_score]
+	_update_craft_progress_label()
 
 	if craft_loop_count >= 5:
 		_finish_crafted_toy()
@@ -1471,7 +1502,7 @@ func _finish_crafted_toy() -> void:
 	craft_accuracy_score = 0
 	_refresh_crafting_options()
 	craft_status_label.text = "Готово! Ты связал котика. Качество: %s.\nВсего игрушек: %d." % [quality, crafted_toys.size()]
-	craft_progress_label.text = "Игрушка готова! Точные петли: %d из 5." % final_accuracy
+	craft_progress_label.text = "● ● ● ● ●   Точные петли: %d из 5." % final_accuracy
 	_update_economy_ui()
 	_save_game()
 
@@ -2104,6 +2135,7 @@ func _process(delta: float) -> void:
 	if crafting_open and craft_meter != null:
 		craft_meter_phase += delta * 2.1
 		craft_meter.value = (sin(craft_meter_phase) + 1.0) * 0.5
+		_update_craft_meter_feedback()
 
 	if not in_main_menu and not get_tree().paused:
 		if active_customer == null:
