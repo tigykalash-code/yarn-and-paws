@@ -72,10 +72,14 @@ func _run_smoke_tests() -> void:
 	if player == null:
 		_fail("Player node was not created.")
 		return
-	var drop_button := game.get("inventory_drop_button") as Button
-	if drop_button == null or drop_button.text != "Выбросить" or not drop_button.disabled:
-		_fail("The inventory should have one disabled drop button labelled exactly 'Выбросить' before a yarn stack is selected.")
+	var drop_buttons: Array = game.get("inventory_drop_buttons")
+	if drop_buttons.size() != 16:
+		_fail("Every inventory slot should have its own drop button.")
 		return
+	for drop_button in drop_buttons:
+		if (drop_button as Button).text != "Выбросить" or not (drop_button as Button).disabled:
+			_fail("Empty inventory slots should have disabled buttons labelled exactly 'Выбросить'.")
+			return
 	var inventory_labels: Array = game.get("inventory_slot_labels")
 	for slot_label in inventory_labels:
 		if (slot_label as Label).text.contains("выбросить"):
@@ -289,13 +293,15 @@ func _run_smoke_tests() -> void:
 	if int(game.get("yarn_total")) != 3 or bool(game.call("_can_collect_yarn")):
 		_fail("The starter backpack must stop collecting after exactly three yarn balls.")
 		return
-	game.call("_select_inventory_yarn", 0)
-	if (game.get("inventory_drop_button") as Button).disabled:
-		_fail("Selecting a yarn stack did not enable the single drop button.")
+	if (drop_buttons[0] as Button).disabled:
+		_fail("A filled inventory slot did not enable its own drop button.")
 		return
-	game.call("_drop_selected_inventory_yarn")
-	if int(game.get("yarn_total")) != 2 or int(game.get("selected_inventory_slot")) != -1 or not (game.get("inventory_drop_button") as Button).disabled:
-		_fail("The single drop button did not remove one yarn ball and clear the selected stack.")
+	(drop_buttons[0] as Button).emit_signal("pressed")
+	if int(game.get("yarn_total")) != 2:
+		_fail("The per-slot drop button did not remove one yarn ball.")
+		return
+	if (drop_buttons[0] as Button).disabled:
+		_fail("The slot drop button was disabled even though its yarn stack still contains items.")
 		return
 	var loose_yarn := get_nodes_in_group("dropped_yarn")
 	if loose_yarn.size() != 1 or not (loose_yarn[0] is RigidBody3D):
