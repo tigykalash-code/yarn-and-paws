@@ -350,9 +350,11 @@ func _build_street() -> void:
 	_add_flower_bed(Vector3(10.0, 0.0, 31.0), Color(0.94, 0.74, 0.38))
 
 	var street_sign := Label3D.new()
+	street_sign.name = "GardenSign"
 	street_sign.text = "МУР-МОТОК"
 	street_sign.position = Vector3(0.0, 3.65, 7.24)
-	street_sign.rotation_degrees.y = 180.0
+	# Face the text toward the garden path so it reads normally from outside.
+	street_sign.rotation_degrees.y = 0.0
 	street_sign.font_size = 54
 	street_sign.outline_size = 9
 	street_sign.modulate = Color(1.0, 0.84, 0.56)
