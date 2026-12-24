@@ -50,6 +50,9 @@ func _run_smoke_tests() -> void:
 	if game.get_node_or_null("HUD/DeveloperPanel") == null or (game.get_node("HUD/DeveloperPanel") as Control).visible or not InputMap.has_action("developer_mode"):
 		_fail("The F3 developer panel should exist inside the HUD, start hidden, and have a key binding.")
 		return
+	if float((game.get_node("Warehouse front wall left") as Node3D).position.z) > -7.3:
+		_fail("The hangar entrance wall still protrudes into the workshop.")
+		return
 	var warehouse_floor := game.get_node("Warehouse floor") as StaticBody3D
 	var workshop_floor := game.get_node("Wooden floor") as StaticBody3D
 	var warehouse_floor_shape: BoxShape3D
@@ -98,8 +101,8 @@ func _run_smoke_tests() -> void:
 		if hud_child is Label and (str(hud_child.text).contains("YARN & PAWS") or str(hud_child.text).contains("WASD — ходьба")):
 			_fail("The game title or keyboard instructions are still visible in the HUD.")
 			return
-	if int(game.call("_get_inventory_capacity")) != 3:
-		_fail("The starting yarn capacity should be exactly three balls.")
+	if int(game.call("_get_inventory_capacity")) != 3 or int(game.call("_get_inventory_slot_capacity")) != 1:
+		_fail("A new backpack should start with one cell holding three balls.")
 		return
 	var inventory_panel := game.get("inventory_panel") as Control
 	if inventory_panel == null or inventory_panel.custom_minimum_size.y < 600.0:
@@ -175,8 +178,8 @@ func _run_smoke_tests() -> void:
 	if game.get_node_or_null("HUD/OrderQueueLabel") != null or game.get("order_queue_label") != null:
 		_fail("An extra upcoming-orders panel is still overlapping the active order.")
 		return
-	if game.get("shop_upgrades_panel") == null:
-		_fail("Shop upgrades panel is missing.")
+	if game.get("shop_upgrades_panel") == null or game.get_node_or_null("UpgradeShelfInteractable") == null or game.get_node_or_null("UpgradeShelfSign") == null:
+		_fail("The upgrade shelf interaction and sign are missing.")
 		return
 
 	game.call("_start_new_game")
@@ -641,6 +644,10 @@ func _run_smoke_tests() -> void:
 	if iron_hook_material == null or iron_hook_material.metallic < 0.7 or iron_hook_material.albedo_color.r > 0.8:
 		_fail("The hook did not change from wood to iron when the upgrade was purchased.")
 		return
+	var held_iron_hook := player.get_node("Head/Camera3D/FirstPersonCrochetHook/WoodenCrochetHook") as MeshInstance3D
+	if (held_iron_hook.material_override as StandardMaterial3D).metallic < 0.7:
+		_fail("The held first-person crochet hook did not turn metallic after its upgrade.")
+		return
 
 	# The next queued customer still requests the starter kitten pattern; the showcase adds two coins.
 	game.get("crafted_toys").append({"color": "f16699", "name": "Вязаный котик", "quality": "Простое", "recipe_id": "plush_cat", "visual_id": "smoke_sale_cat"})
@@ -674,8 +681,8 @@ func _run_smoke_tests() -> void:
 	game.set("coins", 25)
 	game.set("shop_reputation", 2)
 	game.call("_purchase_shop_upgrade", "inventory")
-	if int(game.get("inventory_upgrade_level")) != 1 or int(game.call("_get_inventory_capacity")) != 6 or int(game.get("shop_reputation")) != 0:
-		_fail("The first backpack upgrade did not add three slots and spend its reputation cost.")
+	if int(game.get("inventory_upgrade_level")) != 1 or int(game.call("_get_inventory_capacity")) != 6 or int(game.call("_get_inventory_slot_capacity")) != 2 or int(game.get("shop_reputation")) != 0:
+		_fail("The first backpack upgrade did not unlock a second three-ball cell or spend its reputation cost.")
 		return
 	for progression in [
 		{"level": 1, "coins": 60, "reputation": 5, "recipes": 5},
@@ -734,6 +741,11 @@ func _run_smoke_tests() -> void:
 	var gold_hook_material := (game.get_node("CrochetHook/HookShaft") as MeshInstance3D).material_override as StandardMaterial3D
 	if not bool(game.get("has_gold_hook")) or int(game.get("shop_reputation")) != 0 or gold_hook_material == null or gold_hook_material.metallic < 0.9 or gold_hook_material.albedo_color.r < 0.9:
 		_fail("The gold hook upgrade did not change material or spend reputation.")
+		return
+	var held_gold_hook := player.get_node("Head/Camera3D/FirstPersonCrochetHook/WoodenCrochetHook") as MeshInstance3D
+	if (held_gold_hook.material_override as StandardMaterial3D).albedo_color.r < 0.9:
+		_fail("The held first-person crochet hook did not turn gold after its upgrade.")
+		return
 		return
 	if not bool(game.call("_is_precise_stitch", 0.53)) or not bool(game.call("_is_precise_stitch", 0.97)) or bool(game.call("_is_precise_stitch", 0.50)):
 		_fail("The gold hook and work lamp did not combine their accuracy windows.")
