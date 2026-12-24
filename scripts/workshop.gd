@@ -1169,8 +1169,206 @@ func _finish_crafted_toy() -> void:
 	_refresh_crafting_options()
 	craft_status_label.text = "Готово! Ты связал котика. Качество: %s.\nВсего игрушек: %d." % [quality, crafted_toys.size()]
 	craft_progress_label.text = "Игрушка готова! Точные петли: %d из 5." % final_accuracy
+	_update_economy_ui()
 	_save_game()
 
+
+
+
+func _update_economy_ui() -> void:
+	if economy_label == null:
+		return
+	economy_label.text = "Монеты: %d\nИгрушки: %d  •  Котики: %d" % [
+		coins,
+		crafted_toys.size(),
+		customers_served
+	]
+
+
+func _get_toy_price(quality: String) -> int:
+	match quality:
+		"Отличное":
+			return 18
+		"Хорошее":
+			return 12
+		_:
+			return 8
+
+
+func _spawn_customer() -> void:
+	if active_customer != null and is_instance_valid(active_customer):
+		return
+
+	var customer_names: Array[String] = ["Луна", "Плюш", "Марципан", "Снежок", "Пиксель", "Ириска"]
+	var fur_colors: Array[Color] = [
+		Color(0.88, 0.73, 0.56),
+		Color(0.48, 0.46, 0.55),
+		Color(0.92, 0.63, 0.38),
+		Color(0.90, 0.88, 0.82),
+		Color(0.55, 0.66, 0.70),
+		Color(0.83, 0.61, 0.68)
+	]
+	var customer_index := customers_served % customer_names.size()
+	var fur_color := fur_colors[customer_index]
+
+	var customer := StaticBody3D.new()
+	customer.name = "Customer_%02d" % (customers_served + 1)
+	customer.position = Vector3(-1.45, 0.0, 11.8)
+	customer.process_mode = Node.PROCESS_MODE_PAUSABLE
+	customer.set_script(CUSTOMER_CAT_SCRIPT)
+	customer.add_to_group("customers")
+	customer.add_to_group("interactable")
+	customer.call("configure", self, customer_names[customer_index], fur_color)
+
+	var collision := CollisionShape3D.new()
+	collision.name = "CollisionShape3D"
+	collision.position = Vector3(0.0, 0.66, 0.0)
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.43
+	capsule.height = 1.35
+	collision.shape = capsule
+	customer.add_child(collision)
+
+	var fur_material := StandardMaterial3D.new()
+	fur_material.albedo_color = fur_color
+	fur_material.roughness = 0.98
+	var dark_material := StandardMaterial3D.new()
+	dark_material.albedo_color = Color(0.20, 0.16, 0.18)
+	var nose_material := StandardMaterial3D.new()
+	nose_material.albedo_color = Color(0.94, 0.58, 0.65)
+
+	var body := MeshInstance3D.new()
+	var body_mesh := SphereMesh.new()
+	body_mesh.radius = 0.39
+	body_mesh.height = 0.72
+	body.mesh = body_mesh
+	body.position = Vector3(0.0, 0.36, 0.04)
+	body.material_override = fur_material
+	customer.add_child(body)
+
+	var head := MeshInstance3D.new()
+	var head_mesh := SphereMesh.new()
+	head_mesh.radius = 0.30
+	head_mesh.height = 0.58
+	head.mesh = head_mesh
+	head.position = Vector3(0.0, 0.89, -0.12)
+	head.material_override = fur_material
+	customer.add_child(head)
+
+	for side in [-1.0, 1.0]:
+		var ear := MeshInstance3D.new()
+		var ear_mesh := CylinderMesh.new()
+		ear_mesh.top_radius = 0.015
+		ear_mesh.bottom_radius = 0.105
+		ear_mesh.height = 0.23
+		ear_mesh.radial_segments = 12
+		ear.mesh = ear_mesh
+		ear.position = Vector3(side * 0.18, 1.13, -0.12)
+		ear.rotation.z = side * deg_to_rad(-10.0)
+		ear.material_override = fur_material
+		customer.add_child(ear)
+
+		var eye := MeshInstance3D.new()
+		var eye_mesh := SphereMesh.new()
+		eye_mesh.radius = 0.032
+		eye_mesh.height = 0.064
+		eye.mesh = eye_mesh
+		eye.position = Vector3(side * 0.105, 0.91, -0.385)
+		eye.material_override = dark_material
+		customer.add_child(eye)
+
+	var nose := MeshInstance3D.new()
+	var nose_mesh := SphereMesh.new()
+	nose_mesh.radius = 0.036
+	nose_mesh.height = 0.045
+	nose.mesh = nose_mesh
+	nose.position = Vector3(0.0, 0.84, -0.403)
+	nose.material_override = nose_material
+	customer.add_child(nose)
+
+	var scarf := MeshInstance3D.new()
+	var scarf_mesh := SphereMesh.new()
+	scarf_mesh.radius = 0.28
+	scarf_mesh.height = 0.14
+	scarf.mesh = scarf_mesh
+	scarf.scale = Vector3(1.0, 0.42, 0.90)
+	scarf.position = Vector3(0.0, 0.63, -0.02)
+	var scarf_material := StandardMaterial3D.new()
+	scarf_material.albedo_color = Color(0.82, 0.43, 0.60)
+	scarf_material.roughness = 0.9
+	scarf.material_override = scarf_material
+	customer.add_child(scarf)
+
+	var tail := MeshInstance3D.new()
+	var tail_mesh := CapsuleMesh.new()
+	tail_mesh.radius = 0.095
+	tail_mesh.height = 0.55
+	tail.mesh = tail_mesh
+	tail.position = Vector3(0.36, 0.37, 0.25)
+	tail.rotation.z = deg_to_rad(-38.0)
+	tail.material_override = fur_material
+	customer.add_child(tail)
+
+	var name_label := Label3D.new()
+	name_label.name = "CustomerName"
+	name_label.text = customer_names[customer_index]
+	name_label.position = Vector3(0.0, 1.55, 0.0)
+	name_label.font_size = 30
+	name_label.outline_size = 6
+	name_label.modulate = Color(1.0, 0.92, 0.79)
+	name_label.outline_modulate = Color(0.20, 0.14, 0.16)
+	customer.add_child(name_label)
+
+	var speech := Label3D.new()
+	speech.text = "Мяу! Куплю игрушку!"
+	speech.position = Vector3(0.0, 1.92, 0.0)
+	speech.font_size = 20
+	speech.outline_size = 5
+	speech.modulate = Color(1.0, 0.86, 0.69)
+	speech.outline_modulate = Color(0.22, 0.13, 0.16)
+	customer.add_child(speech)
+
+	add_child(customer)
+	active_customer = customer
+
+
+func _clear_active_customer() -> void:
+	if active_customer != null and is_instance_valid(active_customer):
+		active_customer.remove_from_group("customers")
+		active_customer.queue_free()
+	active_customer = null
+
+
+func sell_toy_to_customer(customer: Node) -> String:
+	if customer == null or customer != active_customer or not is_instance_valid(customer):
+		return "Этот котик уже ушёл за покупкой."
+	if crafted_toys.is_empty():
+		return "У тебя пока нет игрушек. Свяжи котика на верстаке и возвращайся!"
+
+	var toy: Dictionary = crafted_toys.pop_front()
+	var quality := str(toy.get("quality", "Простое"))
+	var toy_name := str(toy.get("name", "Вязаный котик"))
+	var price := _get_toy_price(quality)
+
+	var toy_visuals := get_tree().get_nodes_in_group("crafted_toys")
+	if not toy_visuals.is_empty():
+		var sold_visual := toy_visuals[0]
+		sold_visual.remove_from_group("crafted_toys")
+		sold_visual.queue_free()
+
+	coins += price
+	customers_served += 1
+	active_customer = null
+	customer.queue_free()
+	customer_spawn_cooldown = 12.0
+	_update_economy_ui()
+	_save_game()
+	return "%s купил игрушку «%s» качества «%s» за %d монет!" % [
+		str(customer.get("customer_name")) if customer.get("customer_name") != null else "Котик",
+		toy_name,
+		quality,
+		price
+	]
 
 func _spawn_crafted_toy(color_key: String, quality: String) -> void:
 	var toy_root := Node3D.new()
