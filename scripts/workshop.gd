@@ -280,9 +280,9 @@ func _build_workshop() -> void:
 	_add_box(self, "Storage cabinet", Vector3(-5.9, 0.72, 3.7), Vector3(2.1, 1.45, 0.8), Color(0.71, 0.52, 0.39))
 	_add_box(self, "Cabinet top", Vector3(-5.9, 1.48, 3.7), Vector3(2.2, 0.12, 0.9), Color(0.83, 0.66, 0.49))
 	_add_box(self, "Welcome rug", Vector3(0, 0.015, 4.6), Vector3(4.2, 0.04, 1.25), Color(0.78, 0.55, 0.58))
-	_add_yarn_decoration(Vector3(-0.8, 1.35, -1.0), 0.19, Color(0.95, 0.74, 0.39))
-	_add_yarn_decoration(Vector3(-0.35, 1.35, -1.0), 0.19, Color(0.47, 0.69, 0.68))
-	_add_yarn_decoration(Vector3(0.1, 1.35, -1.0), 0.19, Color(0.86, 0.55, 0.63))
+	_add_yarn_decoration(Vector3(-0.8, 1.335, -1.0), 0.19, Color(0.95, 0.74, 0.39))
+	_add_yarn_decoration(Vector3(-0.35, 1.335, -1.0), 0.19, Color(0.47, 0.69, 0.68))
+	_add_yarn_decoration(Vector3(0.1, 1.335, -1.0), 0.19, Color(0.86, 0.55, 0.63))
 
 
 func _build_toy_display_table() -> void:
@@ -307,7 +307,7 @@ func _build_toy_display_table() -> void:
 func _build_crochet_lamp() -> void:
 	var lamp := Node3D.new()
 	lamp.name = "CrochetLamp"
-	lamp.position = Vector3(-1.30, 1.15, -1.02)
+	lamp.position = Vector3(-1.30, 1.14, -1.02)
 	add_child(lamp)
 	var metal_material := StandardMaterial3D.new()
 	metal_material.albedo_color = Color(0.34, 0.36, 0.39)
@@ -385,7 +385,7 @@ func _build_crochet_lamp() -> void:
 	var light := SpotLight3D.new()
 	light.name = "WorkLight"
 	light.position = Vector3(0.25, 0.46, -0.06)
-	light.rotation.x = deg_to_rad(90.0)
+	light.rotation.x = deg_to_rad(-90.0)
 	light.light_color = Color(1.0, 0.79, 0.53)
 	light.light_energy = 1.55
 	light.spot_range = 3.2
@@ -2092,11 +2092,13 @@ func _on_craft_color_selected(index: int) -> void:
 	
 
 func _get_yarn_count(color_key: String) -> int:
+	var normalized_color := color_key.trim_prefix("#")
+	var total := 0
 	for entry in yarn_inventory:
-		if str(entry.get("color", "")).trim_prefix("#") == color_key.trim_prefix("#"):
-			return int(entry.get("count", 0))
-	return 0
-
+		for stored_color in _get_stack_colors(entry):
+			if stored_color == normalized_color:
+				total += 1
+	return total
 
 func _get_inventory_slot_capacity() -> int:
 	return clampi(inventory_upgrade_level + 1, 1, MAX_INVENTORY_UPGRADE_LEVEL + 1)
@@ -3543,7 +3545,7 @@ func _get_inventory_total() -> int:
 func _get_stack_colors(entry: Dictionary) -> Array[String]:
 	var colors_in_stack: Array[String] = []
 	var stored_colors: Variant = entry.get("colors", [])
-	if stored_colors is Array:
+	if stored_colors is Array and not stored_colors.is_empty():
 		for raw_color in stored_colors:
 			colors_in_stack.append(str(raw_color).trim_prefix("#"))
 	else:
@@ -4007,6 +4009,18 @@ func _load_game() -> bool:
 	_update_precision_hint()
 	yarn_inventory.clear()
 	var saved_inventory: Variant = data.get("inventory", [])
+	# Calculate the old total first, so an overfilled legacy save is not truncated while splitting stacks.
+	var saved_inventory_total := 0
+	if saved_inventory is Array:
+		for raw_entry in saved_inventory:
+			if raw_entry is Dictionary:
+				var raw_colors: Variant = raw_entry.get("colors", [])
+				if raw_colors is Array and not raw_colors.is_empty():
+					saved_inventory_total += raw_colors.size()
+				else:
+					saved_inventory_total += maxi(0, int(raw_entry.get("count", 0)))
+	while saved_inventory_total > _get_inventory_capacity() and inventory_upgrade_level < MAX_INVENTORY_UPGRADE_LEVEL:
+		inventory_upgrade_level += 1
 	if saved_inventory is Array:
 		for raw_entry in saved_inventory:
 			if raw_entry is Dictionary:
