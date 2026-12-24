@@ -104,6 +104,14 @@ func _set_crouching(value: bool) -> void:
 		collision_shape.position.y = capsule.height * 0.5
 
 
+
+func get_interaction_target() -> Object:
+	interaction_ray.force_raycast_update()
+	if not interaction_ray.is_colliding():
+		return null
+	return interaction_ray.get_collider()
+
+
 func try_interact() -> String:
 	interaction_ray.force_raycast_update()
 	if not interaction_ray.is_colliding():

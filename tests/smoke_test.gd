@@ -49,6 +49,11 @@ func _run_smoke_tests() -> void:
 	if game.get_node_or_null("FinishedToyDisplayTable") == null or game.get_node_or_null("FinishedToyDisplaySign") == null:
 		_fail("The dedicated finished-toy display table is missing.")
 		return
+	var toy_table := game.get_node("FinishedToyDisplayTable") as Node3D
+	var toy_sign := game.get_node("FinishedToyDisplaySign") as Label3D
+	if toy_table.position.x < 3.0 or toy_table.position.z < 3.0 or absf(toy_sign.rotation.y - PI) > 0.01:
+		_fail("Finished toys table was not moved beside the garden door with its sign mirrored.")
+		return
 	var hud := game.get_node("HUD") as CanvasLayer
 	for hud_child in hud.get_children():
 		if hud_child is Label and (str(hud_child.text).contains("YARN & PAWS") or str(hud_child.text).contains("WASD — ходьба")):
@@ -125,8 +130,8 @@ func _run_smoke_tests() -> void:
 		_fail("Customer countdown HUD is missing.")
 		return
 	var timer_hud := game.get("customer_timer_hud_label") as Label
-	if timer_hud == null or timer_hud.offset_top >= 54:
-		_fail("The order countdown label was not raised above its previous HUD position.")
+	if timer_hud == null or timer_hud.visible:
+		_fail("The duplicate screen timer should stay hidden because the countdown is above the cat.")
 		return
 	if game.get_node_or_null("HUD/OrderQueueLabel") != null or game.get("order_queue_label") != null:
 		_fail("An extra upcoming-orders panel is still overlapping the active order.")
@@ -142,6 +147,12 @@ func _run_smoke_tests() -> void:
 		_fail("New Game did not create exactly one active MultiMesh yarn pile.")
 		return
 	yarn_pile = active_piles[0] as Area3D
+	yarn_pile.call("_wake_nearby_balls", Vector3(0.0, 0.8, -20.2))
+	var physics_yarn := get_nodes_in_group("yarn_physics_balls")
+	var saved_physics_state: Dictionary = yarn_pile.call("get_save_record")
+	if physics_yarn.size() != 14 or saved_physics_state.get("active_balls", []).size() != 14:
+		_fail("Touching the yarn mountain did not awaken a small, saveable group of physical balls.")
+		return
 	if game.get("active_customer") == null or get_nodes_in_group("customers").size() != 1:
 		_fail("A first cat customer did not arrive in the garden.")
 		return
@@ -162,11 +173,14 @@ func _run_smoke_tests() -> void:
 		_fail("Customer timer did not start or its 3D display is missing.")
 		return
 	var customer_timer_3d := first_customer.get_node("CustomerTimer") as Label3D
-	if customer_timer_3d.position.y < 2.65 or customer_timer_3d.position.y > 2.9:
-		_fail("The customer timer label was not lowered closer to the cat.")
+	if customer_timer_3d.position.y < 2.15 or customer_timer_3d.position.y > 2.3 or customer_timer_3d.position.x < 0.5:
+		_fail("The customer timer was not placed beside the order above the cat.")
 		return
 	var buyer_name_label := first_customer.get_node("CustomerName") as Label3D
 	var buyer_order_label := first_customer.get_node("CustomerOrder") as Label3D
+	if buyer_order_label.position.x > -0.5 or absf(buyer_order_label.position.y - customer_timer_3d.position.y) > 0.1:
+		_fail("The order and countdown are not displayed side by side above the cat.")
+		return
 	if buyer_name_label.billboard != BaseMaterial3D.BILLBOARD_ENABLED or buyer_order_label.billboard != BaseMaterial3D.BILLBOARD_ENABLED or customer_timer_3d.billboard != BaseMaterial3D.BILLBOARD_ENABLED:
 		_fail("Customer name, order, and timer text must face the player using billboards.")
 		return
@@ -180,6 +194,9 @@ func _run_smoke_tests() -> void:
 	if int(first_customer.get("visit_number")) != 1:
 		_fail("The first customer visit counter is incorrect.")
 		return
+	if not is_equal_approx(float(game.get("customer_time_left")), 60.0):
+		_fail("A new customer should receive the shorter one-minute deadline.")
+		return
 	if game.get("pending_order_queue").size() != 3:
 		_fail("The shop did not prepare a three-order customer queue.")
 		return
@@ -187,7 +204,7 @@ func _run_smoke_tests() -> void:
 		_fail("The new crochet lamp should exist on the bench and remain unlit until purchased.")
 		return
 	var returning_order: Dictionary = game.call("_make_customer_order", 6)
-	if str(returning_order.get("customer_name")) != "Луна" or int(returning_order.get("visit_number")) != 2 or str(returning_order.get("recipe_id")) != "star_charm":
+	if str(returning_order.get("customer_name")) != "Луна" or int(returning_order.get("visit_number")) != 2 or str(returning_order.get("recipe_id")) != "plush_cat":
 		_fail("Returning customers do not receive a new visit and a changed request.")
 		return
 	var order_label := first_customer.get_node_or_null("CustomerOrder") as Label3D
@@ -202,6 +219,18 @@ func _run_smoke_tests() -> void:
 	if int(game.get("yarn_total")) != 3 or bool(game.call("_can_collect_yarn")):
 		_fail("The starter backpack must stop collecting after exactly three yarn balls.")
 		return
+	var dropped_color := str(game.get("yarn_inventory")[0].get("color", ""))
+	if not bool(game.call("drop_yarn_from_inventory", dropped_color)) or int(game.get("yarn_total")) != 2:
+		_fail("The inventory did not remove one yarn ball when it was dropped.")
+		return
+	var loose_yarn := get_nodes_in_group("dropped_yarn")
+	if loose_yarn.size() != 1 or not (loose_yarn[0] is RigidBody3D):
+		_fail("A dropped yarn ball did not appear as a physical object on the floor.")
+		return
+	var pickup_dropped_message := str(loose_yarn[0].call("interact"))
+	if not pickup_dropped_message.contains("добавлен") or int(game.get("yarn_total")) != 3:
+		_fail("The player could not pick the dropped yarn ball back into the backpack.")
+		return
 	var blocked_ball_message := str(yarn_pile.call("collect_yarn_index", 3))
 	if not blocked_ball_message.contains("Инвентарь заполнен") or bool(yarn_pile.call("is_collected", 3)):
 		_fail("A fourth yarn instance was consumed despite the full backpack.")
@@ -213,12 +242,21 @@ func _run_smoke_tests() -> void:
 		_fail("Crafting panel did not open.")
 		return
 	var recipe_picker: OptionButton = game.get("craft_recipe_option")
-	if recipe_picker == null or recipe_picker.item_count != 3 or int(game.get("craft_loop_target")) != 10:
-		_fail("Crafting station does not offer all three recipes.")
+	if recipe_picker == null or recipe_picker.item_count != 1 or int(game.get("craft_loop_target")) != 10:
+		_fail("A new workshop should begin with only the knitted-kitten pattern unlocked.")
 		return
 	if str(game.get("selected_craft_recipe").get("id", "")) != "plush_cat":
 		_fail("The classic plush cat recipe is not selected by default.")
 		return
+	var quality_expectations := {
+		0: "Плохое", 1: "Плохое", 2: "Простое", 3: "Простое",
+		4: "Хорошее", 5: "Хорошее", 6: "Отличное", 7: "Отличное",
+		8: "Отличное", 9: "Отличное", 10: "Идеальное"
+	}
+	for accurate_count in quality_expectations:
+		if str(game.call("_get_craft_quality", accurate_count)) != str(quality_expectations[accurate_count]):
+			_fail("Knitting quality thresholds do not match the requested 0/2/4/6/10 stitch balance.")
+			return
 	game.set("craft_meter_phase", 0.0)
 	var meter: ProgressBar = game.get("craft_meter")
 	meter.value = 0.2
@@ -238,7 +276,7 @@ func _run_smoke_tests() -> void:
 		game.call("_craft_stitch")
 
 	if game.get("crafted_toys").size() != 1:
-		_fail("The five-stitch loop did not create a plush toy.")
+		_fail("The ten-stitch loop did not create a plush toy.")
 		return
 	if int(game.get("yarn_total")) != 0:
 		_fail("Crafting did not consume all three yarn balls across their color stacks.")
@@ -398,7 +436,7 @@ func _run_smoke_tests() -> void:
 		_fail("The customer queue was not replenished after a completed sale.")
 		return
 	var next_order: Dictionary = game.get("pending_order_queue")[0]
-	if str(next_order.get("customer_name")) != "Плюш" or str(next_order.get("recipe_id")) != "star_charm":
+	if str(next_order.get("customer_name")) != "Плюш" or str(next_order.get("recipe_id")) != "plush_cat":
 		_fail("The next queued customer does not have the expected order.")
 		return
 	if int(game.get("shop_reputation")) != 2:
@@ -432,7 +470,7 @@ func _run_smoke_tests() -> void:
 		_fail("Recent order history did not persist in the save.")
 		return
 	var restored_buyer := game.get("active_customer") as Node
-	if restored_buyer == null or str(restored_buyer.get("customer_name")) != "Плюш" or str(restored_buyer.get("preferred_recipe_id")) != "star_charm":
+	if restored_buyer == null or str(restored_buyer.get("customer_name")) != "Плюш" or str(restored_buyer.get("preferred_recipe_id")) != "plush_cat":
 		_fail("The current buyer was not restored from the saved queue.")
 		return
 	if player.global_position.distance_to(Vector3(3.0, 0.04, 12.0)) > 0.05:
@@ -472,8 +510,8 @@ func _run_smoke_tests() -> void:
 	if not bool(game.get("has_waiting_area")) or int(game.get("coins")) != 40 or int(game.get("shop_reputation")) != 2:
 		_fail("The waiting area upgrade did not charge the correct price or unlock.")
 		return
-	if not is_equal_approx(float(game.call("_get_customer_wait_time")), 120.0):
-		_fail("The waiting area upgrade did not extend the customer timer to 120 seconds.")
+	if not is_equal_approx(float(game.call("_get_customer_wait_time")), 90.0):
+		_fail("The waiting area upgrade did not extend the customer timer to 90 seconds.")
 		return
 	game.set("coins", 40)
 	game.set("shop_reputation", 4)
@@ -496,21 +534,21 @@ func _run_smoke_tests() -> void:
 		_fail("The hook did not change from wood to iron when the upgrade was purchased.")
 		return
 
-	# The second queued cat wants a simple scarf; the showcase adds two coins.
-	game.get("crafted_toys").append({"color": "f16699", "name": "Мини-шарфик", "quality": "Простое", "recipe_id": "warm_scarf", "visual_id": "smoke_sale_scarf"})
-	game.call("_spawn_crafted_toy", "f16699", "Простое", "Мини-шарфик", "warm_scarf", "smoke_sale_scarf")
+	# The next queued customer still requests the starter kitten pattern; the showcase adds two coins.
+	game.get("crafted_toys").append({"color": "f16699", "name": "Вязаный котик", "quality": "Простое", "recipe_id": "plush_cat", "visual_id": "smoke_sale_cat"})
+	game.call("_spawn_crafted_toy", "f16699", "Простое", "Вязаный котик", "plush_cat", "smoke_sale_cat")
 	game.call("_spawn_customer")
 	var showcase_buyer := game.get("active_customer") as Node
-	if showcase_buyer == null or str(showcase_buyer.get("preferred_recipe_id")) != "warm_scarf":
-		_fail("The next customer did not receive the queued scarf order.")
+	if showcase_buyer == null or str(showcase_buyer.get("preferred_recipe_id")) != "plush_cat":
+		_fail("The next customer did not receive the unlocked starter kitten order.")
 		return
-	var scarf_pickup_message := str(game.call("pick_up_crafted_toy", "smoke_sale_scarf"))
-	if not scarf_pickup_message.contains("Игрушка в руках"):
-		_fail("The scarf could not be picked up before the customer sale.")
+	var kitten_pickup_message := str(game.call("pick_up_crafted_toy", "smoke_sale_cat"))
+	if not kitten_pickup_message.contains("Игрушка в руках"):
+		_fail("The knitted kitten could not be picked up before the customer sale.")
 		return
 	var showcase_sale := str(game.call("sell_toy_to_customer", showcase_buyer))
-	if not showcase_sale.contains("14 монет") or int(game.get("coins")) != 14:
-		_fail("The showcase did not add its two-coin bonus to a completed sale.")
+	if not showcase_sale.contains("10 монет") or int(game.get("coins")) != 10:
+		_fail("The showcase did not add its two-coin bonus to a completed starter-pattern sale.")
 		return
 	game.set("coins", 85)
 	game.set("shop_reputation", 8)
