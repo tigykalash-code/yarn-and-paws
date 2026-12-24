@@ -162,7 +162,7 @@ func _on_body_entered(body: Node3D) -> void:
 func _wake_nearby_balls(world_position: Vector3) -> void:
 	var local_center := to_local(world_position)
 	var spawned := 0
-	while active_physics_balls.size() < MAX_ACTIVE_PHYSICS_BALLS and spawned < 20:
+	while active_physics_balls.size() < MAX_ACTIVE_PHYSICS_BALLS and spawned < 14:
 		var best_index := -1
 		var best_distance := WAKE_RADIUS * WAKE_RADIUS
 		for index in range(ball_positions.size()):
