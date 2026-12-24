@@ -3,18 +3,25 @@ extends StaticBody3D
 var shop_owner: Node
 var customer_name: String = "Луна"
 var fur_color: Color = Color(0.88, 0.73, 0.56)
+var preferred_recipe_id: String = "plush_cat"
+var preferred_recipe_name: String = "Вязаный котик"
+var idle_time: float = 0.0
+var wander_target: Vector3 = Vector3(-1.45, 0.0, 16.0)
+var wander_pause: float = 0.0
+var walk_speed: float = 0.72
 
 
-func configure(owner: Node, display_name: String, color: Color) -> void:
+func configure(owner: Node, display_name: String, color: Color, recipe_id: String = "plush_cat", recipe_name: String = "Вязаный котик") -> void:
 	shop_owner = owner
 	customer_name = display_name
 	fur_color = color
+	preferred_recipe_id = recipe_id
+	preferred_recipe_name = recipe_name
+	wander_target = Vector3(randf_range(-7.0, 7.0), 0.0, randf_range(15.0, 36.0))
 
 
 func get_interaction_text() -> String:
-	if shop_owner == null:
-		return "Котик осматривает мастерскую."
-	return "ПКМ — предложить игрушку котику %s" % customer_name
+	return "ПКМ — предложить «%s» котику %s" % [preferred_recipe_name, customer_name]
 
 
 func interact() -> String:
@@ -24,20 +31,34 @@ func interact() -> String:
 		return str(shop_owner.call("sell_toy_to_customer", self))
 	return "Покупатель пока не готов к покупке."
 
-var idle_time: float = 0.0
+
+func _choose_wander_target() -> void:
+	wander_target = Vector3(randf_range(-7.5, 7.5), 0.0, randf_range(14.5, 37.0))
+	wander_pause = randf_range(1.2, 3.0)
 
 
 func _process(delta: float) -> void:
 	idle_time += delta
-
 	var body := get_node_or_null("CatBody") as Node3D
 	if body != null:
 		body.position.y = 0.36 + sin(idle_time * 2.2) * 0.025
-
 	var head := get_node_or_null("CatHead") as Node3D
 	if head != null:
 		head.rotation.x = sin(idle_time * 1.4) * 0.035
-
 	var tail := get_node_or_null("CatTail") as Node3D
 	if tail != null:
 		tail.rotation.z = deg_to_rad(-38.0) + sin(idle_time * 2.8) * 0.24
+
+	if wander_pause > 0.0:
+		wander_pause = maxf(0.0, wander_pause - delta)
+		return
+	var flat_target := Vector3(wander_target.x, global_position.y, wander_target.z)
+	var offset := flat_target - global_position
+	if offset.length() < 0.22:
+		_choose_wander_target()
+		return
+	var direction := offset.normalized()
+	global_position += direction * walk_speed * delta
+	global_position.x = clampf(global_position.x, -8.0, 8.0)
+	global_position.z = clampf(global_position.z, 13.0, 39.0)
+	rotation.y = lerp_angle(rotation.y, atan2(-direction.x, -direction.z), minf(1.0, delta * 5.0))
