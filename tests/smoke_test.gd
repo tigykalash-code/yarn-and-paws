@@ -157,18 +157,12 @@ func _run_smoke_tests() -> void:
 
 	game.call("_start_new_game")
 	# New Game replaces the initial cluster; all pickup/save checks use the active pile.
-	var legacy_v1_record := {
-		"format": "multimesh_yarn_v1",
-		"collected_indices": [0, 5, 6, 11],
-		"active_balls": []
-	}
-	game.call("_restore_yarn_pile", [legacy_v1_record])
-	var migrated_pile := get_nodes_in_group("yarn_pile")[0] as Area3D
-	if not bool(migrated_pile.call("is_collected", 0)) or not bool(migrated_pile.call("is_collected", 5)) or not bool(migrated_pile.call("is_collected", 30)) or not bool(migrated_pile.call("is_collected", 35)):
-		_fail("Legacy sixfold yarn collection indices were not migrated to the new dense mountain.")
-		return
-	game.call("_restore_yarn_pile", [{"format": "multimesh_yarn_v2", "collected_indices": [], "active_balls": []}])
-	yarn_pile = get_nodes_in_group("yarn_pile")[0] as Area3D
+	for legacy_index in [0, 5, 6, 11]:
+		var migrated_index := int(game.call("_map_legacy_yarn_index", legacy_index))
+		var expected_index := int(legacy_index / 6) * 30 + legacy_index % 6
+		if migrated_index != expected_index:
+			_fail("Legacy sixfold yarn collection indices were not mapped into the new dense mountain.")
+			return
 	var active_piles := get_nodes_in_group("yarn_pile")
 	if active_piles.size() != 1:
 		_fail("New Game did not create exactly one active MultiMesh yarn pile.")

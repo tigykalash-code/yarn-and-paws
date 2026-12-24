@@ -2710,6 +2710,10 @@ func _clear_active_customer() -> void:
 	active_customer = null
 
 
+func _map_legacy_yarn_index(old_index: int) -> int:
+	return int(old_index / 6) * YARN_PILE_MULTIPLIER + old_index % 6
+
+
 func _quality_rank(quality: String) -> int:
 	match quality:
 		"Идеальное":
@@ -3834,9 +3838,7 @@ func _restore_yarn_pile(saved_records: Array) -> void:
 				for raw_index in saved_indices:
 					var old_index := int(raw_index)
 					if saved_format == "multimesh_yarn_v1":
-						var old_cluster := int(old_index / 6)
-						var old_ball_in_cluster := old_index % 6
-						collected_indices.append(old_cluster * YARN_PILE_MULTIPLIER + old_ball_in_cluster)
+						collected_indices.append(_map_legacy_yarn_index(old_index))
 					else:
 						collected_indices.append(old_index)
 			var saved_active_balls: Variant = saved_record.get("active_balls", [])
@@ -3846,7 +3848,7 @@ func _restore_yarn_pile(saved_records: Array) -> void:
 						var remapped_ball: Dictionary = raw_ball.duplicate(true)
 						if saved_format == "multimesh_yarn_v1":
 							var old_ball_index := int(remapped_ball.get("index", -1))
-							remapped_ball["index"] = int(old_ball_index / 6) * YARN_PILE_MULTIPLIER + old_ball_index % 6
+							remapped_ball["index"] = _map_legacy_yarn_index(old_ball_index)
 						active_physics_balls.append(remapped_ball)
 			_spawn_yarn_mountain(collected_indices, active_physics_balls)
 		return
