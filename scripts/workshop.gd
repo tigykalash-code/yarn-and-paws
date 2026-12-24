@@ -861,17 +861,18 @@ func _build_hud() -> void:
 
 	var menu_viewport := SubViewport.new()
 	menu_viewport.name = "MenuViewport"
-	menu_viewport.size = Vector2i(1600, 900)
+	menu_viewport.size = Vector2i(2560, 1440)
 	menu_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	menu_viewport.process_mode = Node.PROCESS_MODE_ALWAYS
-	menu_viewport.msaa_3d = Viewport.MSAA_2X
+	menu_viewport.msaa_3d = Viewport.MSAA_4X
+	menu_viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
 	menu_scene_container.add_child(menu_viewport)
 	_build_main_menu_scene(menu_viewport)
 
 	var menu_card := PanelContainer.new()
 	menu_card.name = "MenuCard"
-	menu_card.position = Vector2(38, 34)
-	menu_card.size = Vector2(438, 650)
+	menu_card.position = Vector2(42, 34)
+	menu_card.size = Vector2(480, 680)
 	menu_card.add_theme_stylebox_override("panel", _make_menu_card_style())
 	main_menu_panel.add_child(menu_card)
 
@@ -883,7 +884,7 @@ func _build_hud() -> void:
 	var menu_title := Label.new()
 	menu_title.text = "YARN & PAWS"
 	menu_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	menu_title.add_theme_font_size_override("font_size", 42)
+	menu_title.add_theme_font_size_override("font_size", 46)
 	menu_title.add_theme_color_override("font_color", Color(1.0, 0.85, 0.62))
 	menu_title.add_theme_color_override("font_shadow_color", Color(0.10, 0.07, 0.09, 0.95))
 	menu_title.add_theme_constant_override("shadow_offset_x", 3)
@@ -936,7 +937,7 @@ func _add_menu_button(parent: Node, button_text: String, action: Callable, enabl
 	var button := Button.new()
 	button.name = button_text.replace(" ", "")
 	button.text = button_text
-	button.custom_minimum_size = Vector2(340, 52)
+	button.custom_minimum_size = Vector2(400, 56)
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.focus_mode = Control.FOCUS_NONE
 	button.disabled = not enabled
