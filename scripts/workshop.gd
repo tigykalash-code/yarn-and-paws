@@ -1556,7 +1556,7 @@ func _finish_crafted_toy() -> void:
 		"quality": quality
 	}
 	crafted_toys.append(toy_data)
-	_spawn_crafted_toy(selected_craft_color, quality, str(toy_data.name))
+	_spawn_crafted_toy(selected_craft_color, quality, str(toy_data.name), str(toy_data.recipe_id))
 	var final_accuracy := craft_accuracy_score
 	craft_loop_count = 0
 	craft_accuracy_score = 0
@@ -1608,7 +1608,7 @@ func _spawn_customer() -> void:
 		Color(0.83, 0.61, 0.68)
 	]
 	var customer_index := customers_served % customer_names.size()
-	var fur_color := fur_colors[customer_index]
+	var fur_color := fur_colors[customer_index]\n\tvar recipe_index := customers_served % CRAFT_RECIPES.size()\n\tvar preferred_recipe: Dictionary = CRAFT_RECIPES[recipe_index]
 
 	var customer := StaticBody3D.new()
 	customer.name = "Customer_%02d" % (customers_served + 1)
@@ -1617,7 +1617,7 @@ func _spawn_customer() -> void:
 	customer.set_script(CUSTOMER_CAT_SCRIPT)
 	customer.add_to_group("customers")
 	customer.add_to_group("interactable")
-	customer.call("configure", self, customer_names[customer_index], fur_color)
+	customer.call("configure", self, customer_names[customer_index], fur_color, str(preferred_recipe.id), str(preferred_recipe.name))
 
 	var collision := CollisionShape3D.new()
 	collision.name = "CollisionShape3D"
@@ -1722,7 +1722,7 @@ func _spawn_customer() -> void:
 	customer.add_child(name_label)
 
 	var speech := Label3D.new()
-	speech.text = "Мяу! Куплю игрушку!"
+	speech.text = "Мяу! Хочу: %s" % str(preferred_recipe.name)
 	speech.position = Vector3(0.0, 1.92, 0.0)
 	speech.font_size = 20
 	speech.outline_size = 5
@@ -1747,7 +1747,12 @@ func sell_toy_to_customer(customer: Node) -> String:
 	if crafted_toys.is_empty():
 		return "У тебя пока нет игрушек. Свяжи котика на верстаке и возвращайся!"
 
-	var toy: Dictionary = crafted_toys.pop_front()
+	var toy: Dictionary = crafted_toys[0]
+	var requested_recipe := str(customer.get("preferred_recipe_id"))
+	var toy_recipe := str(toy.get("recipe_id", "plush_cat"))
+	if toy_recipe != requested_recipe:
+		return "%s ищет «%s». Это изделие ему не подходит — свяжи нужный заказ." % [str(customer.get("customer_name")), str(customer.get("preferred_recipe_name"))]
+	crafted_toys.pop_front()
 	var quality := str(toy.get("quality", "Простое"))
 	var toy_name := str(toy.get("name", "Вязаный котик"))
 	var price := _get_toy_price(quality, toy_name)
@@ -1773,74 +1778,128 @@ func sell_toy_to_customer(customer: Node) -> String:
 		price
 	]
 
-func _spawn_crafted_toy(color_key: String, quality: String, toy_name: String = "Вязаный котик") -> void:
+func _spawn_crafted_toy(color_key: String, quality: String, toy_name: String = "Вязаный котик", recipe_id: String = "plush_cat") -> void:
 	var toy_root := Node3D.new()
-	toy_root.name = "CraftedCat_%03d" % crafted_toys.size()
+	toy_root.name = "Crafted_%s_%03d" % [recipe_id, crafted_toys.size()]
 	toy_root.position = Vector3(1.15, 1.16, -0.95)
 	toy_root.add_to_group("crafted_toys")
 	var yarn_color := Color.from_string("#" + color_key.trim_prefix("#"), Color(0.9, 0.55, 0.65))
 	var yarn_material := StandardMaterial3D.new()
 	yarn_material.albedo_color = yarn_color
 	yarn_material.roughness = 1.0
+	var dark_material := StandardMaterial3D.new()
+	dark_material.albedo_color = yarn_color.darkened(0.18)
+	dark_material.roughness = 1.0
 
-	var body := MeshInstance3D.new()
-	var body_mesh := SphereMesh.new()
-	body_mesh.radius = 0.24
-	body_mesh.height = 0.46
-	body.mesh = body_mesh
-	body.scale = Vector3(1.0, 1.0, 0.86)
-	body.position = Vector3(0.0, 0.25, 0.0)
-	body.material_override = yarn_material
-	toy_root.add_child(body)
-
-	var head := MeshInstance3D.new()
-	var head_mesh := SphereMesh.new()
-	head_mesh.radius = 0.22
-	head_mesh.height = 0.42
-	head.mesh = head_mesh
-	head.position = Vector3(0.0, 0.58, -0.02)
-	head.material_override = yarn_material
-	toy_root.add_child(head)
-
-	for side in [-1.0, 1.0]:
-		var ear := MeshInstance3D.new()
-		var ear_mesh := CylinderMesh.new()
-		ear_mesh.top_radius = 0.015
-		ear_mesh.bottom_radius = 0.09
-		ear_mesh.height = 0.20
-		ear_mesh.radial_segments = 12
-		ear.mesh = ear_mesh
-		ear.position = Vector3(side * 0.13, 0.79, -0.02)
-		ear.rotation.z = side * deg_to_rad(-12.0)
-		ear.material_override = yarn_material
-		toy_root.add_child(ear)
-
-	var face_material := StandardMaterial3D.new()
-	face_material.albedo_color = Color(0.22, 0.18, 0.20)
-	for side in [-1.0, 1.0]:
-		var eye := MeshInstance3D.new()
-		var eye_mesh := SphereMesh.new()
-		eye_mesh.radius = 0.025
-		eye_mesh.height = 0.05
-		eye.mesh = eye_mesh
-		eye.position = Vector3(side * 0.075, 0.60, -0.215)
-		eye.material_override = face_material
-		toy_root.add_child(eye)
-
-	var nose := MeshInstance3D.new()
-	var nose_mesh := SphereMesh.new()
-	nose_mesh.radius = 0.026
-	nose_mesh.height = 0.035
-	nose.mesh = nose_mesh
-	nose.position = Vector3(0.0, 0.545, -0.23)
-	var nose_material := StandardMaterial3D.new()
-	nose_material.albedo_color = Color(0.95, 0.59, 0.64)
-	nose.material_override = nose_material
-	toy_root.add_child(nose)
+	if recipe_id == "star_charm":
+		# A small five-point knitted star with a hanging loop.
+		var center := MeshInstance3D.new()
+		var center_mesh := SphereMesh.new()
+		center_mesh.radius = 0.17
+		center_mesh.height = 0.12
+		center.mesh = center_mesh
+		center.material_override = yarn_material
+		center.position.y = 0.36
+		center.scale = Vector3(1.0, 0.55, 1.0)
+		toy_root.add_child(center)
+		for point_index in range(5):
+			var angle := -PI * 0.5 + TAU * float(point_index) / 5.0
+			var point := MeshInstance3D.new()
+			var point_mesh := ConeMesh.new()
+			point_mesh.top_radius = 0.015
+			point_mesh.bottom_radius = 0.105
+			point_mesh.height = 0.29
+			point_mesh.radial_segments = 10
+			point.mesh = point_mesh
+			point.position = Vector3(cos(angle) * 0.20, 0.36, sin(angle) * 0.20)
+			point.rotation.z = -angle - PI * 0.5
+			point.material_override = yarn_material
+			toy_root.add_child(point)
+		var loop := MeshInstance3D.new()
+		var loop_mesh := TorusMesh.new()
+		loop_mesh.inner_radius = 0.055
+		loop_mesh.outer_radius = 0.085
+		loop.mesh = loop_mesh
+		loop.position = Vector3(0.0, 0.62, 0.0)
+		loop.material_override = dark_material
+		toy_root.add_child(loop)
+		var knot := MeshInstance3D.new()
+		var knot_mesh := SphereMesh.new()
+		knot_mesh.radius = 0.055
+		knot.mesh = knot_mesh
+		knot.position = Vector3(0.0, 0.49, 0.0)
+		knot.material_override = yarn_material
+		toy_root.add_child(knot)
+	elif recipe_id == "warm_scarf":
+		# A long soft scarf, raised stitch ridges and fringed ends.
+		var scarf := MeshInstance3D.new()
+		var scarf_mesh := BoxMesh.new()
+		scarf_mesh.size = Vector3(0.34, 0.075, 1.05)
+		scarf.mesh = scarf_mesh
+		scarf.position = Vector3(0.0, 0.27, 0.0)
+		scarf.material_override = yarn_material
+		toy_root.add_child(scarf)
+		for row_index in range(7):
+			var ridge := MeshInstance3D.new()
+			var ridge_mesh := BoxMesh.new()
+			ridge_mesh.size = Vector3(0.355, 0.025, 0.025)
+			ridge.mesh = ridge_mesh
+			ridge.position = Vector3(0.0, 0.32, -0.43 + float(row_index) * 0.14)
+			ridge.material_override = dark_material
+			toy_root.add_child(ridge)
+		for end_sign in [-1.0, 1.0]:
+			for fringe_index in range(5):
+				var fringe := MeshInstance3D.new()
+				var fringe_mesh := CapsuleMesh.new()
+				fringe_mesh.radius = 0.018
+				fringe_mesh.height = 0.20
+				fringe.mesh = fringe_mesh
+				fringe.position = Vector3(-0.13 + float(fringe_index) * 0.065, 0.25, end_sign * 0.61)
+				fringe.rotation.x = PI * 0.5
+				fringe.material_override = yarn_material
+				toy_root.add_child(fringe)
+	else:
+		# Classic plush cat: rounded body, head, ears and embroidered face.
+		var body := MeshInstance3D.new()
+		var body_mesh := SphereMesh.new()
+		body_mesh.radius = 0.24
+		body_mesh.height = 0.46
+		body.mesh = body_mesh
+		body.scale = Vector3(1.0, 1.0, 0.86)
+		body.position = Vector3(0.0, 0.25, 0.0)
+		body.material_override = yarn_material
+		toy_root.add_child(body)
+		var head := MeshInstance3D.new()
+		var head_mesh := SphereMesh.new()
+		head_mesh.radius = 0.22
+		head_mesh.height = 0.42
+		head.mesh = head_mesh
+		head.position = Vector3(0.0, 0.58, -0.02)
+		head.material_override = yarn_material
+		toy_root.add_child(head)
+		for side in [-1.0, 1.0]:
+			var ear := MeshInstance3D.new()
+			var ear_mesh := CylinderMesh.new()
+			ear_mesh.top_radius = 0.015
+			ear_mesh.bottom_radius = 0.09
+			ear_mesh.height = 0.20
+			ear.mesh = ear_mesh
+			ear.position = Vector3(side * 0.13, 0.79, -0.02)
+			ear.rotation.z = side * deg_to_rad(-12.0)
+			ear.material_override = yarn_material
+			toy_root.add_child(ear)
+		for side in [-1.0, 1.0]:
+			var eye := MeshInstance3D.new()
+			var eye_mesh := SphereMesh.new()
+			eye_mesh.radius = 0.025
+			eye.mesh = eye_mesh
+			eye.position = Vector3(side * 0.075, 0.60, -0.215)
+			eye.material_override = dark_material
+			toy_root.add_child(eye)
 
 	var quality_label := Label3D.new()
 	quality_label.text = "%s\n%s" % [toy_name, quality]
-	quality_label.position = Vector3(0.0, 1.0, 0.0)
+	quality_label.position = Vector3(0.0, 0.88, 0.0)
 	quality_label.font_size = 26
 	quality_label.outline_size = 5
 	quality_label.modulate = Color(1.0, 0.91, 0.73)
@@ -1848,13 +1907,12 @@ func _spawn_crafted_toy(color_key: String, quality: String, toy_name: String = "
 	toy_root.add_child(quality_label)
 	add_child(toy_root)
 
-
 func _restore_crafted_toys() -> void:
 	for node in get_tree().get_nodes_in_group("crafted_toys"):
 		node.remove_from_group("crafted_toys")
 		node.queue_free()
 	for toy in crafted_toys:
-		_spawn_crafted_toy(str(toy.get("color", "e88da8")), str(toy.get("quality", "Простое")), str(toy.get("name", "Вязаный котик")))
+		_spawn_crafted_toy(str(toy.get("color", "e88da8")), str(toy.get("quality", "Простое")), str(toy.get("name", "Вязаный котик")), str(toy.get("recipe_id", "plush_cat")) )
 
 func _on_prompt_changed(text: String) -> void:
 	prompt_label.text = text
