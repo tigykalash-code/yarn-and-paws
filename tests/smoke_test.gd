@@ -95,11 +95,11 @@ func _run_smoke_tests() -> void:
 	if first_customer.get_node_or_null("CatTail") == null or first_customer.get_node_or_null("CatHead") == null:
 		_fail("Cat customer is missing the nodes required for its idle animation.")
 		return
-	if str(first_customer.get("preferred_recipe_name")) != "Вязаный котик" or str(first_customer.get("required_quality")) != "Отличное":
+	if str(first_customer.get("preferred_recipe_name")) != "Вязаный котик" or str(first_customer.get("required_quality")) != "Отличное" or str(first_customer.get("personality_name")) != "Мечтатель":
 		_fail("The first customer order does not clearly specify the exact item and required quality.")
 		return
 	var order_label := first_customer.get_node_or_null("CustomerOrder") as Label3D
-	if order_label == null or not order_label.text.contains("Вязаный котик") or not order_label.text.contains("Отличное"):
+	if order_label == null or not order_label.text.contains("Вязаный котик") or not order_label.text.contains("Отличное") or not order_label.text.contains("Мечтатель"):
 		_fail("The customer speech bubble does not show the full item and quality requirement.")
 		return
 	var sample_yarn_color := Color.from_string("#f16699", Color.WHITE)
@@ -232,6 +232,13 @@ func _run_smoke_tests() -> void:
 	if int(game.get("shop_reputation")) != 1:
 		_fail("Shop reputation did not increase after a fulfilled order.")
 		return
+	if game.get("recent_orders").size() != 1:
+		_fail("Completed order was not added to recent order history.")
+		return
+	var history_entry: Dictionary = game.get("recent_orders")[0]
+	if str(history_entry.get("item")) != "Вязаный котик" or str(history_entry.get("required_quality")) != "Отличное":
+		_fail("Order history did not record the exact item and quality requirement.")
+		return
 	if not game.get("crafted_toys").is_empty() or not get_nodes_in_group("crafted_toys").is_empty():
 		_fail("Sold toy was not removed from the collection and workbench.")
 		return
@@ -241,6 +248,9 @@ func _run_smoke_tests() -> void:
 	var economy_loaded: bool = bool(game.call("_load_game"))
 	if not economy_loaded or int(game.get("coins")) != 18 or int(game.get("customers_served")) != 1 or int(game.get("shop_reputation")) != 1:
 		_fail("Shop coins, reputation, and customer progress did not persist in the save.")
+		return
+	if game.get("recent_orders").size() != 1:
+		_fail("Recent order history did not persist in the save.")
 		return
 	if player.global_position.distance_to(Vector3(3.0, 0.04, 12.0)) > 0.05:
 		_fail("Player position did not restore correctly.")
