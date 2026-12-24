@@ -238,9 +238,13 @@ func _run_smoke_tests() -> void:
 		return
 	if not is_equal_approx(float(game.get("customer_time_left")), 60.0):
 		_fail("A new customer should receive the shorter one-minute deadline.")
+		return
 	if timer_hud == null or not timer_hud.visible or not timer_hud.text.contains("До ухода котика"):
 		_fail("The top-of-screen customer countdown should return when a cat arrives.")
 		return
+	# Keep the real-time countdown from expiring during long headless scene tests.
+	game.set("customer_time_left", 3600.0)
+	game.call("_update_customer_timer_display")
 	if game.get("pending_order_queue").size() != 3:
 		_fail("The shop did not prepare a three-order customer queue.")
 		return
