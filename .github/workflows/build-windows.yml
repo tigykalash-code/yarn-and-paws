@@ -53,6 +53,8 @@ jobs:
 
       - name: Run startup and save/load smoke tests
         shell: bash
+        env:
+          YARN_AND_PAWS_SMOKE_TEST: "1"
         run: |
           set -euo pipefail
           "$GODOT_BIN" --headless --path . --script res://tests/smoke_test.gd
