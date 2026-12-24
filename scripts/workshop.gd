@@ -1505,7 +1505,7 @@ func _update_craft_meter_feedback() -> void:
 
 func _update_craft_progress_label() -> void:
 	var stitches := ""
-	for index in range(5):
+	for index in range(craft_loop_target):
 		stitches += "● " if index < craft_loop_count else "○ "
 	craft_progress_label.text = "%s   Точные: %d / 5" % [stitches.strip_edges(), craft_accuracy_score]
 
@@ -1518,7 +1518,7 @@ func _craft_stitch() -> void:
 
 	if craft_loop_count == 0:
 		craft_accuracy_score = 0
-		craft_status_label.text = "Вяжем! Нажимай в зелёной зоне, чтобы получить качество выше."
+		craft_status_label.text = "Вяжем «%s»! Лови зелёную зону." % str(selected_craft_recipe.get("name", "изделие"))
 	var meter_value := craft_meter.value
 	var precise_stitch := meter_value >= 0.70 and meter_value <= 0.86
 	if precise_stitch:
