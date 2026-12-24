@@ -1609,7 +1609,8 @@ func _spawn_customer() -> void:
 	]
 	var customer_index := customers_served % customer_names.size()
 	var fur_color := fur_colors[customer_index]
-	var recipe_index := customers_served % CRAFT_RECIPES.size()\n\tvar preferred_recipe: Dictionary = CRAFT_RECIPES[recipe_index]
+	var recipe_index := customers_served % CRAFT_RECIPES.size()
+	var preferred_recipe: Dictionary = CRAFT_RECIPES[recipe_index]
 
 	var customer := StaticBody3D.new()
 	customer.name = "Customer_%02d" % (customers_served + 1)
