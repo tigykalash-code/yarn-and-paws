@@ -1807,7 +1807,7 @@ func _spawn_crafted_toy(color_key: String, quality: String, toy_name: String = "
 		for point_index in range(5):
 			var angle := -PI * 0.5 + TAU * float(point_index) / 5.0
 			var point := MeshInstance3D.new()
-			var point_mesh := ConeMesh.new()
+			var point_mesh := CylinderMesh.new()
 			point_mesh.top_radius = 0.015
 			point_mesh.bottom_radius = 0.105
 			point_mesh.height = 0.29
