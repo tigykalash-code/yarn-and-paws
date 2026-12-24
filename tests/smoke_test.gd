@@ -200,6 +200,14 @@ func _run_smoke_tests() -> void:
 	if buyer == null:
 		_fail("The buyer did not return after loading the save.")
 		return
+	# A buyer must reject a different recipe without consuming the crafted item.
+	var saved_recipe_id := str(game.get("crafted_toys")[0].get("recipe_id", ""))
+	game.get("crafted_toys")[0]["recipe_id"] = "star_charm"
+	var rejected_message := str(game.call("sell_toy_to_customer", buyer))
+	if not rejected_message.contains("ищет") or game.get("crafted_toys").size() != 1:
+		_fail("Customer accepted an item that does not match their order.")
+		return
+	game.get("crafted_toys")[0]["recipe_id"] = saved_recipe_id
 	var sale_message := str(game.call("sell_toy_to_customer", buyer))
 	if not sale_message.contains("18 монет"):
 		_fail("Excellent-quality cat toy did not sell for 18 coins.")
