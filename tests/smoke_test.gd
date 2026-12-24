@@ -16,15 +16,44 @@ func _run_smoke_tests() -> void:
 	await process_frame
 	await process_frame
 
-	var initial_yarn := get_nodes_in_group("yarn_pile").size()
-	if initial_yarn != 785:
-		_fail("Expected 785 small yarn balls, found %d." % initial_yarn)
+	var yarn_pile_nodes := get_nodes_in_group("yarn_pile")
+	if yarn_pile_nodes.size() != 1:
+		_fail("The yarn mountain should be represented by one optimized cluster.")
+		return
+	var yarn_pile := yarn_pile_nodes[0] as Area3D
+	if yarn_pile == null:
+		_fail("The optimized yarn pile Area3D is missing.")
+		return
+	var yarn_positions: Array = yarn_pile.get("ball_positions")
+	if yarn_positions.size() != 4710:
+		_fail("Expected 4,710 visible yarn instances, found %d." % yarn_positions.size())
+		return
+	var highest_yarn_y := -100.0
+	for yarn_position in yarn_positions:
+		highest_yarn_y = maxf(highest_yarn_y, (yarn_position as Vector3).y)
+	if highest_yarn_y < 6.8 or not is_equal_approx(float(yarn_pile.get("ball_radius")), 0.085):
+		_fail("The sixfold yarn mountain should reach the ceiling and use small balls.")
+		return
+	var rendered_instances := 0
+	for pile_child in yarn_pile.get_children():
+		if pile_child is MultiMeshInstance3D:
+			rendered_instances += (pile_child.multimesh as MultiMesh).instance_count
+	if rendered_instances != 9420:
+		_fail("The 4,710 yarn balls and their winding should use 9,420 MultiMesh instances.")
 		return
 
 	var player := game.get_node("Player") as CharacterBody3D
 	if player == null:
 		_fail("Player node was not created.")
 		return
+	if game.get_node_or_null("FinishedToyDisplayTable") == null or game.get_node_or_null("FinishedToyDisplaySign") == null:
+		_fail("The dedicated finished-toy display table is missing.")
+		return
+	var hud := game.get_node("HUD") as CanvasLayer
+	for hud_child in hud.get_children():
+		if hud_child is Label and (str(hud_child.text).contains("YARN & PAWS") or str(hud_child.text).contains("WASD — ходьба")):
+			_fail("The game title or keyboard instructions are still visible in the HUD.")
+			return
 	if int(game.call("_get_inventory_capacity")) != 3:
 		_fail("The starting yarn capacity should be exactly three balls.")
 		return
@@ -32,31 +61,6 @@ func _run_smoke_tests() -> void:
 	if inventory_panel == null or inventory_panel.custom_minimum_size.y < 600.0:
 		_fail("The backpack upgrade control and all four inventory rows must fit in the inventory window.")
 		return
-	var highest_yarn_y := -100.0
-	var first_yarn_ball: RigidBody3D
-	for yarn_node in get_nodes_in_group("yarn_pile"):
-		var yarn_body := yarn_node as RigidBody3D
-		if yarn_body != null:
-			highest_yarn_y = maxf(highest_yarn_y, yarn_body.global_position.y)
-			if first_yarn_ball == null:
-				first_yarn_ball = yarn_body
-	if highest_yarn_y < 6.8:
-		_fail("The yarn mountain does not reach close to the warehouse ceiling.")
-		return
-	if first_yarn_ball == null:
-		_fail("The yarn pile has no collectible ball bodies.")
-		return
-	var yarn_collision: CollisionShape3D
-	var yarn_visual: MeshInstance3D
-	for child in first_yarn_ball.get_children():
-		if child is CollisionShape3D:
-			yarn_collision = child
-		elif child is MeshInstance3D and child.mesh is SphereMesh:
-			yarn_visual = child
-	if yarn_collision == null or not (yarn_collision.shape is SphereShape3D) or (yarn_collision.shape as SphereShape3D).radius > 0.23 or yarn_visual == null or (yarn_visual.mesh as SphereMesh).radius > 0.23:
-		_fail("Yarn balls or their collision shapes are not smaller than before.")
-		return
-
 	# Verify both formerly open areas are now enclosed with collision-bearing wall segments.
 	var required_walls := [
 		"Warehouse front wall left",
@@ -152,8 +156,8 @@ func _run_smoke_tests() -> void:
 		_fail("Customer timer did not start or its 3D display is missing.")
 		return
 	var customer_timer_3d := first_customer.get_node("CustomerTimer") as Label3D
-	if customer_timer_3d.position.y < 3.18:
-		_fail("The customer timer label is not positioned high enough above the cat.")
+	if customer_timer_3d.position.y < 2.65 or customer_timer_3d.position.y > 2.9:
+		_fail("The customer timer label was not lowered closer to the cat.")
 		return
 	var buyer_name_label := first_customer.get_node("CustomerName") as Label3D
 	var buyer_order_label := first_customer.get_node("CustomerOrder") as Label3D
@@ -184,20 +188,17 @@ func _run_smoke_tests() -> void:
 	if order_label == null or not order_label.text.contains("Вязаный котик") or not order_label.text.contains("Отличное") or not order_label.text.contains("Мечтатель"):
 		_fail("The customer speech bubble does not show the full item and quality requirement.")
 		return
-	var sample_yarn_color := Color.from_string("#f16699", Color.WHITE)
-	game.call("_on_yarn_collected", sample_yarn_color)
-	game.call("_on_yarn_collected", Color.from_string("#55aacc", Color.WHITE))
-	game.call("_on_yarn_collected", Color.from_string("#f0bd75", Color.WHITE))
+	for yarn_index in range(3):
+		var collect_result := str(yarn_pile.call("collect_yarn_index", yarn_index))
+		if not collect_result.contains("добавлен"):
+			_fail("The optimized yarn pile did not allow individual yarn pickup.")
+			return
 	if int(game.get("yarn_total")) != 3 or bool(game.call("_can_collect_yarn")):
 		_fail("The starter backpack must stop collecting after exactly three yarn balls.")
 		return
-	game.call("_on_yarn_collected", Color.from_string("#6caa7c", Color.WHITE))
-	if int(game.get("yarn_total")) != 3:
-		_fail("A full backpack accepted a fourth yarn ball.")
-		return
-	var blocked_ball_message := str(first_yarn_ball.call("interact"))
-	if not blocked_ball_message.contains("Инвентарь заполнен") or bool(first_yarn_ball.get("was_collected")):
-		_fail("A yarn ball was consumed even though the backpack was full.")
+	var blocked_ball_message := str(yarn_pile.call("collect_yarn_index", 3))
+	if not blocked_ball_message.contains("Инвентарь заполнен") or bool(yarn_pile.call("is_collected", 3)):
+		_fail("A fourth yarn instance was consumed despite the full backpack.")
 		return
 
 	# Run all ten stitches from a three-ball mixed-color inventory.
@@ -318,6 +319,10 @@ func _run_smoke_tests() -> void:
 	if int(game.get("yarn_total")) != 0:
 		_fail("Remaining yarn count did not restore correctly.")
 		return
+	var restored_pile := get_nodes_in_group("yarn_pile")[0] as Area3D
+	if restored_pile == null or int(restored_pile.call("get_remaining_count")) != 4707:
+		_fail("The 4,710-instance yarn pile did not preserve the three collected balls through save/load.")
+		return
 	if game.get("crafted_toys").size() != 1:
 		_fail("Crafted toy collection did not restore correctly.")
 		return
@@ -328,34 +333,60 @@ func _run_smoke_tests() -> void:
 	if buyer == null:
 		_fail("The buyer did not return after loading the save.")
 		return
-	# The customer must reject a wrong item and an item below the requested quality.
+	# Selling requires the player to physically hold the requested knitted item.
 	var saved_recipe_id := str(game.get("crafted_toys")[0].get("recipe_id", ""))
 	var saved_quality := str(game.get("crafted_toys")[0].get("quality", ""))
+	var saved_visual_id := str(game.get("crafted_toys")[0].get("visual_id", ""))
+	var empty_hand_message := str(game.call("sell_toy_to_customer", buyer))
+	if not empty_hand_message.contains("возьми") or game.get("crafted_toys").size() != 1:
+		_fail("A customer sale was accepted while the player's hands were empty.")
+		return
+	var pickup_message := str(game.call("pick_up_crafted_toy", saved_visual_id))
+	if not pickup_message.contains("Игрушка в руках") or str(game.get("held_toy_visual_id")) != saved_visual_id:
+		_fail("The player could not pick up the knitted toy from the display table.")
+		return
+	var held_visual := get_nodes_in_group("crafted_toys")[0] as StaticBody3D
+	var held_collider := held_visual.get_node("PickupCollider") as CollisionShape3D
+	if held_visual.get_parent() != player.get_node("Head/Camera3D") or not held_collider.disabled:
+		_fail("The toy did not attach to the player's hand with its pickup collider disabled.")
+		return
 	game.get("crafted_toys")[0]["recipe_id"] = "star_charm"
 	var rejected_message := str(game.call("sell_toy_to_customer", buyer))
-	if not rejected_message.contains("заказывает") or game.get("crafted_toys").size() != 1:
-		_fail("Customer accepted an item that does not match their order.")
+	if not rejected_message.contains("другое изделие") or game.get("crafted_toys").size() != 1:
+		_fail("Customer accepted the wrong toy held in the player's hand.")
 		return
 	game.get("crafted_toys")[0]["recipe_id"] = saved_recipe_id
 	game.get("crafted_toys")[0]["quality"] = "Хорошее"
 	var quality_rejected_message := str(game.call("sell_toy_to_customer", buyer))
 	if not quality_rejected_message.contains("не ниже") or game.get("crafted_toys").size() != 1:
-		_fail("Customer accepted an item below the requested quality.")
+		_fail("Customer accepted a held item below the requested quality.")
 		return
 	game.get("crafted_toys")[0]["quality"] = saved_quality
+	game.set("held_toy_visual_id", "")
+	game.call("_restore_crafted_toys")
+	var scarf_visual_id := "smoke_scarf_visual"
 	game.get("crafted_toys").insert(0, {
 		"name": "Мини-шарфик",
 		"recipe_id": "warm_scarf",
 		"color": "55aacc",
-		"quality": "Простое"
+		"quality": "Простое",
+		"visual_id": scarf_visual_id
 	})
 	game.call("_restore_crafted_toys")
+	var display_visuals := get_nodes_in_group("crafted_toys")
+	if display_visuals.size() != 2 or (display_visuals[0] as Node3D).position.distance_to((display_visuals[1] as Node3D).position) < 0.5:
+		_fail("The finished scarf and kitten overlap instead of occupying separate display slots.")
+		return
+	var repick_message := str(game.call("pick_up_crafted_toy", saved_visual_id))
+	if not repick_message.contains("Игрушка в руках"):
+		_fail("The player could not pick up the correct kitten after the display was rebuilt.")
+		return
 	var sale_message := str(game.call("sell_toy_to_customer", buyer))
 	if not sale_message.contains("28 монет"):
 		_fail("Ideal-quality cat toy did not sell for 28 coins, including its quality bonus.")
 		return
-	if int(game.get("coins")) != 28 or int(game.get("customers_served")) != 1:
-		_fail("Coins or customers served did not update after the ideal-quality sale.")
+	if int(game.get("coins")) != 28 or int(game.get("customers_served")) != 1 or not str(game.get("held_toy_visual_id")).is_empty():
+		_fail("Coins or customers served did not update after the ideal-quality sale, or the sold item remained in hand.")
 		return
 	if game.get("pending_order_queue").size() != 3:
 		_fail("The customer queue was not replenished after a completed sale.")
@@ -415,7 +446,7 @@ func _run_smoke_tests() -> void:
 	if game.get("active_customer") != null:
 		_fail("A customer stayed in the garden after their timer expired.")
 		return
-	if int(game.get("bad_reviews")) != 1 or int(game.get("shop_rating_count")) != 2 or int(game.get("shop_rating_total")) != 6:
+	if int(game.get("bad_reviews")) != 1 or int(game.get("shop_rating_count")) != 2 or int(game.get("shop_rating_total")) != 5:
 		_fail("An unserved customer did not leave a one-star review.")
 		return
 	if game.get("recent_orders").is_empty() or bool(game.get("recent_orders")[0].get("fulfilled", true)):
@@ -460,12 +491,16 @@ func _run_smoke_tests() -> void:
 		return
 
 	# The second queued cat wants a simple scarf; the showcase adds two coins.
-	game.get("crafted_toys").append({"color": "f16699", "name": "Мини-шарфик", "quality": "Простое", "recipe_id": "warm_scarf"})
-	game.call("_spawn_crafted_toy", "f16699", "Простое", "Мини-шарфик", "warm_scarf")
+	game.get("crafted_toys").append({"color": "f16699", "name": "Мини-шарфик", "quality": "Простое", "recipe_id": "warm_scarf", "visual_id": "smoke_sale_scarf"})
+	game.call("_spawn_crafted_toy", "f16699", "Простое", "Мини-шарфик", "warm_scarf", "smoke_sale_scarf")
 	game.call("_spawn_customer")
 	var showcase_buyer := game.get("active_customer") as Node
 	if showcase_buyer == null or str(showcase_buyer.get("preferred_recipe_id")) != "warm_scarf":
 		_fail("The next customer did not receive the queued scarf order.")
+		return
+	var scarf_pickup_message := str(game.call("pick_up_crafted_toy", "smoke_sale_scarf"))
+	if not scarf_pickup_message.contains("Игрушка в руках"):
+		_fail("The scarf could not be picked up before the customer sale.")
 		return
 	var showcase_sale := str(game.call("sell_toy_to_customer", showcase_buyer))
 	if not showcase_sale.contains("14 монет") or int(game.get("coins")) != 14:
@@ -565,17 +600,17 @@ func _run_smoke_tests() -> void:
 	if not upgrade_save_loaded or not bool(game.get("has_waiting_area")) or not bool(game.get("has_showcase")) or not bool(game.get("has_precision_hook")) or not bool(game.get("has_crochet_lamp")) or not bool(game.get("has_gold_hook")) or int(game.get("inventory_upgrade_level")) != 1 or int(game.get("workshop_level")) != 3 or not bool((game.get_node("CrochetLamp") as Node3D).visible):
 		_fail("Shop upgrades, inventory capacity, and pattern progression did not persist through save/load.")
 		return
-	if int(game.get("bad_reviews")) != 1 or int(game.get("shop_rating_total")) != 11 or int(game.get("shop_rating_count")) != 3:
+	if int(game.get("bad_reviews")) != 1 or int(game.get("shop_rating_total")) != 10 or int(game.get("shop_rating_count")) != 3:
 		_fail("Customer ratings and bad reviews did not persist through save/load.")
 		return
-	if get_nodes_in_group("yarn_pile").size() != 785:
-		_fail("Remaining yarn balls did not restore correctly.")
+	if get_nodes_in_group("yarn_pile").size() != 1 or int((get_nodes_in_group("yarn_pile")[0] as Area3D).get("ball_positions").size()) != 4710:
+		_fail("The optimized sixfold yarn pile did not restore correctly.")
 		return
 
 	var save_path := ProjectSettings.globalize_path("user://yarn_and_paws_save.json")
 	if FileAccess.file_exists("user://yarn_and_paws_save.json"):
 		DirAccess.remove_absolute(save_path)
-	print("Yarn & Paws smoke tests passed: ceiling yarn mountain, starter inventory limit, ten-stitch ideal crafting, five new patterns, reputation costs, wood/iron/gold hooks, progression unlocks, customer billboards, easier orders at low rating, doors, and save/load.")
+	print("Yarn & Paws smoke tests passed: 4,710-ball MultiMesh pile, pickup/save of yarn, three-ball starter limit, held-toy-only sales, separate display slots, lower timers, zero-star reviews, recipe and upgrade progression, doors, and save/load.")
 	quit(0)
 
 
