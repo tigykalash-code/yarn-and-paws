@@ -20,7 +20,7 @@ var inventory_slots: GridContainer
 var inventory_slot_swatches: Array[ColorRect] = []
 var inventory_slot_labels: Array[Label] = []
 var inventory_slot_buttons: Array[Button] = []
-var inventory_drop_button: Button
+var inventory_drop_buttons: Array[Button] = []
 var selected_inventory_slot: int = -1
 var pause_panel: PanelContainer
 var craft_panel: PanelContainer
@@ -963,13 +963,18 @@ func _build_hud() -> void:
 	inventory_slots.add_theme_constant_override("v_separation", 10)
 	inventory_content.add_child(inventory_slots)
 	for slot_index in range(16):
+		var slot_column := VBoxContainer.new()
+		slot_column.custom_minimum_size = Vector2(105, 112)
+		slot_column.add_theme_constant_override("separation", 4)
+		inventory_slots.add_child(slot_column)
+
 		var slot_button := Button.new()
 		slot_button.custom_minimum_size = Vector2(105, 82)
 		slot_button.add_theme_stylebox_override("normal", _make_slot_style())
 		slot_button.add_theme_stylebox_override("hover", _make_slot_style())
 		slot_button.add_theme_stylebox_override("pressed", _make_slot_style())
 		slot_button.pressed.connect(_select_inventory_yarn.bind(slot_index))
-		inventory_slots.add_child(slot_button)
+		slot_column.add_child(slot_button)
 		inventory_slot_buttons.append(slot_button)
 
 		var slot_box := VBoxContainer.new()
@@ -992,14 +997,15 @@ func _build_hud() -> void:
 		slot_box.add_child(slot_label)
 		inventory_slot_labels.append(slot_label)
 
-	inventory_drop_button = Button.new()
-	inventory_drop_button.name = "DropSelectedYarnButton"
-	inventory_drop_button.text = "Выбросить"
-	inventory_drop_button.disabled = true
-	inventory_drop_button.custom_minimum_size = Vector2(400, 42)
-	inventory_drop_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	inventory_drop_button.pressed.connect(_drop_selected_inventory_yarn)
-	inventory_content.add_child(inventory_drop_button)
+		var drop_button := Button.new()
+		drop_button.name = "DropYarnSlotButton_%d" % slot_index
+		drop_button.text = "Выбросить"
+		drop_button.disabled = true
+		drop_button.custom_minimum_size = Vector2(105, 26)
+		drop_button.add_theme_font_size_override("font_size", 12)
+		drop_button.pressed.connect(_drop_inventory_yarn.bind(slot_index))
+		slot_column.add_child(drop_button)
+		inventory_drop_buttons.append(drop_button)
 
 	craft_panel = _make_panel(
 		canvas,
@@ -3551,8 +3557,7 @@ func _update_inventory_ui() -> void:
 		else:
 			inventory_slot_swatches[slot_index].color = Color(0.22, 0.20, 0.22)
 			inventory_slot_labels[slot_index].text = "Пусто"
-	if inventory_drop_button != null:
-		inventory_drop_button.disabled = selected_inventory_slot < 0 or selected_inventory_slot >= yarn_inventory.size()
+		inventory_drop_buttons[slot_index].disabled = not has_stack
 
 
 func _show_main_menu() -> void:
