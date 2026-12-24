@@ -28,6 +28,10 @@ func _run_smoke_tests() -> void:
 	if int(game.call("_get_inventory_capacity")) != 3:
 		_fail("The starting yarn capacity should be exactly three balls.")
 		return
+	var inventory_panel := game.get("inventory_panel") as Control
+	if inventory_panel == null or inventory_panel.custom_minimum_size.y < 600.0:
+		_fail("The backpack upgrade control and all four inventory rows must fit in the inventory window.")
+		return
 	var highest_yarn_y := -100.0
 	var first_yarn_ball: RigidBody3D
 	for yarn_node in get_nodes_in_group("yarn_pile"):
