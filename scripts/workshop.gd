@@ -944,7 +944,7 @@ func _build_hud() -> void:
 		canvas,
 		"ИНВЕНТАРЬ",
 		"Пряжа: 0 / 3 мотка",
-		Vector2(540, 610)
+		Vector2(540, 700)
 	)
 	var inventory_content := inventory_panel.get_node("Content") as VBoxContainer
 	inventory_text_label = inventory_panel.get_node("Content/PanelBody") as Label
