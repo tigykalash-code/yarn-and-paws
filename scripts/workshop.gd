@@ -1196,6 +1196,16 @@ func _menu_add_cat(parent: Node3D, position: Vector3, fur_color: Color, scarf_co
 		cat.add_child(name_label)
 
 
+func _show_settings_placeholder() -> void:
+	menu_notice_label.text = "Настройки управления и графики добавим следующим обновлением."
+	menu_notice_label.visible = true
+
+
+func _show_character_editor_placeholder() -> void:
+	menu_notice_label.text = "Редактор персонажа откроется при взаимодействии с зеркалом мастерской."
+	menu_notice_label.visible = true
+
+
 func _make_slot_style() -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.25, 0.20, 0.21, 0.96)
@@ -1805,6 +1815,7 @@ func _show_main_menu() -> void:
 	if player != null:
 		player.process_mode = Node.PROCESS_MODE_PAUSABLE
 	main_menu_panel.visible = true
+	menu_notice_label.visible = false
 	pause_panel.visible = false
 	inventory_panel.visible = false
 	continue_button.disabled = not FileAccess.file_exists(SAVE_PATH)
@@ -1815,6 +1826,7 @@ func _enter_game() -> void:
 	in_main_menu = false
 	crafting_open = false
 	main_menu_panel.visible = false
+	menu_notice_label.visible = false
 	pause_panel.visible = false
 	inventory_panel.visible = false
 	craft_panel.visible = false
