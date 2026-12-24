@@ -26,7 +26,6 @@ var craft_status_label: Label
 var craft_button: Button
 var main_menu_panel: Control
 var continue_button: Button
-var menu_notice_label: Label
 var crafting_open: bool = false
 var selected_craft_color: String = ""
 var craft_loop_count: int = 0
@@ -816,113 +815,59 @@ func _build_hud() -> void:
 	menu_background.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	main_menu_panel.add_child(menu_background)
 
-	var game_title := Label.new()
-	game_title.text = "YARN & PAWS"
-	game_title.position = Vector2(76, 83)
-	game_title.size = Vector2(460, 58)
-	game_title.add_theme_font_size_override("font_size", 44)
-	game_title.add_theme_color_override("font_color", Color(1.0, 0.89, 0.72))
-	game_title.add_theme_color_override("font_shadow_color", Color(0.20, 0.12, 0.20, 0.9))
-	game_title.add_theme_constant_override("shadow_offset_x", 3)
-	game_title.add_theme_constant_override("shadow_offset_y", 4)
-	main_menu_panel.add_child(game_title)
-
-	var workshop_title := Label.new()
-	workshop_title.text = "МАСТЕРСКАЯ «МУР-МОТОК»"
-	workshop_title.position = Vector2(80, 142)
-	workshop_title.size = Vector2(440, 34)
-	workshop_title.add_theme_font_size_override("font_size", 21)
-	workshop_title.add_theme_color_override("font_color", Color(1.0, 0.91, 0.81))
-	workshop_title.add_theme_color_override("font_shadow_color", Color(0.18, 0.12, 0.20, 0.85))
-	workshop_title.add_theme_constant_override("shadow_offset_x", 2)
-	workshop_title.add_theme_constant_override("shadow_offset_y", 2)
-	main_menu_panel.add_child(workshop_title)
-
-	var tagline := Label.new()
-	tagline.text = "Собирай пряжу • Вяжи игрушки • Найди золотой моток"
-	tagline.position = Vector2(82, 178)
-	tagline.size = Vector2(490, 28)
-	tagline.add_theme_font_size_override("font_size", 13)
-	tagline.add_theme_color_override("font_color", Color(1.0, 0.90, 0.78))
-	tagline.add_theme_color_override("font_shadow_color", Color(0.18, 0.12, 0.20, 0.85))
-	main_menu_panel.add_child(tagline)
-
-	_add_menu_button(main_menu_panel, "Новая игра", Vector2(82, 244), Vector2(330, 52), _start_new_game)
-	continue_button = _add_menu_button(
+	# The illustration contains the painted menu labels; invisible hitboxes make each button clickable.
+	_add_menu_hitbox(main_menu_panel, Vector2(82, 326), Vector2(282, 74), _start_new_game)
+	continue_button = _add_menu_hitbox(
 		main_menu_panel,
-		"Продолжить",
-		Vector2(82, 307),
-		Vector2(330, 52),
+		Vector2(82, 400),
+		Vector2(282, 68),
 		_continue_game,
 		FileAccess.file_exists(SAVE_PATH)
 	)
-	_add_menu_button(main_menu_panel, "Настройки", Vector2(82, 370), Vector2(330, 52), _show_settings_placeholder)
-	_add_menu_button(main_menu_panel, "Персонаж", Vector2(82, 433), Vector2(330, 52), _show_character_editor_placeholder)
-	_add_menu_button(
+	_add_menu_hitbox(
 		main_menu_panel,
-		"Выход",
-		Vector2(82, 496),
-		Vector2(330, 52),
+		Vector2(82, 470),
+		Vector2(282, 62),
+		_show_settings_placeholder
+	)
+	_add_menu_hitbox(
+		main_menu_panel,
+		Vector2(82, 535),
+		Vector2(282, 62),
+		_show_character_editor_placeholder
+	)
+	_add_menu_hitbox(
+		main_menu_panel,
+		Vector2(82, 600),
+		Vector2(282, 60),
 		func() -> void: get_tree().quit()
 	)
 
-	menu_notice_label = Label.new()
-	menu_notice_label.position = Vector2(82, 568)
-	menu_notice_label.size = Vector2(410, 42)
-	menu_notice_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	menu_notice_label.add_theme_font_size_override("font_size", 14)
-	menu_notice_label.add_theme_color_override("font_color", Color(1.0, 0.92, 0.78))
-	menu_notice_label.visible = false
-	main_menu_panel.add_child(menu_notice_label)
 
 
-
-func _add_menu_button(parent: Control, button_text: String, button_position: Vector2, button_size: Vector2, action: Callable, enabled: bool = true) -> Button:
+func _add_menu_hitbox(parent: Control, hit_position: Vector2, hit_size: Vector2, action: Callable, enabled: bool = true) -> Button:
 	var button := Button.new()
-	button.position = button_position
-	button.size = button_size
-	button.text = button_text
+	button.position = hit_position
+	button.size = hit_size
+	button.text = ""
+	button.flat = true
 	button.focus_mode = Control.FOCUS_NONE
 	button.disabled = not enabled
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	button.add_theme_font_size_override("font_size", 20)
-	button.add_theme_color_override("font_color", Color(1.0, 0.94, 0.83))
-	button.add_theme_color_override("font_hover_color", Color(1.0, 0.78, 0.47))
-	button.add_theme_color_override("font_disabled_color", Color(0.65, 0.59, 0.57))
-	var normal_style := _make_menu_button_style(Color(0.24, 0.17, 0.20, 0.88), Color(0.78, 0.57, 0.42))
-	var hover_style := _make_menu_button_style(Color(0.39, 0.25, 0.23, 0.96), Color(1.0, 0.79, 0.48))
-	var pressed_style := _make_menu_button_style(Color(0.17, 0.13, 0.18, 0.98), Color(0.95, 0.73, 0.45))
-	var disabled_style := _make_menu_button_style(Color(0.20, 0.18, 0.20, 0.62), Color(0.48, 0.43, 0.42))
-	button.add_theme_stylebox_override("normal", normal_style)
-	button.add_theme_stylebox_override("hover", hover_style)
-	button.add_theme_stylebox_override("pressed", pressed_style)
-	button.add_theme_stylebox_override("disabled", disabled_style)
-	button.add_theme_stylebox_override("focus", normal_style)
+	var invisible_style := StyleBoxEmpty.new()
+	for state_name in ["normal", "hover", "pressed", "disabled", "focus"]:
+		button.add_theme_stylebox_override(state_name, invisible_style)
 	button.pressed.connect(action)
 	parent.add_child(button)
 	return button
 
 
-func _make_menu_button_style(background_color: Color, border_color: Color) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = background_color
-	style.border_color = border_color
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(12)
-	style.content_margin_left = 18
-	style.content_margin_right = 18
-	style.content_margin_top = 8
-	style.content_margin_bottom = 8
-	return style
-
 func _show_settings_placeholder() -> void:
-	menu_notice_label.text = "Настройки управления и графики добавим следующим этапом."
-	menu_notice_label.visible = true
+	_show_message("Настройки появятся в следующем обновлении.")
 
 
 func _show_character_editor_placeholder() -> void:
-	menu_notice_label.text = "Редактор персонажа откроется при взаимодействии с зеркалом."
-	menu_notice_label.visible = true
+	_show_message("Редактор персонажа скоро откроется в зеркале мастерской.")
 
 
 func _make_slot_style() -> StyleBoxFlat:
@@ -1335,7 +1280,6 @@ func _show_main_menu() -> void:
 	if player != null:
 		player.process_mode = Node.PROCESS_MODE_PAUSABLE
 	main_menu_panel.visible = true
-	menu_notice_label.visible = false
 	pause_panel.visible = false
 	inventory_panel.visible = false
 	continue_button.disabled = not FileAccess.file_exists(SAVE_PATH)
