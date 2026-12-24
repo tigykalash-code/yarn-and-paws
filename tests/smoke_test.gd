@@ -106,7 +106,18 @@ func _run_smoke_tests() -> void:
 		return
 	game.set("craft_meter_phase", 0.0)
 	var meter: ProgressBar = game.get("craft_meter")
+	meter.value = 0.2
+	game.call("_update_craft_meter_feedback")
+	var meter_fill := meter.get_theme_stylebox("fill") as StyleBoxFlat
+	if meter_fill == null or meter_fill.bg_color != Color(0.91, 0.53, 0.40):
+		_fail("Crafting meter does not show an off-target state.")
+		return
 	meter.value = 0.8
+	game.call("_update_craft_meter_feedback")
+	meter_fill = meter.get_theme_stylebox("fill") as StyleBoxFlat
+	if meter_fill == null or meter_fill.bg_color != Color(0.35, 0.78, 0.49):
+		_fail("Crafting meter does not highlight the precise timing zone.")
+		return
 	for _stitch in range(5):
 		meter.value = 0.8
 		game.call("_craft_stitch")
