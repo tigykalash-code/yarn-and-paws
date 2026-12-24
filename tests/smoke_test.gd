@@ -95,6 +95,13 @@ func _run_smoke_tests() -> void:
 	if first_customer.get_node_or_null("CatTail") == null or first_customer.get_node_or_null("CatHead") == null:
 		_fail("Cat customer is missing the nodes required for its idle animation.")
 		return
+	if str(first_customer.get("preferred_recipe_name")) != "Вязаный котик" or str(first_customer.get("required_quality")) != "Отличное":
+		_fail("The first customer order does not clearly specify the exact item and required quality.")
+		return
+	var order_label := first_customer.get_node_or_null("CustomerOrder") as Label3D
+	if order_label == null or not order_label.text.contains("Вязаный котик") or not order_label.text.contains("Отличное"):
+		_fail("The customer speech bubble does not show the full item and quality requirement.")
+		return
 	var sample_yarn_color := Color.from_string("#f16699", Color.WHITE)
 	for _index in range(5):
 		game.call("_on_yarn_collected", sample_yarn_color)
@@ -200,20 +207,30 @@ func _run_smoke_tests() -> void:
 	if buyer == null:
 		_fail("The buyer did not return after loading the save.")
 		return
-	# A buyer must reject a different recipe without consuming the crafted item.
+	# The customer must reject a wrong item and an item below the requested quality.
 	var saved_recipe_id := str(game.get("crafted_toys")[0].get("recipe_id", ""))
+	var saved_quality := str(game.get("crafted_toys")[0].get("quality", ""))
 	game.get("crafted_toys")[0]["recipe_id"] = "star_charm"
 	var rejected_message := str(game.call("sell_toy_to_customer", buyer))
-	if not rejected_message.contains("ищет") or game.get("crafted_toys").size() != 1:
+	if not rejected_message.contains("заказывает") or game.get("crafted_toys").size() != 1:
 		_fail("Customer accepted an item that does not match their order.")
 		return
 	game.get("crafted_toys")[0]["recipe_id"] = saved_recipe_id
+	game.get("crafted_toys")[0]["quality"] = "Хорошее"
+	var quality_rejected_message := str(game.call("sell_toy_to_customer", buyer))
+	if not quality_rejected_message.contains("не ниже") or game.get("crafted_toys").size() != 1:
+		_fail("Customer accepted an item below the requested quality.")
+		return
+	game.get("crafted_toys")[0]["quality"] = saved_quality
 	var sale_message := str(game.call("sell_toy_to_customer", buyer))
 	if not sale_message.contains("18 монет"):
 		_fail("Excellent-quality cat toy did not sell for 18 coins.")
 		return
 	if int(game.get("coins")) != 18 or int(game.get("customers_served")) != 1:
 		_fail("Coins or customers served did not update after the sale.")
+		return
+	if int(game.get("shop_reputation")) != 1:
+		_fail("Shop reputation did not increase after a fulfilled order.")
 		return
 	if not game.get("crafted_toys").is_empty() or not get_nodes_in_group("crafted_toys").is_empty():
 		_fail("Sold toy was not removed from the collection and workbench.")
@@ -222,8 +239,8 @@ func _run_smoke_tests() -> void:
 	game.set("coins", 0)
 	game.set("customers_served", 0)
 	var economy_loaded: bool = bool(game.call("_load_game"))
-	if not economy_loaded or int(game.get("coins")) != 18 or int(game.get("customers_served")) != 1:
-		_fail("Shop coins and customer progress did not persist in the save.")
+	if not economy_loaded or int(game.get("coins")) != 18 or int(game.get("customers_served")) != 1 or int(game.get("shop_reputation")) != 1:
+		_fail("Shop coins, reputation, and customer progress did not persist in the save.")
 		return
 	if player.global_position.distance_to(Vector3(3.0, 0.04, 12.0)) > 0.05:
 		_fail("Player position did not restore correctly.")
