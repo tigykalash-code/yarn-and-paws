@@ -6,6 +6,8 @@ const STREET_DOOR_SCRIPT: Script = preload("res://scripts/street_door.gd")
 const MIRROR_SCRIPT: Script = preload("res://scripts/mirror.gd")
 const SAVE_PATH: String = "user://yarn_and_paws_save.json"
 const YARN_BALL_SCRIPT: Script = preload("res://scripts/yarn_ball.gd")
+const YARN_PILE_SCRIPT: Script = preload("res://scripts/yarn_pile.gd")
+const CRAFTED_TOY_SCRIPT: Script = preload("res://scripts/crafted_toy.gd")
 const CRAFTING_STATION_SCRIPT: Script = preload("res://scripts/crafting_station.gd")
 const CUSTOMER_CAT_SCRIPT: Script = preload("res://scripts/customer_cat.gd")
 
@@ -28,6 +30,11 @@ var craft_recipe_option: OptionButton
 var selected_craft_recipe: Dictionary = {}
 var craft_loop_target: int = 10
 const YARN_PILE_BALL_COUNT: int = 785
+const YARN_PILE_MULTIPLIER: int = 6
+const YARN_PILE_VISIBLE_COUNT: int = YARN_PILE_BALL_COUNT * YARN_PILE_MULTIPLIER
+const YARN_LAYER_WIDTHS: Array[int] = [15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 1, 1]
+const YARN_LAYER_DEPTHS: Array[int] = [9, 9, 8, 8, 7, 7, 6, 5, 4, 4, 3, 2, 1, 1, 1, 1, 1]
+const MAX_DISPLAY_TOYS: int = 12
 const BASE_INVENTORY_CAPACITY: int = 3
 const MAX_INVENTORY_UPGRADE_LEVEL: int = 4
 const CRAFT_RECIPES: Array[Dictionary] = [
@@ -87,6 +94,8 @@ var craft_accuracy_score: int = 0
 var craft_meter_phase: float = 0.0
 var craft_meter_in_zone: bool = false
 var crafted_toys: Array[Dictionary] = []
+var held_toy_visual_id: String = ""
+var held_toy_visual: StaticBody3D
 var inventory_open: bool = false
 var in_main_menu: bool = true
 var message_time_left: float = 0.0
@@ -119,6 +128,7 @@ func _setup_input_map() -> void:
 	_register_key_action("inventory", KEY_E)
 	_register_key_action("pause", KEY_ESCAPE)
 	_register_key_action("shop_upgrades", KEY_U)
+	_register_key_action("drop_held_toy", KEY_G)
 	_register_mouse_action("interact_mouse", MOUSE_BUTTON_RIGHT)
 
 
@@ -207,6 +217,7 @@ func _build_workshop() -> void:
 	_add_box(self, "Pastel work mat", Vector3(0.2, 1.125, -1.0), Vector3(2.0, 0.035, 0.82), Color(0.89, 0.67, 0.66))
 	_build_crochet_lamp()
 	_build_crochet_hook()
+	_build_toy_display_table()
 
 	_add_box(self, "Shelf support", Vector3(8.15, 1.85, -1.0), Vector3(0.45, 3.3, 3.8), Color(0.55, 0.35, 0.25))
 	for shelf_y in [0.75, 1.85, 2.95]:
@@ -231,6 +242,22 @@ func _build_workshop() -> void:
 	_add_yarn_decoration(Vector3(-0.8, 1.32, -1.0), 0.19, Color(0.95, 0.74, 0.39))
 	_add_yarn_decoration(Vector3(-0.35, 1.32, -1.0), 0.19, Color(0.47, 0.69, 0.68))
 	_add_yarn_decoration(Vector3(0.1, 1.32, -1.0), 0.19, Color(0.86, 0.55, 0.63))
+
+
+func _build_toy_display_table() -> void:
+	_add_box(self, "FinishedToyDisplayTable", Vector3(4.7, 1.0, -1.0), Vector3(3.6, 0.20, 2.6), Color(0.70, 0.48, 0.32))
+	for leg_x in [-1.55, 1.55]:
+		for leg_z in [-1.05, 1.05]:
+			_add_box(self, "Finished toy display leg", Vector3(4.7 + leg_x, 0.48, -1.0 + leg_z), Vector3(0.16, 0.96, 0.16), Color(0.42, 0.27, 0.20))
+	var sign := Label3D.new()
+	sign.name = "FinishedToyDisplaySign"
+	sign.text = "ГОТОВЫЕ ИЗДЕЛИЯ"
+	sign.position = Vector3(4.7, 1.72, -2.25)
+	sign.font_size = 30
+	sign.outline_size = 5
+	sign.modulate = Color(1.0, 0.87, 0.66)
+	sign.outline_modulate = Color(0.24, 0.15, 0.12)
+	add_child(sign)
 
 
 func _build_crochet_lamp() -> void:
@@ -677,90 +704,46 @@ func _add_flower_bed(bed_position: Vector3, flower_color: Color) -> void:
 		add_child(flower)
 
 
-func _spawn_yarn_mountain() -> void:
+func _spawn_yarn_mountain(collected_indices: Array = []) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 24731
-	var colors: Array[Color] = [
-		Color(0.91, 0.42, 0.49),
-		Color(0.96, 0.69, 0.34),
-		Color(0.39, 0.67, 0.69),
-		Color(0.68, 0.55, 0.78),
-		Color(0.94, 0.82, 0.68),
-		Color(0.55, 0.72, 0.48),
-		Color(0.84, 0.58, 0.68)
-	]
-	var layer_widths: Array[int] = [15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 1, 1]
-	var layer_depths: Array[int] = [9, 9, 8, 8, 7, 7, 6, 5, 4, 4, 3, 2, 1, 1, 1, 1, 1]
-	var yarn_spacing: float = 0.46
-	var layer_height: float = 0.43
+	var colors: Array[Color] = [Color(0.91, 0.42, 0.49), Color(0.96, 0.69, 0.34), Color(0.39, 0.67, 0.69), Color(0.68, 0.55, 0.78), Color(0.94, 0.82, 0.68), Color(0.55, 0.72, 0.48), Color(0.84, 0.58, 0.68)]
+	var positions: Array[Vector3] = []
+	var yarn_colors: Array[Color] = []
 	var mountain_center := Vector3(0.0, 0.0, -20.2)
-
-	for layer in range(layer_widths.size()):
-		var width: int = layer_widths[layer]
-		var depth: int = layer_depths[layer]
+	var micro_offsets: Array[Vector3] = [
+		Vector3(-0.12, 0.0, -0.075), Vector3(0.0, 0.025, -0.075), Vector3(0.12, -0.015, -0.075),
+		Vector3(-0.12, -0.02, 0.075), Vector3(0.0, 0.02, 0.075), Vector3(0.12, 0.0, 0.075)
+	]
+	for layer in range(YARN_LAYER_WIDTHS.size()):
+		var width := YARN_LAYER_WIDTHS[layer]
+		var depth := YARN_LAYER_DEPTHS[layer]
 		for row in range(depth):
 			for column in range(width):
-				var ball := RigidBody3D.new()
-				ball.process_mode = Node.PROCESS_MODE_PAUSABLE
-				var ball_id := "yarn_%02d_%02d_%02d" % [layer, row, column]
-				ball.name = ball_id
-				ball.set_meta("save_id", ball_id)
-				ball.set_script(YARN_BALL_SCRIPT)
-				ball.add_to_group("yarn_pile")
-				ball.mass = 0.16
-				ball.linear_damp = 1.4
-				ball.angular_damp = 1.8
-				var physics_material := PhysicsMaterial.new()
-				physics_material.friction = 0.92
-				physics_material.bounce = 0.02
-				ball.physics_material_override = physics_material
-
-				var color: Color = colors[rng.randi_range(0, colors.size() - 1)]
-				ball.set("yarn_color", color)
-				var x_offset := (float(column) - float(width - 1) * 0.5) * yarn_spacing
-				var z_offset := (float(row) - float(depth - 1) * 0.5) * yarn_spacing
-				ball.position = mountain_center + Vector3(
-					x_offset + rng.randf_range(-0.035, 0.035),
-					0.24 + float(layer) * layer_height,
-					z_offset + rng.randf_range(-0.035, 0.035)
+				var base_position := mountain_center + Vector3(
+					(float(column) - float(width - 1) * 0.5) * 0.46 + rng.randf_range(-0.025, 0.025),
+					0.24 + float(layer) * 0.43,
+					(float(row) - float(depth - 1) * 0.5) * 0.46 + rng.randf_range(-0.025, 0.025)
 				)
-
-				var collision := CollisionShape3D.new()
-				var sphere_shape := SphereShape3D.new()
-				sphere_shape.radius = 0.22
-				collision.shape = sphere_shape
-				ball.add_child(collision)
-
-				var sphere_mesh := SphereMesh.new()
-				sphere_mesh.radius = 0.22
-				sphere_mesh.height = 0.44
-				sphere_mesh.radial_segments = 18
-				sphere_mesh.rings = 12
-				var ball_mesh := MeshInstance3D.new()
-				ball_mesh.mesh = sphere_mesh
-				var yarn_material := StandardMaterial3D.new()
-				yarn_material.albedo_color = color
-				yarn_material.roughness = 0.96
-				ball_mesh.material_override = yarn_material
-				ball.add_child(ball_mesh)
-
-				# Raised winding bands make the balls read as yarn from a distance.
-				var band := MeshInstance3D.new()
-				var torus := TorusMesh.new()
-				torus.inner_radius = 0.178
-				torus.outer_radius = 0.202
-				torus.ring_segments = 12
-				torus.rings = 8
-				band.mesh = torus
-				band.rotation_degrees = Vector3(48.0, 28.0, 16.0)
-				var band_material := StandardMaterial3D.new()
-				band_material.albedo_color = color.darkened(0.12)
-				band_material.roughness = 1.0
-				band.material_override = band_material
-				ball.add_child(band)
-
-				ball.connect("collected", _on_yarn_collected)
-				add_child(ball)
+				for micro_offset in micro_offsets:
+					positions.append(base_position + micro_offset + Vector3(rng.randf_range(-0.012, 0.012), rng.randf_range(-0.012, 0.012), rng.randf_range(-0.012, 0.012)))
+					yarn_colors.append(colors[rng.randi_range(0, colors.size() - 1)])
+	var pile := Area3D.new()
+	pile.name = "YarnPileMultiMesh"
+	pile.process_mode = Node.PROCESS_MODE_PAUSABLE
+	pile.set_script(YARN_PILE_SCRIPT)
+	pile.add_to_group("yarn_pile")
+	add_child(pile)
+	pile.call("configure", self, positions, yarn_colors, collected_indices)
+	var blocker := StaticBody3D.new()
+	blocker.name = "YarnMountainBaseCollision"
+	blocker.position = Vector3(0.0, 0.78, -20.2)
+	var blocker_shape := CollisionShape3D.new()
+	var blocker_box := BoxShape3D.new()
+	blocker_box.size = Vector3(7.6, 1.56, 4.4)
+	blocker_shape.shape = blocker_box
+	blocker.add_child(blocker_shape)
+	add_child(blocker)
 
 
 func _add_box(parent: Node3D, object_name: String, object_position: Vector3, object_size: Vector3, color: Color) -> StaticBody3D:
@@ -835,16 +818,6 @@ func _build_hud() -> void:
 	canvas.name = "HUD"
 	add_child(canvas)
 
-	var title := Label.new()
-	title.text = "YARN & PAWS  •  МУР-МОТОК"
-	title.position = Vector2(22, 18)
-	title.add_theme_font_size_override("font_size", 17)
-	title.add_theme_color_override("font_color", Color(1.0, 0.93, 0.82))
-	title.add_theme_color_override("font_shadow_color", Color(0.15, 0.1, 0.1, 0.7))
-	title.add_theme_constant_override("shadow_offset_x", 2)
-	title.add_theme_constant_override("shadow_offset_y", 2)
-	canvas.add_child(title)
-
 	economy_label = Label.new()
 	economy_label.name = "EconomyLabel"
 	economy_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
@@ -915,14 +888,6 @@ func _build_hud() -> void:
 	prompt_label.add_theme_font_size_override("font_size", 18)
 	prompt_label.add_theme_color_override("font_color", Color(1.0, 0.94, 0.83))
 	canvas.add_child(prompt_label)
-
-	var controls := Label.new()
-	controls.text = "WASD — ходьба   Shift — бег   Space — прыжок   Ctrl — присесть\nПКМ — взаимодействие   E — инвентарь   U — улучшения   Esc — меню\nУ котиков есть время на заказ: не заставляй их ждать слишком долго."
-	controls.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	controls.position = Vector2(22, -78)
-	controls.add_theme_font_size_override("font_size", 14)
-	controls.add_theme_color_override("font_color", Color(1.0, 0.93, 0.84))
-	canvas.add_child(controls)
 
 	message_label = Label.new()
 	message_label.set_anchors_preset(Control.PRESET_TOP_WIDE)
@@ -1586,6 +1551,11 @@ func _make_panel_style() -> StyleBoxFlat:
 func _unhandled_input(event: InputEvent) -> void:
 	if in_main_menu:
 		return
+	if event.is_action_pressed("drop_held_toy") and not event.is_echo():
+		if not get_tree().paused and not held_toy_visual_id.is_empty():
+			_show_message(drop_held_toy())
+			get_viewport().set_input_as_handled()
+		return
 
 	if crafting_open:
 		if event.is_action_pressed("pause") and not event.is_echo():
@@ -1675,6 +1645,9 @@ func _on_door_state_changed() -> void:
 
 func _on_crafting_requested() -> void:
 	if in_main_menu or get_tree().paused:
+		return
+	if crafted_toys.size() >= MAX_DISPLAY_TOYS:
+		_show_message("Стол готовых изделий заполнен. Возьми игрушку в руки или продай её котику.")
 		return
 	crafting_open = true
 	inventory_open = false
@@ -1891,6 +1864,11 @@ func _craft_stitch() -> void:
 
 
 func _finish_crafted_toy() -> void:
+	if crafted_toys.size() >= MAX_DISPLAY_TOYS:
+		craft_status_label.text = "Стол готовых изделий заполнен. Возьми или продай одну из игрушек."
+		craft_loop_count = 0
+		craft_accuracy_score = 0
+		return
 	var yarn_cost := int(selected_craft_recipe.get("yarn_cost", 3))
 	if not _remove_yarn(selected_craft_color, yarn_cost):
 		craft_status_label.text = "Не хватает пряжи, чтобы закончить игрушку."
@@ -1948,7 +1926,7 @@ func _update_order_history_ui() -> void:
 				int(order.get("price", 0))
 			])
 		else:
-			lines.append("%s: не дождался заказа  ★☆☆☆☆" % str(order.get("customer", "Котик")))
+			lines.append("%s: не дождался заказа  ☆☆☆☆☆" % str(order.get("customer", "Котик")))
 	order_history_label.text = "\n".join(lines)
 
 
@@ -2472,7 +2450,7 @@ func _spawn_customer(restore_timer: bool = false) -> void:
 	timer_label.name = "CustomerTimer"
 	timer_label.text = _format_customer_time(customer_time_left)
 	timer_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	timer_label.position = Vector3(0.0, 3.22, 0.0)
+	timer_label.position = Vector3(0.0, 2.76, 0.0)
 	timer_label.font_size = 17
 	timer_label.outline_size = 5
 	timer_label.modulate = Color(0.98, 0.85, 0.53)
@@ -2524,11 +2502,11 @@ func _expire_active_customer() -> void:
 		"price": 0,
 		"tip": 0,
 		"fulfilled": false,
-		"rating": 1
+		"rating": 0
 	})
 	while recent_orders.size() > 5:
 		recent_orders.pop_back()
-	shop_rating_total += 1
+	shop_rating_total += 0
 	shop_rating_count += 1
 	bad_reviews += 1
 	shop_reputation = maxi(0, shop_reputation - 2)
@@ -2568,45 +2546,128 @@ func _quality_rank(quality: String) -> int:
 			return 0
 
 
+func _get_toy_display_position(visual_id: String) -> Vector3:
+	var slot_index := -1
+	for index in range(crafted_toys.size()):
+		if str(crafted_toys[index].get("visual_id", "")) == visual_id:
+			slot_index = index
+			break
+	if slot_index < 0:
+		slot_index = get_tree().get_nodes_in_group("crafted_toys").size()
+	slot_index = posmod(slot_index, MAX_DISPLAY_TOYS)
+	var column := slot_index % 4
+	var row := int(slot_index / 4)
+	return Vector3(3.48 + float(column) * 0.81, 1.12, -1.86 + float(row) * 0.81)
+
+
+func _attach_crafted_toy_to_hand(toy_visual: StaticBody3D) -> void:
+	if toy_visual == null or player == null:
+		return
+	var camera := player.get_node_or_null("Head/Camera3D") as Camera3D
+	if camera == null:
+		return
+	toy_visual.reparent(camera, false)
+	toy_visual.position = Vector3(0.40, -0.30, -0.78)
+	toy_visual.rotation = Vector3(deg_to_rad(4.0), deg_to_rad(-12.0), deg_to_rad(-10.0))
+	toy_visual.scale = Vector3.ONE * 0.48
+	toy_visual.collision_layer = 0
+	var collider := toy_visual.get_node_or_null("PickupCollider") as CollisionShape3D
+	if collider != null:
+		collider.disabled = true
+	held_toy_visual = toy_visual
+
+
+func pick_up_crafted_toy(visual_id: String) -> String:
+	if not held_toy_visual_id.is_empty():
+		return "Сначала положи игрушку из рук клавишей G."
+	for node in get_tree().get_nodes_in_group("crafted_toys"):
+		var toy_visual := node as StaticBody3D
+		if toy_visual == null or str(toy_visual.get_meta("visual_id", "")) != visual_id:
+			continue
+		held_toy_visual_id = visual_id
+		_attach_crafted_toy_to_hand(toy_visual)
+		var toy_name := "игрушку"
+		for toy in crafted_toys:
+			if str(toy.get("visual_id", "")) == visual_id:
+				toy_name = str(toy.get("name", toy_name))
+				break
+		_show_message("Ты взял «%s». Теперь можно отнести её котику." % toy_name)
+		_save_game()
+		return "Игрушка в руках. ПКМ по котику — предложить её."
+	return "Не удалось найти эту игрушку на столе."
+
+
+func drop_held_toy() -> String:
+	if held_toy_visual_id.is_empty() or held_toy_visual == null or not is_instance_valid(held_toy_visual):
+		held_toy_visual_id = ""
+		held_toy_visual = null
+		return "В руках сейчас ничего нет."
+	var dropped_id := held_toy_visual_id
+	var toy_visual := held_toy_visual
+	toy_visual.reparent(self, false)
+	toy_visual.position = _get_toy_display_position(dropped_id)
+	toy_visual.rotation = Vector3.ZERO
+	toy_visual.scale = Vector3.ONE
+	toy_visual.collision_layer = 2
+	var collider := toy_visual.get_node_or_null("PickupCollider") as CollisionShape3D
+	if collider != null:
+		collider.disabled = false
+	held_toy_visual_id = ""
+	held_toy_visual = null
+	_save_game()
+	return "Игрушка возвращена на стол готовых изделий."
+
+
+func _get_held_toy_record() -> Dictionary:
+	if held_toy_visual_id.is_empty():
+		return {}
+	for toy in crafted_toys:
+		if str(toy.get("visual_id", "")) == held_toy_visual_id:
+			return toy
+	return {}
+
+
+func get_customer_interaction_text(customer: Node) -> String:
+	if customer == null:
+		return "ПКМ — посмотреть заказ"
+	var requested_name := str(customer.get("preferred_recipe_name"))
+	var required_quality := str(customer.get("required_quality"))
+	var held := _get_held_toy_record()
+	if held.is_empty():
+		return "ПКМ — заказ «%s» (сначала возьми игрушку со стола)" % requested_name
+	if str(held.get("recipe_id", "")) != str(customer.get("preferred_recipe_id")):
+		return "ПКМ — заказ «%s» (в руках другое изделие)" % requested_name
+	if _quality_rank(str(held.get("quality", "Простое"))) < _quality_rank(required_quality):
+		return "ПКМ — заказ «%s» (нужно качество «%s»)" % [requested_name, required_quality]
+	return "ПКМ — продать «%s» котику" % str(held.get("name", requested_name))
+
+
 func sell_toy_to_customer(customer: Node) -> String:
 	if customer == null or customer != active_customer or not is_instance_valid(customer):
 		return "Этот котик уже ушёл за покупкой."
 	if crafted_toys.is_empty():
 		return "У тебя пока нет готовых изделий. Свяжи заказ котика и возвращайся!"
-
+	if held_toy_visual_id.is_empty():
+		return "Сначала возьми готовую игрушку со стола. Котикам можно продавать только то, что у тебя в руках."
+	var held_index := -1
+	for index in range(crafted_toys.size()):
+		if str(crafted_toys[index].get("visual_id", "")) == held_toy_visual_id:
+			held_index = index
+			break
+	if held_index < 0:
+		return "Игрушка в руках потерялась. Возьми другую со стола."
+	var held_toy: Dictionary = crafted_toys[held_index]
 	var requested_recipe := str(customer.get("preferred_recipe_id"))
 	var requested_name := str(customer.get("preferred_recipe_name"))
 	var required_quality := str(customer.get("required_quality"))
 	if required_quality.is_empty():
 		required_quality = "Простое"
+	if str(held_toy.get("recipe_id", "")) != requested_recipe:
+		return "%s заказал «%s», но у тебя в руках «%s». Нужную игрушку нужно взять отдельно." % [str(customer.get("customer_name")), requested_name, str(held_toy.get("name", "другое изделие"))]
+	if _quality_rank(str(held_toy.get("quality", "Простое"))) < _quality_rank(required_quality):
+		return "%s просит «%s» качества не ниже «%s». В руках сейчас качество «%s»." % [str(customer.get("customer_name")), requested_name, required_quality, str(held_toy.get("quality", "Простое"))]
 
-	var matching_toy_index := -1
-	var first_matching_recipe_index := -1
-	for index in range(crafted_toys.size()):
-		var candidate: Dictionary = crafted_toys[index]
-		if str(candidate.get("recipe_id", "plush_cat")) != requested_recipe:
-			continue
-		if first_matching_recipe_index < 0:
-			first_matching_recipe_index = index
-		var candidate_quality := str(candidate.get("quality", "Простое"))
-		if _quality_rank(candidate_quality) >= _quality_rank(required_quality):
-			matching_toy_index = index
-			break
-
-	if matching_toy_index < 0:
-		if first_matching_recipe_index >= 0:
-			var available_quality := str(crafted_toys[first_matching_recipe_index].get("quality", "Простое"))
-			return "%s заказал «%s» качества не ниже «%s», но в запасе есть только качество «%s». Изделие осталось у тебя." % [
-				str(customer.get("customer_name")), requested_name, required_quality, available_quality
-			]
-		var available_names: Array[String] = []
-		for candidate in crafted_toys:
-			var candidate_name := str(candidate.get("name", "изделие"))
-			if not available_names.has(candidate_name):
-				available_names.append(candidate_name)
-		return "%s заказывает «%s». Сейчас у тебя есть: %s. Нужное изделие останется в заказе." % [
-			str(customer.get("customer_name")), requested_name, ", ".join(available_names)
-		]
+	var matching_toy_index := held_index
 
 	var toy: Dictionary = crafted_toys[matching_toy_index]
 	var toy_name := str(toy.get("name", requested_name))
@@ -2658,6 +2719,8 @@ func sell_toy_to_customer(customer: Node) -> String:
 		push_warning("Could not find the workbench model for sold item: " + toy_name)
 
 	crafted_toys.remove_at(matching_toy_index)
+	held_toy_visual_id = ""
+	held_toy_visual = null
 	var buyer_name := str(customer.get("customer_name"))
 	recent_orders.push_front({
 		"customer": buyer_name,
@@ -2714,7 +2777,10 @@ func _add_toy_part(parent: Node3D, part_name: String, part_mesh: Mesh, part_posi
 
 
 func _spawn_crafted_toy(color_key: String, quality: String, toy_name: String = "Вязаный котик", recipe_id: String = "plush_cat", visual_id: String = "") -> void:
-	var toy_root := Node3D.new()
+	var toy_root := StaticBody3D.new()
+	toy_root.set_script(CRAFTED_TOY_SCRIPT)
+	toy_root.collision_layer = 2
+	toy_root.collision_mask = 0
 	if visual_id.is_empty():
 		visual_id = "toy_%06d" % toy_visual_serial
 		toy_visual_serial += 1
@@ -2723,8 +2789,16 @@ func _spawn_crafted_toy(color_key: String, quality: String, toy_name: String = "
 	toy_root.set_meta("recipe_id", recipe_id)
 	toy_root.set_meta("quality", quality)
 	toy_root.set_meta("color", color_key)
-	toy_root.position = Vector3(1.15, 1.16, -0.95)
+	toy_root.position = _get_toy_display_position(visual_id)
 	toy_root.add_to_group("crafted_toys")
+	toy_root.call("configure", self, visual_id, recipe_id, toy_name, quality)
+	var pickup_collider := CollisionShape3D.new()
+	pickup_collider.name = "PickupCollider"
+	pickup_collider.position = Vector3(0.0, 0.38, 0.0)
+	var pickup_shape := SphereShape3D.new()
+	pickup_shape.radius = 0.38
+	pickup_collider.shape = pickup_shape
+	toy_root.add_child(pickup_collider)
 	var yarn_color := Color.from_string("#" + color_key.trim_prefix("#"), Color(0.9, 0.55, 0.65))
 	var yarn_material := StandardMaterial3D.new()
 	yarn_material.albedo_color = yarn_color
@@ -3030,6 +3104,7 @@ func _spawn_crafted_toy(color_key: String, quality: String, toy_name: String = "
 
 	var quality_label := Label3D.new()
 	quality_label.text = "%s\n%s" % [toy_name, quality]
+	quality_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	quality_label.position = Vector3(0.0, 1.18, 0.0)
 	quality_label.font_size = 26
 	quality_label.outline_size = 5
@@ -3039,6 +3114,7 @@ func _spawn_crafted_toy(color_key: String, quality: String, toy_name: String = "
 	add_child(toy_root)
 
 func _restore_crafted_toys() -> void:
+	held_toy_visual = null
 	for node in get_tree().get_nodes_in_group("crafted_toys"):
 		node.remove_from_group("crafted_toys")
 		node.queue_free()
@@ -3056,6 +3132,12 @@ func _restore_crafted_toys() -> void:
 			str(toy.get("recipe_id", "plush_cat")),
 			visual_id
 		)
+	if not held_toy_visual_id.is_empty():
+		for node in get_tree().get_nodes_in_group("crafted_toys"):
+			if str(node.get_meta("visual_id", "")) == held_toy_visual_id:
+				_attach_crafted_toy_to_hand(node as StaticBody3D)
+				break
+
 
 func _on_prompt_changed(text: String) -> void:
 	prompt_label.text = text
@@ -3152,6 +3234,8 @@ func _enter_game() -> void:
 
 
 func _start_new_game() -> void:
+	held_toy_visual_id = ""
+	held_toy_visual = null
 	yarn_inventory.clear()
 	crafted_toys.clear()
 	yarn_total = 0
@@ -3237,6 +3321,9 @@ func _save_game() -> void:
 
 	var remaining_yarn: Array[Dictionary] = []
 	for node in get_tree().get_nodes_in_group("yarn_pile"):
+		if node.has_method("get_save_record"):
+			remaining_yarn.append(node.call("get_save_record"))
+			continue
 		var ball := node as RigidBody3D
 		if ball == null or bool(ball.get("was_collected")):
 			continue
@@ -3258,6 +3345,7 @@ func _save_game() -> void:
 		"yarn_total": yarn_total,
 		"inventory": yarn_inventory.duplicate(true),
 		"crafted_toys": crafted_toys.duplicate(true),
+		"held_toy_visual_id": held_toy_visual_id,
 		"coins": coins,
 		"customers_served": customers_served,
 		"orders_resolved": orders_resolved,
@@ -3357,6 +3445,7 @@ func _load_game() -> bool:
 		inventory_upgrade_level += 1
 	_update_inventory_ui()
 	_update_shop_upgrades_ui()
+	held_toy_visual_id = str(data.get("held_toy_visual_id", ""))
 	crafted_toys.clear()
 	var saved_toys: Variant = data.get("crafted_toys", [])
 	if saved_toys is Array:
@@ -3396,28 +3485,38 @@ func _clear_yarn_pile() -> void:
 	for node in get_tree().get_nodes_in_group("yarn_pile"):
 		node.remove_from_group("yarn_pile")
 		node.queue_free()
+	var blocker := get_node_or_null("YarnMountainBaseCollision")
+	if blocker != null:
+		blocker.queue_free()
 
 
 func _restore_yarn_pile(saved_records: Array) -> void:
 	_clear_yarn_pile()
+	var collected_indices: Array[int] = []
+	if saved_records.size() == 1 and saved_records[0] is Dictionary and str(saved_records[0].get("format", "")) == "multimesh_yarn_v1":
+		var saved_indices: Variant = saved_records[0].get("collected_indices", [])
+		if saved_indices is Array:
+			for raw_index in saved_indices:
+				collected_indices.append(int(raw_index))
+		_spawn_yarn_mountain(collected_indices)
+		return
+	var remaining_ids: Dictionary = {}
 	for raw_record in saved_records:
-		if not raw_record is Dictionary:
-			continue
-		var record: Dictionary = raw_record
-		var color_hex := str(record.get("color", "ffffff")).trim_prefix("#")
-		var yarn_color := Color.from_string("#" + color_hex, Color.WHITE)
-		var ball_position := _array_to_vector3(record.get("position", []))
-		var ball_rotation := _array_to_vector3(record.get("rotation", []))
-		var linear_velocity := _array_to_vector3(record.get("linear_velocity", []))
-		var angular_velocity := _array_to_vector3(record.get("angular_velocity", []))
-		_create_saved_yarn(
-			str(record.get("id", "restored_yarn")),
-			ball_position,
-			ball_rotation,
-			yarn_color,
-			linear_velocity,
-			angular_velocity
-		)
+		if raw_record is Dictionary:
+			remaining_ids[str(raw_record.get("id", ""))] = true
+	var base_index := 0
+	for layer in range(YARN_LAYER_WIDTHS.size()):
+		for row in range(YARN_LAYER_DEPTHS[layer]):
+			for column in range(YARN_LAYER_WIDTHS[layer]):
+				var old_id := "yarn_%02d_%02d_%02d" % [layer, row, column]
+				if not remaining_ids.has(old_id):
+					for sub_index in range(YARN_PILE_MULTIPLIER):
+						collected_indices.append(base_index * YARN_PILE_MULTIPLIER + sub_index)
+				base_index += 1
+	if saved_records.is_empty():
+		for index in range(YARN_PILE_VISIBLE_COUNT):
+			collected_indices.append(index)
+	_spawn_yarn_mountain(collected_indices)
 
 
 func _create_saved_yarn(ball_id: String, ball_position: Vector3, ball_rotation: Vector3, color: Color, linear: Vector3, angular: Vector3) -> void:

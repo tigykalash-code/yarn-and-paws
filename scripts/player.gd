@@ -26,6 +26,8 @@ var tool_tween: Tween
 
 
 func _ready() -> void:
+	interaction_ray.collide_with_areas = true
+	interaction_ray.collision_mask = 3
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	var capsule := collision_shape.shape as CapsuleShape3D
 	if capsule != null:
@@ -108,6 +110,8 @@ func try_interact() -> String:
 		return "Посмотри на предмет поближе."
 
 	var target := interaction_ray.get_collider()
+	if target != null and target.has_method("interact_at"):
+		return str(target.call("interact_at", interaction_ray.global_position, -interaction_ray.global_transform.basis.z))
 	if target != null and target.has_method("interact"):
 		return str(target.interact())
 

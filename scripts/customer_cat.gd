@@ -32,6 +32,8 @@ func get_order_description() -> String:
 
 
 func get_interaction_text() -> String:
+	if shop_owner != null and is_instance_valid(shop_owner) and shop_owner.has_method("get_customer_interaction_text"):
+		return str(shop_owner.call("get_customer_interaction_text", self))
 	return "ПКМ — заказ: %s" % get_order_description()
 
 
