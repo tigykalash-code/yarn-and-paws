@@ -861,11 +861,10 @@ func _build_hud() -> void:
 
 	var menu_viewport := SubViewport.new()
 	menu_viewport.name = "MenuViewport"
-	menu_viewport.size = Vector2i(2560, 1440)
+	menu_viewport.size = Vector2i(1600, 900)
 	menu_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	menu_viewport.process_mode = Node.PROCESS_MODE_ALWAYS
 	menu_viewport.msaa_3d = Viewport.MSAA_4X
-	menu_viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
 	menu_scene_container.add_child(menu_viewport)
 	_build_main_menu_scene(menu_viewport)
 
@@ -1016,9 +1015,9 @@ func _build_main_menu_scene(viewport: SubViewport) -> void:
 	camera.name = "MenuCamera"
 	camera.position = Vector3(0.0, 7.4, 18.0)
 	camera.fov = 43.0
+	world.add_child(camera)
 	camera.look_at(Vector3(2.1, 2.1, -1.2), Vector3.UP)
 	camera.current = true
-	world.add_child(camera)
 
 	_menu_add_box(world, "GardenGround", Vector3(0.0, -0.22, -1.0), Vector3(30.0, 0.4, 36.0), Color(0.39, 0.43, 0.35))
 	_menu_add_box(world, "GardenPath", Vector3(0.0, 0.015, 6.8), Vector3(4.8, 0.04, 25.0), Color(0.58, 0.54, 0.49))
