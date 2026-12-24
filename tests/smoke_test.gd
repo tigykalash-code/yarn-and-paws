@@ -108,14 +108,16 @@ func _run_smoke_tests() -> void:
 	if inventory_panel == null or inventory_panel.custom_minimum_size.y < 600.0:
 		_fail("The backpack and all four inventory rows must fit in the inventory window.")
 		return
-	var original_inventory: Array = game.get("yarn_inventory")
-	game.set("yarn_inventory", [])
+	var original_inventory: Array[Dictionary] = game.get("yarn_inventory")
+	var test_inventory: Array[Dictionary] = []
+	game.set("yarn_inventory", test_inventory)
 	for test_color in ["f16699", "64aa77", "6c88dd"]:
 		if int(game.call("_store_yarn_color", test_color, 1)) != 1:
 			_fail("The starter inventory could not collect three yarn balls.")
 			return
 	var one_mixed_cell: Array = game.get("yarn_inventory")
-	if one_mixed_cell.size() != 1 or int(one_mixed_cell[0].get("count", 0)) != 3 or (game.call("_get_stack_colors", one_mixed_cell[0]) as Array).size() != 3:
+	var mixed_cell_colors: Array = game.call("_get_stack_colors", one_mixed_cell[0])
+	if one_mixed_cell.size() != 1 or int(one_mixed_cell[0].get("count", 0)) != 3 or mixed_cell_colors.size() != 3:
 		_fail("Three yarn balls of different colours should fit in the single starter cell.")
 		return
 	if int(game.call("_store_yarn_color", "f1c45a", 1)) != 0:
