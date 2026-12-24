@@ -54,14 +54,27 @@ func _run_smoke_tests() -> void:
 		return
 
 	var garden_sign := game.get_node_or_null("GardenSign") as Label3D
-	if garden_sign == null:
-		_fail("Garden sign is missing.")
+	if garden_sign == null or garden_sign.text != "МУР-МОТОК":
+		_fail("Garden shop name sign is missing or has incorrect text.")
 		return
 	if absf(garden_sign.rotation.y) > 0.001:
 		_fail("Garden sign is not facing the garden path.")
 		return
+	var warehouse_sign := game.get_node_or_null("WarehouseShopSign") as Label3D
+	if warehouse_sign == null or warehouse_sign.text != "МУР-МОТОК":
+		_fail("Hangar shop name sign is missing or has incorrect text.")
+		return
+	if absf(warehouse_sign.rotation.y) > 0.001:
+		_fail("Hangar sign is not facing into the yarn storage room.")
+		return
+	if game.get_node_or_null("HUD/EconomyLabel") == null:
+		_fail("Shop economy HUD is missing.")
+		return
 
 	game.call("_start_new_game")
+	if game.get("active_customer") == null or get_nodes_in_group("customers").size() != 1:
+		_fail("A first cat customer did not arrive in the garden.")
+		return
 	var sample_yarn_color := Color.from_string("#f16699", Color.WHITE)
 	for _index in range(5):
 		game.call("_on_yarn_collected", sample_yarn_color)
@@ -145,6 +158,27 @@ func _run_smoke_tests() -> void:
 	if get_nodes_in_group("crafted_toys").size() != 1:
 		_fail("Crafted toy visual did not restore correctly.")
 		return
+	var buyer := game.get("active_customer") as Node
+	if buyer == null:
+		_fail("The buyer did not return after loading the save.")
+		return
+	var sale_message := str(game.call("sell_toy_to_customer", buyer))
+	if not sale_message.contains("18 монет"):
+		_fail("Excellent-quality cat toy did not sell for 18 coins.")
+		return
+	if int(game.get("coins")) != 18 or int(game.get("customers_served")) != 1:
+		_fail("Coins or customers served did not update after the sale.")
+		return
+	if not game.get("crafted_toys").is_empty() or not get_nodes_in_group("crafted_toys").is_empty():
+		_fail("Sold toy was not removed from the collection and workbench.")
+		return
+	game.call("_save_game")
+	game.set("coins", 0)
+	game.set("customers_served", 0)
+	var economy_loaded: bool = bool(game.call("_load_game"))
+	if not economy_loaded or int(game.get("coins")) != 18 or int(game.get("customers_served")) != 1:
+		_fail("Shop coins and customer progress did not persist in the save.")
+		return
 	if player.global_position.distance_to(Vector3(3.0, 0.04, 12.0)) > 0.05:
 		_fail("Player position did not restore correctly.")
 		return
@@ -158,7 +192,7 @@ func _run_smoke_tests() -> void:
 	var save_path := ProjectSettings.globalize_path("user://yarn_and_paws_save.json")
 	if FileAccess.file_exists("user://yarn_and_paws_save.json"):
 		DirAccess.remove_absolute(save_path)
-	print("Yarn & Paws smoke tests passed: enclosed walls, menu art, garden sign, yarn pickup, crochet mini-game, toy visual, open/close doors, inventory, and save/load.")
+	print("Yarn & Paws smoke tests passed: level boundaries, menu art, shop signs, cat buyers, yarn pickup, crochet mini-game, toy sale, coin persistence, door toggles, inventory, and save/load.")
 	quit(0)
 
 
