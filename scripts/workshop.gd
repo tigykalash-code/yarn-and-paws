@@ -1042,7 +1042,7 @@ func _build_main_menu_scene(viewport: SubViewport) -> void:
 		_menu_add_box(world, "ShopWindowGlass", Vector3(side_x, 2.12, -0.055), Vector3(1.73, 1.78, 0.05), Color(0.98, 0.74, 0.53))
 		_menu_add_box(world, "ShopWindowSill", Vector3(side_x, 1.06, -0.18), Vector3(2.25, 0.16, 0.38), Color(0.42, 0.25, 0.18))
 		for yarn_index in range(3):
-			var yarn_x := side_x - 0.53 + float(yarn_index) * 0.52
+			var yarn_x: float = float(side_x) - 0.53 + float(yarn_index) * 0.52
 			_menu_add_sphere(world, "WindowYarn_%d_%d" % [int(side_x), yarn_index], Vector3(yarn_x, 1.62, 0.08), 0.22, [Color(0.89, 0.42, 0.52), Color(0.94, 0.71, 0.38), Color(0.43, 0.69, 0.70)][yarn_index])
 
 	_menu_add_box(world, "AwningTop", Vector3(4.6, 3.22, 0.38), Vector3(8.8, 0.16, 1.1), Color(0.87, 0.48, 0.51))
