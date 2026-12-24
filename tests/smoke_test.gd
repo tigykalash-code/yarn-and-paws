@@ -50,7 +50,6 @@ func _run_smoke_tests() -> void:
 	if menu_viewport == null:
 		_fail("High-resolution 3D main menu viewport was not created.")
 		return
-	print("Main menu viewport actual size: ", menu_viewport.size)
 	if menu_viewport.size.x < 1500 or menu_viewport.size.y < 850:
 		_fail("Main menu viewport resolution is too small.")
 		return
