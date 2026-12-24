@@ -106,8 +106,23 @@ func _run_smoke_tests() -> void:
 		return
 	var inventory_panel := game.get("inventory_panel") as Control
 	if inventory_panel == null or inventory_panel.custom_minimum_size.y < 600.0:
-		_fail("The backpack upgrade control and all four inventory rows must fit in the inventory window.")
+		_fail("The backpack and all four inventory rows must fit in the inventory window.")
 		return
+	var original_inventory: Array = game.get("yarn_inventory")
+	game.set("yarn_inventory", [])
+	for test_color in ["f16699", "64aa77", "6c88dd"]:
+		if int(game.call("_store_yarn_color", test_color, 1)) != 1:
+			_fail("The starter inventory could not collect three yarn balls.")
+			return
+	var one_mixed_cell: Array = game.get("yarn_inventory")
+	if one_mixed_cell.size() != 1 or int(one_mixed_cell[0].get("count", 0)) != 3 or (game.call("_get_stack_colors", one_mixed_cell[0]) as Array).size() != 3:
+		_fail("Three yarn balls of different colours should fit in the single starter cell.")
+		return
+	if int(game.call("_store_yarn_color", "f1c45a", 1)) != 0:
+		_fail("A fourth yarn ball should not fit before the first backpack upgrade.")
+		return
+	game.set("yarn_inventory", original_inventory)
+	game.call("_update_inventory_ui")
 	# Verify both formerly open areas are now enclosed with collision-bearing wall segments.
 	var required_walls := [
 		"Warehouse front wall left",
