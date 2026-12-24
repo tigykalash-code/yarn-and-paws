@@ -27,7 +27,7 @@ var craft_button: Button
 var craft_recipe_option: OptionButton
 var selected_craft_recipe: Dictionary = {}
 var craft_loop_target: int = 10
-const YARN_PILE_BALL_COUNT: int = 785
+const YARN_PILE_BALL_COUNT: int = 786
 const BASE_INVENTORY_CAPACITY: int = 3
 const MAX_INVENTORY_UPGRADE_LEVEL: int = 4
 const CRAFT_RECIPES: Array[Dictionary] = [
@@ -958,7 +958,7 @@ func _build_hud() -> void:
 	inventory_slots.add_theme_constant_override("h_separation", 10)
 	inventory_slots.add_theme_constant_override("v_separation", 10)
 	inventory_content.add_child(inventory_slots)
-	for slot_index in range(12):
+	for slot_index in range(16):
 		var slot_panel := PanelContainer.new()
 		slot_panel.custom_minimum_size = Vector2(105, 82)
 		slot_panel.add_theme_stylebox_override("panel", _make_slot_style())
@@ -2432,7 +2432,7 @@ func _spawn_customer(restore_timer: bool = false) -> void:
 	tail_mesh.height = 0.36
 	tail.mesh = tail_mesh
 	tail.position = Vector3(0.34, 0.32, 0.25)
-	tail.rotation.z = deg_to_rad(-62.0)
+	tail.rotation.z = deg_to_rad(-86.0)
 	tail.material_override = fur_material
 	customer.add_child(tail)
 	var tail_tip := MeshInstance3D.new()
@@ -2898,7 +2898,7 @@ func _spawn_crafted_toy(color_key: String, quality: String, toy_name: String = "
 		var pom_mesh := SphereMesh.new()
 		pom_mesh.radius = 0.10
 		pom_mesh.height = 0.14
-		_add_toy_part(toy_root, "BeaniePom", pom_mesh, Vector3(0.0, 0.55, 0.0), soft_yarn)
+		_add_toy_part(toy_root, "BeaniePom", pom_mesh, Vector3(0.0, 0.55, 0.0), yarn_material)
 	elif recipe_id == "yarn_basket":
 		# A little open-top yarn basket with a thick rim and a raised handle.
 		var basket_mesh := CylinderMesh.new()

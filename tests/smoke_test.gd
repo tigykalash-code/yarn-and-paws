@@ -17,13 +17,39 @@ func _run_smoke_tests() -> void:
 	await process_frame
 
 	var initial_yarn := get_nodes_in_group("yarn_pile").size()
-	if initial_yarn != 140:
-		_fail("Expected 140 yarn balls, found %d." % initial_yarn)
+	if initial_yarn != 786:
+		_fail("Expected 786 small yarn balls, found %d." % initial_yarn)
 		return
 
 	var player := game.get_node("Player") as CharacterBody3D
 	if player == null:
 		_fail("Player node was not created.")
+		return
+	if int(game.call("_get_inventory_capacity")) != 3:
+		_fail("The starting yarn capacity should be exactly three balls.")
+		return
+	var highest_yarn_y := -100.0
+	var first_yarn_ball: RigidBody3D
+	for yarn_node in get_nodes_in_group("yarn_pile"):
+		var yarn_body := yarn_node as RigidBody3D
+		if yarn_body != null:
+			highest_yarn_y = maxf(highest_yarn_y, yarn_body.global_position.y)
+			if first_yarn_ball == null:
+				first_yarn_ball = yarn_body
+	if highest_yarn_y < 6.8:
+		_fail("The yarn mountain does not reach close to the warehouse ceiling.")
+		return
+	if first_yarn_ball == null:
+		_fail("The yarn pile has no collectible ball bodies.")
+		return
+	var yarn_collision := first_yarn_ball.get_node("CollisionShape3D") as CollisionShape3D
+	var yarn_visual: MeshInstance3D
+	for child in first_yarn_ball.get_children():
+		if child is MeshInstance3D and child.mesh is SphereMesh:
+			yarn_visual = child
+			break
+	if yarn_collision == null or not (yarn_collision.shape is SphereShape3D) or (yarn_collision.shape as SphereShape3D).radius > 0.23 or yarn_visual == null or (yarn_visual.mesh as SphereMesh).radius > 0.23:
+		_fail("Yarn balls or their collision shapes are not smaller than before.")
 		return
 
 	# Verify both formerly open areas are now enclosed with collision-bearing wall segments.
@@ -124,6 +150,11 @@ func _run_smoke_tests() -> void:
 	if customer_timer_3d.position.y < 3.18:
 		_fail("The customer timer label is not positioned high enough above the cat.")
 		return
+	var buyer_name_label := first_customer.get_node("CustomerName") as Label3D
+	var buyer_order_label := first_customer.get_node("CustomerOrder") as Label3D
+	if buyer_name_label.billboard != BaseMaterial3D.BILLBOARD_ENABLED or buyer_order_label.billboard != BaseMaterial3D.BILLBOARD_ENABLED or customer_timer_3d.billboard != BaseMaterial3D.BILLBOARD_ENABLED:
+		_fail("Customer name, order, and timer text must face the player using billboards.")
+		return
 	var economy_hud := game.get("economy_label") as Label
 	if economy_hud == null or economy_hud.autowrap_mode == TextServer.AUTOWRAP_OFF or economy_hud.offset_left > -300:
 		_fail("The compact rating HUD does not have a bounded wrapping layout.")
@@ -149,16 +180,28 @@ func _run_smoke_tests() -> void:
 		_fail("The customer speech bubble does not show the full item and quality requirement.")
 		return
 	var sample_yarn_color := Color.from_string("#f16699", Color.WHITE)
-	for _index in range(5):
-		game.call("_on_yarn_collected", sample_yarn_color)
+	game.call("_on_yarn_collected", sample_yarn_color)
+	game.call("_on_yarn_collected", Color.from_string("#55aacc", Color.WHITE))
+	game.call("_on_yarn_collected", Color.from_string("#f0bd75", Color.WHITE))
+	if int(game.get("yarn_total")) != 3 or bool(game.call("_can_collect_yarn")):
+		_fail("The starter backpack must stop collecting after exactly three yarn balls.")
+		return
+	game.call("_on_yarn_collected", Color.from_string("#6caa7c", Color.WHITE))
+	if int(game.get("yarn_total")) != 3:
+		_fail("A full backpack accepted a fourth yarn ball.")
+		return
+	var blocked_ball_message := str(first_yarn_ball.call("interact"))
+	if not blocked_ball_message.contains("Инвентарь заполнен") or bool(first_yarn_ball.get("was_collected")):
+		_fail("A yarn ball was consumed even though the backpack was full.")
+		return
 
-	# Run the complete five-stitch crafting loop from the same color stack.
+	# Run all ten stitches from a three-ball mixed-color inventory.
 	game.call("_on_crafting_requested")
 	if not bool(game.get("crafting_open")):
 		_fail("Crafting panel did not open.")
 		return
 	var recipe_picker: OptionButton = game.get("craft_recipe_option")
-	if recipe_picker == null or recipe_picker.item_count != 3:
+	if recipe_picker == null or recipe_picker.item_count != 3 or int(game.get("craft_loop_target")) != 10:
 		_fail("Crafting station does not offer all three recipes.")
 		return
 	if str(game.get("selected_craft_recipe").get("id", "")) != "plush_cat":
@@ -178,15 +221,15 @@ func _run_smoke_tests() -> void:
 	if meter_fill == null or meter_fill.bg_color != Color(0.35, 0.78, 0.49):
 		_fail("Crafting meter does not highlight the precise timing zone.")
 		return
-	for _stitch in range(5):
+	for _stitch in range(10):
 		meter.value = 0.8
 		game.call("_craft_stitch")
 
 	if game.get("crafted_toys").size() != 1:
 		_fail("The five-stitch loop did not create a plush toy.")
 		return
-	if int(game.get("yarn_total")) != 2:
-		_fail("Crafting did not consume exactly three yarn balls.")
+	if int(game.get("yarn_total")) != 0:
+		_fail("Crafting did not consume all three yarn balls across their color stacks.")
 		return
 	if get_nodes_in_group("crafted_toys").size() != 1:
 		_fail("Crafted plush toy visual was not placed on the workbench.")
@@ -206,6 +249,9 @@ func _run_smoke_tests() -> void:
 			return
 	if plush_visual.get_children().size() < 25:
 		_fail("Knitted kitten model is still too simple and lacks handmade details.")
+		return
+	if str(game.get("crafted_toys")[0].get("quality", "")) != "Идеальное":
+		_fail("Ten perfectly timed stitches should produce an ideal-quality toy.")
 		return
 	var knitted_tail := plush_visual.get_node("ToyCatTail") as MeshInstance3D
 	var knitted_tail_mesh := knitted_tail.mesh as CapsuleMesh
@@ -264,7 +310,7 @@ func _run_smoke_tests() -> void:
 	if game.get("pending_order_queue").size() != 3 or str(game.get("pending_order_queue")[0].get("customer_name")) != "Луна":
 		_fail("The customer order queue did not persist through save/load.")
 		return
-	if int(game.get("yarn_total")) != 2:
+	if int(game.get("yarn_total")) != 0:
 		_fail("Remaining yarn count did not restore correctly.")
 		return
 	if game.get("crafted_toys").size() != 1:
@@ -300,11 +346,11 @@ func _run_smoke_tests() -> void:
 	})
 	game.call("_restore_crafted_toys")
 	var sale_message := str(game.call("sell_toy_to_customer", buyer))
-	if not sale_message.contains("18 монет"):
-		_fail("Excellent-quality cat toy did not sell for 18 coins.")
+	if not sale_message.contains("28 монет"):
+		_fail("Ideal-quality cat toy did not sell for 28 coins, including its quality bonus.")
 		return
-	if int(game.get("coins")) != 18 or int(game.get("customers_served")) != 1:
-		_fail("Coins or customers served did not update after the sale.")
+	if int(game.get("coins")) != 28 or int(game.get("customers_served")) != 1:
+		_fail("Coins or customers served did not update after the ideal-quality sale.")
 		return
 	if game.get("pending_order_queue").size() != 3:
 		_fail("The customer queue was not replenished after a completed sale.")
@@ -313,8 +359,8 @@ func _run_smoke_tests() -> void:
 	if str(next_order.get("customer_name")) != "Плюш" or str(next_order.get("recipe_id")) != "star_charm":
 		_fail("The next queued customer does not have the expected order.")
 		return
-	if int(game.get("shop_reputation")) != 1:
-		_fail("Shop reputation did not increase after a fulfilled order.")
+	if int(game.get("shop_reputation")) != 2:
+		_fail("Ideal-quality fulfilled order should award two reputation points.")
 		return
 	if int(game.get("shop_rating_total")) != 5 or int(game.get("shop_rating_count")) != 1 or int(game.get("bad_reviews")) != 0:
 		_fail("A fulfilled order did not add a five-star customer rating.")
@@ -337,7 +383,7 @@ func _run_smoke_tests() -> void:
 	game.set("coins", 0)
 	game.set("customers_served", 0)
 	var economy_loaded: bool = bool(game.call("_load_game"))
-	if not economy_loaded or int(game.get("coins")) != 18 or int(game.get("customers_served")) != 1 or int(game.get("shop_reputation")) != 1:
+	if not economy_loaded or int(game.get("coins")) != 28 or int(game.get("customers_served")) != 1 or int(game.get("shop_reputation")) != 2:
 		_fail("Shop coins, reputation, and customer progress did not persist in the save.")
 		return
 	if game.get("recent_orders").size() != 1:
@@ -381,24 +427,31 @@ func _run_smoke_tests() -> void:
 	game.set("coins", 65)
 	game.set("shop_reputation", 4)
 	game.call("_purchase_shop_upgrade", "waiting_area")
-	if not bool(game.get("has_waiting_area")) or int(game.get("coins")) != 40:
+	if not bool(game.get("has_waiting_area")) or int(game.get("coins")) != 40 or int(game.get("shop_reputation")) != 2:
 		_fail("The waiting area upgrade did not charge the correct price or unlock.")
 		return
 	if not is_equal_approx(float(game.call("_get_customer_wait_time")), 120.0):
 		_fail("The waiting area upgrade did not extend the customer timer to 120 seconds.")
 		return
+	game.set("coins", 40)
+	game.set("shop_reputation", 4)
 	game.call("_purchase_shop_upgrade", "showcase")
-	if not bool(game.get("has_showcase")) or int(game.get("coins")) != 0:
+	if not bool(game.get("has_showcase")) or int(game.get("coins")) != 0 or int(game.get("shop_reputation")) != 0:
 		_fail("The showcase upgrade did not charge the correct price or unlock.")
 		return
 	game.set("coins", 60)
 	game.set("shop_reputation", 6)
 	game.call("_purchase_shop_upgrade", "precision_hook")
-	if not bool(game.get("has_precision_hook")) or int(game.get("coins")) != 0:
-		_fail("The precision hook upgrade did not charge the correct price or unlock.")
+	if not bool(game.get("has_precision_hook")) or int(game.get("coins")) != 0 or int(game.get("shop_reputation")) != 0:
+		_fail("The iron hook upgrade did not charge the correct price and reputation or unlock.")
 		return
 	if not bool(game.call("_is_precise_stitch", 0.67)) or not bool(game.call("_is_precise_stitch", 0.89)) or bool(game.call("_is_precise_stitch", 0.63)):
-		_fail("The precision hook did not widen the accurate stitch timing window correctly.")
+		_fail("The iron hook did not widen the accurate stitch timing window correctly.")
+		return
+	var iron_hook_shaft := game.get_node("CrochetHook/HookShaft") as MeshInstance3D
+	var iron_hook_material := iron_hook_shaft.material_override as StandardMaterial3D
+	if iron_hook_material == null or iron_hook_material.metallic < 0.7 or iron_hook_material.albedo_color.r > 0.8:
+		_fail("The hook did not change from wood to iron when the upgrade was purchased.")
 		return
 
 	# The second queued cat wants a simple scarf; the showcase adds two coins.
@@ -417,34 +470,107 @@ func _run_smoke_tests() -> void:
 	game.set("shop_reputation", 8)
 	game.call("_purchase_shop_upgrade", "crochet_lamp")
 	var work_lamp := game.get_node("CrochetLamp") as Node3D
-	if not bool(game.get("has_crochet_lamp")) or int(game.get("coins")) != 0 or not work_lamp.visible or work_lamp.get_node_or_null("WorkLight") == null:
-		_fail("The crochet lamp upgrade did not charge correctly or illuminate the workbench.")
+	if not bool(game.get("has_crochet_lamp")) or int(game.get("coins")) != 0 or int(game.get("shop_reputation")) != 0 or not work_lamp.visible or not (work_lamp.get_node_or_null("WorkLight") is SpotLight3D):
+		_fail("The repaired crochet lamp did not charge correctly or illuminate the workbench with a focused spot light.")
 		return
 	if not bool(game.call("_is_precise_stitch", 0.61)) or not bool(game.call("_is_precise_stitch", 0.93)) or bool(game.call("_is_precise_stitch", 0.59)):
-		_fail("The crochet lamp did not widen the timing window together with the precision hook.")
+		_fail("The crochet lamp did not widen the timing window together with the iron hook.")
 		return
+
+	# Backpack and workshop upgrades both spend coins and reputation.
+	game.set("coins", 25)
+	game.set("shop_reputation", 2)
+	game.call("_purchase_shop_upgrade", "inventory")
+	if int(game.get("inventory_upgrade_level")) != 1 or int(game.call("_get_inventory_capacity")) != 6 or int(game.get("shop_reputation")) != 0:
+		_fail("The first backpack upgrade did not add three slots and spend its reputation cost.")
+		return
+	for progression in [
+		{"level": 1, "coins": 60, "reputation": 5, "recipes": 5},
+		{"level": 2, "coins": 110, "reputation": 9, "recipes": 6},
+		{"level": 3, "coins": 170, "reputation": 14, "recipes": 8}
+	]:
+		game.set("coins", int(progression.coins))
+		game.set("shop_reputation", int(progression.reputation))
+		game.call("_purchase_shop_upgrade", "workshop")
+		game.call("_refresh_recipe_options")
+		if int(game.get("workshop_level")) != int(progression.level) or (game.get("craft_recipe_option") as OptionButton).item_count != int(progression.recipes) or int(game.get("shop_reputation")) != 0:
+			_fail("Workshop progression did not unlock the expected recipe tier or spend reputation.")
+			return
+
+	# Newly unlocked patterns have distinct models.
+	var new_pattern_parts := {
+		"bunny_plush": "BunnyEar",
+		"flower_brooch": "FlowerPetal",
+		"paw_cushion": "PawCushionBody",
+		"rainbow_beanie": "BeanieStripe",
+		"yarn_basket": "YarnBasketHandle"
+	}
+	for recipe_id in new_pattern_parts:
+		game.call("_spawn_crafted_toy", "f16699", "Простое", recipe_id, recipe_id)
+		var pattern_visual: Node3D
+		for visual in get_nodes_in_group("crafted_toys"):
+			if str(visual.get_meta("recipe_id", "")) == recipe_id:
+				pattern_visual = visual
+				break
+		if pattern_visual == null or pattern_visual.get_node_or_null(str(new_pattern_parts[recipe_id])) == null:
+			_fail("Unlocked knitting pattern is missing its distinct visual: " + recipe_id)
+			return
+		pattern_visual.remove_from_group("crafted_toys")
+		pattern_visual.queue_free()
+
+	# Below-three-star reputation should make simple requests the common case.
+	var saved_rating_total := int(game.get("shop_rating_total"))
+	var saved_rating_count := int(game.get("shop_rating_count"))
+	game.set("shop_rating_total", 4)
+	game.set("shop_rating_count", 2)
+	var simple_orders := 0
+	for order_index in range(30):
+		var easy_order: Dictionary = game.call("_make_customer_order", order_index)
+		if str(easy_order.get("required_quality")) == "Простое":
+			simple_orders += 1
+	game.set("shop_rating_total", saved_rating_total)
+	game.set("shop_rating_count", saved_rating_count)
+	if simple_orders < 20:
+		_fail("Low customer ratings did not make simple quality requirements more common.")
+		return
+
+	# Upgrade the iron crochet hook to its final gold tier.
+	game.set("coins", 140)
+	game.set("shop_reputation", 12)
+	game.call("_purchase_shop_upgrade", "gold_hook")
+	var gold_hook_material := (game.get_node("CrochetHook/HookShaft") as MeshInstance3D).material_override as StandardMaterial3D
+	if not bool(game.get("has_gold_hook")) or int(game.get("shop_reputation")) != 0 or gold_hook_material == null or gold_hook_material.metallic < 0.9 or gold_hook_material.albedo_color.r < 0.9:
+		_fail("The gold hook upgrade did not change material or spend reputation.")
+		return
+	if not bool(game.call("_is_precise_stitch", 0.53)) or not bool(game.call("_is_precise_stitch", 0.97)) or bool(game.call("_is_precise_stitch", 0.50)):
+		_fail("The gold hook and work lamp did not combine their accuracy windows.")
+		return
+
 	game.call("_save_game")
 	game.set("has_waiting_area", false)
 	game.set("has_showcase", false)
 	game.set("has_crochet_lamp", false)
+	game.set("has_gold_hook", false)
+	game.set("inventory_upgrade_level", 0)
+	game.set("workshop_level", 0)
 	game.get_node("CrochetLamp").visible = false
 	game.set("bad_reviews", 0)
 	game.set("shop_rating_total", 0)
 	var upgrade_save_loaded: bool = bool(game.call("_load_game"))
-	if not upgrade_save_loaded or not bool(game.get("has_waiting_area")) or not bool(game.get("has_showcase")) or not bool(game.get("has_precision_hook")) or not bool(game.get("has_crochet_lamp")) or not bool((game.get_node("CrochetLamp") as Node3D).visible):
-		_fail("Shop upgrades did not persist through save/load.")
+	if not upgrade_save_loaded or not bool(game.get("has_waiting_area")) or not bool(game.get("has_showcase")) or not bool(game.get("has_precision_hook")) or not bool(game.get("has_crochet_lamp")) or not bool(game.get("has_gold_hook")) or int(game.get("inventory_upgrade_level")) != 1 or int(game.get("workshop_level")) != 3 or not bool((game.get_node("CrochetLamp") as Node3D).visible):
+		_fail("Shop upgrades, inventory capacity, and pattern progression did not persist through save/load.")
 		return
 	if int(game.get("bad_reviews")) != 1 or int(game.get("shop_rating_total")) != 11 or int(game.get("shop_rating_count")) != 3:
 		_fail("Customer ratings and bad reviews did not persist through save/load.")
 		return
-	if get_nodes_in_group("yarn_pile").size() != 140:
+	if get_nodes_in_group("yarn_pile").size() != 786:
 		_fail("Remaining yarn balls did not restore correctly.")
 		return
 
 	var save_path := ProjectSettings.globalize_path("user://yarn_and_paws_save.json")
 	if FileAccess.file_exists("user://yarn_and_paws_save.json"):
 		DirAccess.remove_absolute(save_path)
-	print("Yarn & Paws smoke tests passed: correct non-first item sales, kitten eye geometry, countdown and HUD layout, reviews, precision-hook upgrade, order queue, crochet mini-game, sales, doors, and save/load.")
+	print("Yarn & Paws smoke tests passed: ceiling yarn mountain, starter inventory limit, ten-stitch ideal crafting, five new patterns, reputation costs, wood/iron/gold hooks, progression unlocks, customer billboards, easier orders at low rating, doors, and save/load.")
 	quit(0)
 
 
