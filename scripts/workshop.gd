@@ -8,6 +8,7 @@ const SAVE_PATH: String = "user://yarn_and_paws_save.json"
 const YARN_BALL_SCRIPT: Script = preload("res://scripts/yarn_ball.gd")
 const CRAFTING_STATION_SCRIPT: Script = preload("res://scripts/crafting_station.gd")
 const MENU_BACKGROUND_TEXTURE: Texture2D = preload("res://assets/menu_background.webp")
+const CUSTOMER_CAT_SCRIPT: Script = preload("res://scripts/customer_cat.gd")
 
 var player: CharacterBody3D
 var prompt_label: Label
@@ -26,6 +27,11 @@ var craft_status_label: Label
 var craft_button: Button
 var main_menu_panel: Control
 var continue_button: Button
+var economy_label: Label
+var active_customer: StaticBody3D
+var customer_spawn_cooldown: float = 0.0
+var coins: int = 0
+var customers_served: int = 0
 var crafting_open: bool = false
 var selected_craft_color: String = ""
 var craft_loop_count: int = 0
@@ -245,15 +251,27 @@ func _build_warehouse() -> void:
 		add_child(lamp)
 		_add_box(self, "Ceiling lamp housing", Vector3(0, 7.12, light_z), Vector3(1.2, 0.12, 0.55), Color(0.87, 0.82, 0.68))
 
-	# Painted-style signs on the warehouse walls.
+	# Brand plaque on the rear hangar wall, facing the yarn storage area.
+	_add_box(self, "Warehouse shop signboard", Vector3(0, 5.25, -29.94), Vector3(8.6, 1.65, 0.18), Color(0.34, 0.20, 0.15))
 	var warehouse_sign := Label3D.new()
-	warehouse_sign.text = "АНГАР • ЗАПАСЫ ПРЯЖИ"
-	warehouse_sign.position = Vector3(0, 5.3, -29.95)
-	warehouse_sign.font_size = 48
-	warehouse_sign.outline_size = 8
-	warehouse_sign.modulate = Color(0.96, 0.82, 0.62)
-	warehouse_sign.outline_modulate = Color(0.25, 0.24, 0.23)
+	warehouse_sign.name = "WarehouseShopSign"
+	warehouse_sign.text = "МУР-МОТОК"
+	warehouse_sign.position = Vector3(0, 5.34, -29.82)
+	warehouse_sign.rotation_degrees.y = 0.0
+	warehouse_sign.font_size = 72
+	warehouse_sign.outline_size = 11
+	warehouse_sign.modulate = Color(1.0, 0.86, 0.63)
+	warehouse_sign.outline_modulate = Color(0.22, 0.13, 0.10)
 	add_child(warehouse_sign)
+	var warehouse_subtitle := Label3D.new()
+	warehouse_subtitle.text = "МАСТЕРСКАЯ ПРЯЖИ"
+	warehouse_subtitle.position = Vector3(0, 4.80, -29.82)
+	warehouse_subtitle.rotation_degrees.y = 0.0
+	warehouse_subtitle.font_size = 26
+	warehouse_subtitle.outline_size = 6
+	warehouse_subtitle.modulate = Color(1.0, 0.91, 0.77)
+	warehouse_subtitle.outline_modulate = Color(0.22, 0.13, 0.10)
+	add_child(warehouse_subtitle)
 
 	# Old storage racks at the far sides leave the center clear for the yarn mountain.
 	for side in [-1.0, 1.0]:
@@ -349,17 +367,27 @@ func _build_street() -> void:
 	_add_flower_bed(Vector3(-10.0, 0.0, 18.0), Color(0.92, 0.49, 0.58))
 	_add_flower_bed(Vector3(10.0, 0.0, 31.0), Color(0.94, 0.74, 0.38))
 
+	# Large wooden brand plaque above the garden entrance, facing the path outside.
+	_add_box(self, "Garden shop signboard", Vector3(0.0, 3.66, 7.38), Vector3(5.8, 1.35, 0.18), Color(0.34, 0.20, 0.15))
 	var street_sign := Label3D.new()
 	street_sign.name = "GardenSign"
 	street_sign.text = "МУР-МОТОК"
-	street_sign.position = Vector3(0.0, 3.65, 7.24)
-	# Face the text toward the garden path so it reads normally from outside.
+	street_sign.position = Vector3(0.0, 3.88, 7.50)
 	street_sign.rotation_degrees.y = 0.0
-	street_sign.font_size = 54
-	street_sign.outline_size = 9
-	street_sign.modulate = Color(1.0, 0.84, 0.56)
-	street_sign.outline_modulate = Color(0.25, 0.15, 0.12)
+	street_sign.font_size = 70
+	street_sign.outline_size = 10
+	street_sign.modulate = Color(1.0, 0.86, 0.63)
+	street_sign.outline_modulate = Color(0.22, 0.13, 0.10)
 	add_child(street_sign)
+	var garden_subtitle := Label3D.new()
+	garden_subtitle.text = "ВЯЗАНЫЕ ИГРУШКИ"
+	garden_subtitle.position = Vector3(0.0, 3.38, 7.50)
+	garden_subtitle.rotation_degrees.y = 0.0
+	garden_subtitle.font_size = 25
+	garden_subtitle.outline_size = 5
+	garden_subtitle.modulate = Color(1.0, 0.91, 0.77)
+	garden_subtitle.outline_modulate = Color(0.22, 0.13, 0.10)
+	add_child(garden_subtitle)
 
 
 func _add_street_tree(tree_position: Vector3, leaf_color: Color) -> void:
@@ -609,6 +637,22 @@ func _build_hud() -> void:
 	title.add_theme_constant_override("shadow_offset_y", 2)
 	canvas.add_child(title)
 
+	economy_label = Label.new()
+	economy_label.name = "EconomyLabel"
+	economy_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	economy_label.offset_left = -280
+	economy_label.offset_right = -22
+	economy_label.offset_top = 18
+	economy_label.offset_bottom = 76
+	economy_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	economy_label.add_theme_font_size_override("font_size", 17)
+	economy_label.add_theme_color_override("font_color", Color(1.0, 0.93, 0.82))
+	economy_label.add_theme_color_override("font_shadow_color", Color(0.15, 0.1, 0.1, 0.8))
+	economy_label.add_theme_constant_override("shadow_offset_x", 2)
+	economy_label.add_theme_constant_override("shadow_offset_y", 2)
+	canvas.add_child(economy_label)
+	_update_economy_ui()
+
 	var crosshair := Label.new()
 	crosshair.text = "+"
 	crosshair.set_anchors_preset(Control.PRESET_CENTER)
@@ -629,7 +673,7 @@ func _build_hud() -> void:
 	canvas.add_child(prompt_label)
 
 	var controls := Label.new()
-	controls.text = "WASD — ходьба   Shift — бег   Space — прыжок   Ctrl — присесть\nПКМ — взаимодействие   E — инвентарь   Esc — меню"
+	controls.text = "WASD — ходьба   Shift — бег   Space — прыжок   Ctrl — присесть\nПКМ — взаимодействие   E — инвентарь   Esc — меню\nВ саду ищи котиков-покупателей и продавай им игрушки."
 	controls.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	controls.position = Vector2(22, -78)
 	controls.add_theme_font_size_override("font_size", 14)
@@ -817,31 +861,21 @@ func _build_hud() -> void:
 	menu_background.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	main_menu_panel.add_child(menu_background)
 
-	# The illustration contains the painted menu labels; invisible hitboxes make each button clickable.
-	_add_menu_hitbox(main_menu_panel, Vector2(82, 326), Vector2(282, 74), _start_new_game)
+	# The image carries the visual design; transparent hitboxes make its five menu entries clickable.
+	_add_menu_hitbox(main_menu_panel, Vector2(84, 318), Vector2(338, 82), _start_new_game)
 	continue_button = _add_menu_hitbox(
 		main_menu_panel,
-		Vector2(82, 400),
-		Vector2(282, 68),
+		Vector2(84, 402),
+		Vector2(338, 68),
 		_continue_game,
 		FileAccess.file_exists(SAVE_PATH)
 	)
+	_add_menu_hitbox(main_menu_panel, Vector2(84, 470), Vector2(338, 68), _show_settings_placeholder)
+	_add_menu_hitbox(main_menu_panel, Vector2(84, 538), Vector2(338, 66), _show_character_editor_placeholder)
 	_add_menu_hitbox(
 		main_menu_panel,
-		Vector2(82, 470),
-		Vector2(282, 62),
-		_show_settings_placeholder
-	)
-	_add_menu_hitbox(
-		main_menu_panel,
-		Vector2(82, 535),
-		Vector2(282, 62),
-		_show_character_editor_placeholder
-	)
-	_add_menu_hitbox(
-		main_menu_panel,
-		Vector2(82, 600),
-		Vector2(282, 60),
+		Vector2(84, 604),
+		Vector2(338, 62),
 		func() -> void: get_tree().quit()
 	)
 
