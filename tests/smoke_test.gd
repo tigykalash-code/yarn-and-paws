@@ -358,7 +358,7 @@ func _run_smoke_tests() -> void:
 		return
 	game.get("crafted_toys")[0]["recipe_id"] = "star_charm"
 	var rejected_message := str(game.call("sell_toy_to_customer", buyer))
-	if not rejected_message.contains("другое изделие") or game.get("crafted_toys").size() != 1:
+	if not rejected_message.contains("но у тебя в руках") or game.get("crafted_toys").size() != 1:
 		_fail("Customer accepted the wrong toy held in the player's hand.")
 		return
 	game.get("crafted_toys")[0]["recipe_id"] = saved_recipe_id

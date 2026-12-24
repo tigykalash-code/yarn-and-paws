@@ -744,6 +744,9 @@ func _spawn_yarn_mountain(collected_indices: Array = []) -> void:
 	blocker_shape.shape = blocker_box
 	blocker.add_child(blocker_shape)
 	add_child(blocker)
+	var interaction_ray := player.get_node_or_null("Head/Camera3D/InteractionRay") as RayCast3D
+	if interaction_ray != null:
+		interaction_ray.add_exception(blocker)
 
 
 func _add_box(parent: Node3D, object_name: String, object_position: Vector3, object_size: Vector3, color: Color) -> StaticBody3D:
@@ -3487,6 +3490,7 @@ func _clear_yarn_pile() -> void:
 		node.queue_free()
 	var blocker := get_node_or_null("YarnMountainBaseCollision")
 	if blocker != null:
+		blocker.get_parent().remove_child(blocker)
 		blocker.queue_free()
 
 
