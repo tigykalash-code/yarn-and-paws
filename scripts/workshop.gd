@@ -1776,7 +1776,9 @@ func sell_toy_to_customer(customer: Node) -> String:
 		]
 
 	var quality := str(toy.get("quality", "Простое"))
-	var required_quality := str(customer.get("required_quality", "Простое"))
+	var required_quality := str(customer.get("required_quality"))
+	if required_quality.is_empty():
+		required_quality = "Простое"
 	if _quality_rank(quality) < _quality_rank(required_quality):
 		return "%s просит «%s» качества не ниже «%s». Сейчас качество изделия — «%s». Игрушка осталась у тебя." % [
 			str(customer.get("customer_name")), requested_name, required_quality, quality
