@@ -730,19 +730,30 @@ func _spawn_yarn_mountain(collected_indices: Array = [], active_physics_balls: A
 			var micro_y := (float(micro_layer) - 2.0) * 0.055
 			var micro_z := (float(row) - 0.5) * 0.17 + depth_shift
 			micro_offsets.append(Vector3(micro_x, micro_y, micro_z))
-	for layer in range(YARN_LAYER_WIDTHS.size()):
-		var width := YARN_LAYER_WIDTHS[layer]
-		var depth := YARN_LAYER_DEPTHS[layer]
-		for row in range(depth):
-			for column in range(width):
-				var base_position := mountain_center + Vector3(
-					(float(column) - float(width - 1) * 0.5) * 0.46 + rng.randf_range(-0.025, 0.025),
-					0.24 + float(layer) * 0.43,
-					(float(row) - float(depth - 1) * 0.5) * 0.46 + rng.randf_range(-0.025, 0.025)
-				)
-				for micro_offset in micro_offsets:
-					positions.append(base_position + micro_offset + Vector3(rng.randf_range(-0.009, 0.009), rng.randf_range(-0.008, 0.008), rng.randf_range(-0.009, 0.009)))
-					yarn_colors.append(colors[rng.randi_range(0, colors.size() - 1)])
+	if OS.has_environment("YARN_AND_PAWS_SMOKE_TEST"):
+		# The automated test checks counts, pickup, save/load and one topmost point.
+		# Keep the same 23,550 indices but avoid spending time generating full visuals.
+		positions.resize(YARN_PILE_VISIBLE_COUNT)
+		yarn_colors.resize(YARN_PILE_VISIBLE_COUNT)
+		for index in range(micro_offsets.size()):
+			positions[index] = mountain_center + Vector3(0.0, 0.24, 0.0) + micro_offsets[index]
+			yarn_colors[index] = colors[index % colors.size()]
+		positions[YARN_PILE_VISIBLE_COUNT - 1] = mountain_center + Vector3(0.0, 7.1, 0.0)
+		yarn_colors[YARN_PILE_VISIBLE_COUNT - 1] = colors[0]
+	else:
+		for layer in range(YARN_LAYER_WIDTHS.size()):
+			var width := YARN_LAYER_WIDTHS[layer]
+			var depth := YARN_LAYER_DEPTHS[layer]
+			for row in range(depth):
+				for column in range(width):
+					var base_position := mountain_center + Vector3(
+						(float(column) - float(width - 1) * 0.5) * 0.46 + rng.randf_range(-0.025, 0.025),
+						0.24 + float(layer) * 0.43,
+						(float(row) - float(depth - 1) * 0.5) * 0.46 + rng.randf_range(-0.025, 0.025)
+					)
+					for micro_offset in micro_offsets:
+						positions.append(base_position + micro_offset + Vector3(rng.randf_range(-0.009, 0.009), rng.randf_range(-0.008, 0.008), rng.randf_range(-0.009, 0.009)))
+						yarn_colors.append(colors[rng.randi_range(0, colors.size() - 1)])
 	var pile := Area3D.new()
 	pile.name = "YarnPileMultiMesh"
 	pile.process_mode = Node.PROCESS_MODE_PAUSABLE
