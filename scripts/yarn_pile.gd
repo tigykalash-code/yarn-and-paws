@@ -294,4 +294,4 @@ func get_save_record() -> Dictionary:
 			"linear_velocity": [ball.linear_velocity.x, ball.linear_velocity.y, ball.linear_velocity.z],
 			"angular_velocity": [ball.angular_velocity.x, ball.angular_velocity.y, ball.angular_velocity.z]
 		})
-	return {"format": "multimesh_yarn_v1", "collected_indices": saved_indices, "active_balls": saved_active_balls}
+	return {"format": "multimesh_yarn_v2", "collected_indices": saved_indices, "active_balls": saved_active_balls}

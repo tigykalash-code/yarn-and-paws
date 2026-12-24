@@ -31,7 +31,7 @@ var craft_recipe_option: OptionButton
 var selected_craft_recipe: Dictionary = {}
 var craft_loop_target: int = 10
 const YARN_PILE_BALL_COUNT: int = 785
-const YARN_PILE_MULTIPLIER: int = 6
+const YARN_PILE_MULTIPLIER: int = 30
 const YARN_PILE_VISIBLE_COUNT: int = YARN_PILE_BALL_COUNT * YARN_PILE_MULTIPLIER
 const YARN_LAYER_WIDTHS: Array[int] = [15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 1, 1]
 const YARN_LAYER_DEPTHS: Array[int] = [9, 9, 8, 8, 7, 7, 6, 5, 4, 4, 3, 2, 1, 1, 1, 1, 1]
@@ -39,9 +39,9 @@ const MAX_DISPLAY_TOYS: int = 12
 const BASE_INVENTORY_CAPACITY: int = 3
 const MAX_INVENTORY_UPGRADE_LEVEL: int = 4
 const CRAFT_RECIPES: Array[Dictionary] = [
-	{"id": "plush_cat", "name": "Вязаный котик", "yarn_cost": 3, "loops": 10, "base_price": 8, "unlock_level": 0},
-	{"id": "star_charm", "name": "Звёздочка-брелок", "yarn_cost": 2, "loops": 10, "base_price": 6, "unlock_level": 1},
-	{"id": "warm_scarf", "name": "Мини-шарфик", "yarn_cost": 4, "loops": 10, "base_price": 12, "unlock_level": 1},
+	{"id": "plush_cat", "name": "Вязаный котик", "yarn_cost": 2, "loops": 10, "base_price": 10, "unlock_level": 0},
+	{"id": "star_charm", "name": "Звёздочка-брелок", "yarn_cost": 1, "loops": 10, "base_price": 5, "unlock_level": 1},
+	{"id": "warm_scarf", "name": "Мини-шарфик", "yarn_cost": 3, "loops": 10, "base_price": 13, "unlock_level": 1},
 	{"id": "bunny_plush", "name": "Вязаный зайчик", "yarn_cost": 4, "loops": 10, "base_price": 16, "unlock_level": 1},
 	{"id": "flower_brooch", "name": "Цветок-брошь", "yarn_cost": 2, "loops": 10, "base_price": 10, "unlock_level": 1},
 	{"id": "paw_cushion", "name": "Подушечка-лапка", "yarn_cost": 5, "loops": 10, "base_price": 20, "unlock_level": 2},
@@ -75,6 +75,9 @@ var inventory_upgrade_level: int = 0
 var workshop_level: int = 0
 var shop_upgrades_open: bool = false
 var shop_upgrades_panel: PanelContainer
+var developer_panel: PanelContainer
+var developer_panel_body: Label
+var developer_mode_open: bool = false
 var waiting_area_button: Button
 var showcase_button: Button
 var precision_hook_button: Button
@@ -129,6 +132,7 @@ func _setup_input_map() -> void:
 	_register_key_action("inventory", KEY_E)
 	_register_key_action("pause", KEY_ESCAPE)
 	_register_key_action("shop_upgrades", KEY_U)
+	_register_key_action("developer_mode", KEY_F3)
 	_register_mouse_action("interact_mouse", MOUSE_BUTTON_RIGHT)
 
 
@@ -465,7 +469,7 @@ func _add_warehouse_door() -> void:
 
 func _build_warehouse() -> void:
 	# Large connected room beyond the workshop doorway.
-	_add_box(self, "Warehouse floor", Vector3(0, -0.2, -18.5), Vector3(21, 0.4, 24), Color(0.48, 0.43, 0.40))
+	_add_box(self, "Warehouse floor", Vector3(0, -0.2, -18.75), Vector3(21, 0.4, 23.5), Color(0.48, 0.43, 0.40))
 	_add_box(self, "Warehouse left wall", Vector3(-10.5, 3.7, -18.5), Vector3(0.35, 7.4, 24), Color(0.66, 0.65, 0.61))
 	_add_box(self, "Warehouse right wall", Vector3(10.5, 3.7, -18.5), Vector3(0.35, 7.4, 24), Color(0.66, 0.65, 0.61))
 	_add_box(self, "Warehouse rear wall", Vector3(0, 3.7, -30.5), Vector3(21, 7.4, 0.35), Color(0.66, 0.65, 0.61))
@@ -714,10 +718,18 @@ func _spawn_yarn_mountain(collected_indices: Array = [], active_physics_balls: A
 	var positions: Array[Vector3] = []
 	var yarn_colors: Array[Color] = []
 	var mountain_center := Vector3(0.0, 0.0, -20.2)
-	var micro_offsets: Array[Vector3] = [
-		Vector3(-0.12, 0.0, -0.075), Vector3(0.0, 0.025, -0.075), Vector3(0.12, -0.015, -0.075),
-		Vector3(-0.12, -0.02, 0.075), Vector3(0.0, 0.02, 0.075), Vector3(0.12, 0.0, 0.075)
-	]
+	var micro_offsets: Array[Vector3] = []
+	# Five staggered layers of six balls form a dense pile rather than thin horizontal ribbons.
+	for micro_layer in range(5):
+		var layer_shift := 0.045 if micro_layer % 2 == 1 else 0.0
+		var depth_shift := 0.035 if micro_layer % 2 == 0 else 0.0
+		for micro_index in range(6):
+			var column := micro_index % 3
+			var row := int(micro_index / 3)
+			var micro_x := (float(column) - 1.0) * 0.15 + layer_shift
+			var micro_y := (float(micro_layer) - 2.0) * 0.055
+			var micro_z := (float(row) - 0.5) * 0.17 + depth_shift
+			micro_offsets.append(Vector3(micro_x, micro_y, micro_z))
 	for layer in range(YARN_LAYER_WIDTHS.size()):
 		var width := YARN_LAYER_WIDTHS[layer]
 		var depth := YARN_LAYER_DEPTHS[layer]
@@ -729,7 +741,7 @@ func _spawn_yarn_mountain(collected_indices: Array = [], active_physics_balls: A
 					(float(row) - float(depth - 1) * 0.5) * 0.46 + rng.randf_range(-0.025, 0.025)
 				)
 				for micro_offset in micro_offsets:
-					positions.append(base_position + micro_offset + Vector3(rng.randf_range(-0.012, 0.012), rng.randf_range(-0.012, 0.012), rng.randf_range(-0.012, 0.012)))
+					positions.append(base_position + micro_offset + Vector3(rng.randf_range(-0.009, 0.009), rng.randf_range(-0.008, 0.008), rng.randf_range(-0.009, 0.009)))
 					yarn_colors.append(colors[rng.randi_range(0, colors.size() - 1)])
 	var pile := Area3D.new()
 	pile.name = "YarnPileMultiMesh"
@@ -1137,6 +1149,43 @@ func _build_hud() -> void:
 	close_upgrades_button.pressed.connect(_toggle_shop_upgrades)
 	upgrades_content.add_child(close_upgrades_button)
 	_update_shop_upgrades_ui()
+
+	developer_panel = _make_panel(canvas, "РЕЖИМ РАЗРАБОТЧИКА", "F3 — открыть или закрыть. Панель доступна только во время игры.", Vector2(500, 680))
+	developer_panel.name = "DeveloperPanel"
+	var developer_content := developer_panel.get_node("Content") as VBoxContainer
+	developer_panel_body = developer_panel.get_node("Content/PanelBody") as Label
+	developer_panel_body.text = "Инструменты тестирования: деньги, репутация, схемы, пряжа и таймер котика."
+	var developer_button_texts: Array[String] = [
+		"Выдать 1 000 монет",
+		"Выдать 100 репутации",
+		"Выдать 10 000 монет и 1 000 репутации",
+		"Открыть все схемы вязания",
+		"Заполнить рюкзак пряжей",
+		"Котик уйдёт через 5 секунд",
+		"Вызвать следующего котика"
+	]
+	var developer_button_actions: Array[Callable] = [
+		Callable(self, "_developer_grant").bind(1000, 0),
+		Callable(self, "_developer_grant").bind(0, 100),
+		Callable(self, "_developer_grant").bind(10000, 1000),
+		Callable(self, "_developer_unlock_all_recipes"),
+		Callable(self, "_developer_refill_yarn"),
+		Callable(self, "_developer_test_customer_timeout"),
+		Callable(self, "_developer_spawn_customer")
+	]
+	for dev_index in range(developer_button_actions.size()):
+		var dev_button := Button.new()
+		dev_button.text = developer_button_texts[dev_index]
+		dev_button.custom_minimum_size = Vector2(430, 42)
+		dev_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		dev_button.pressed.connect(developer_button_actions[dev_index])
+		developer_content.add_child(dev_button)
+	var close_developer_button := Button.new()
+	close_developer_button.text = "Закрыть (F3 / Esc)"
+	close_developer_button.custom_minimum_size = Vector2(320, 40)
+	close_developer_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	close_developer_button.pressed.connect(_toggle_developer_mode)
+	developer_content.add_child(close_developer_button)
 
 	main_menu_panel = Control.new()
 	main_menu_panel.name = "MainMenuPanel"
@@ -1572,6 +1621,15 @@ func _make_panel_style() -> StyleBoxFlat:
 func _unhandled_input(event: InputEvent) -> void:
 	if in_main_menu:
 		return
+	if developer_mode_open:
+		if event.is_action_pressed("developer_mode") or event.is_action_pressed("pause"):
+			_toggle_developer_mode()
+			get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed("developer_mode") and not event.is_echo():
+		_toggle_developer_mode()
+		get_viewport().set_input_as_handled()
+		return
 	if crafting_open:
 		if event.is_action_pressed("pause") and not event.is_echo():
 			_close_crafting()
@@ -1616,6 +1674,90 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
 		if not get_tree().paused and not inventory_open:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _toggle_developer_mode() -> void:
+	if in_main_menu or crafting_open:
+		return
+	if not developer_mode_open and get_tree().paused:
+		return
+	developer_mode_open = not developer_mode_open
+	developer_panel.visible = developer_mode_open
+	if developer_mode_open:
+		shop_upgrades_open = false
+		inventory_open = false
+		shop_upgrades_panel.visible = false
+		inventory_panel.visible = false
+		pause_panel.visible = false
+		get_tree().paused = true
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	else:
+		get_tree().paused = false
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _developer_grant(coins_amount: int, reputation_amount: int) -> void:
+	coins = maxi(0, coins + coins_amount)
+	shop_reputation = maxi(0, shop_reputation + reputation_amount)
+	_update_economy_ui()
+	_save_game()
+	if developer_panel_body != null:
+		developer_panel_body.text = "Выдано: +%d монет и +%d репутации. Текущий баланс: %d монет, %d репутации." % [coins_amount, reputation_amount, coins, shop_reputation]
+
+
+func _developer_unlock_all_recipes() -> void:
+	workshop_level = 3
+	_refresh_recipe_options()
+	_update_shop_upgrades_ui()
+	_save_game()
+	if developer_panel_body != null:
+		developer_panel_body.text = "Все 8 схем вязания открыты. Прогресс мастерской: уровень 3."
+
+
+func _developer_refill_yarn() -> void:
+	var free_space := maxi(0, _get_inventory_capacity() - _get_inventory_total())
+	if free_space <= 0:
+		if developer_panel_body != null:
+			developer_panel_body.text = "Рюкзак уже заполнен."
+		return
+	var color_key := "e88da8"
+	var found := false
+	for entry in yarn_inventory:
+		if str(entry.get("color", "")) == color_key:
+			entry["count"] = int(entry.get("count", 0)) + free_space
+			found = true
+			break
+	if not found:
+		yarn_inventory.append({"color": color_key, "count": free_space})
+	_update_inventory_ui()
+	_refresh_crafting_options()
+	_save_game()
+	if developer_panel_body != null:
+		developer_panel_body.text = "Рюкзак заполнен: %d/%d мотков." % [_get_inventory_total(), _get_inventory_capacity()]
+
+
+func _developer_test_customer_timeout() -> void:
+	if active_customer == null or not is_instance_valid(active_customer):
+		_developer_spawn_customer()
+	if active_customer != null and is_instance_valid(active_customer):
+		customer_time_left = 5.0
+		_update_customer_timer_display()
+		_save_game()
+		if developer_panel_body != null:
+			developer_panel_body.text = "Проверка ожидания включена: котик уйдёт через 5 секунд."
+
+
+func _developer_spawn_customer() -> void:
+	if active_customer != null and is_instance_valid(active_customer):
+		if developer_panel_body != null:
+			developer_panel_body.text = "Котик уже находится в саду. Сначала заверши его заказ или проверь таймер."
+		return
+	customer_spawn_cooldown = 0.0
+	customer_time_left = _get_customer_wait_time()
+	_spawn_customer()
+	_update_customer_timer_display()
+	if developer_panel_body != null:
+		developer_panel_body.text = "Следующий котик вызван в сад."
 
 
 func _toggle_shop_upgrades() -> void:
@@ -1802,6 +1944,13 @@ func _get_unlocked_recipes() -> Array[Dictionary]:
 		if int(recipe.get("unlock_level", 0)) <= workshop_level:
 			available.append(recipe)
 	return available
+
+
+func get_recipe_balance(recipe_id: String) -> Dictionary:
+	for recipe in CRAFT_RECIPES:
+		if str(recipe.get("id", "")) == recipe_id:
+			return recipe.duplicate(true)
+	return {}
 
 
 func _can_collect_yarn() -> bool:
@@ -2466,7 +2615,7 @@ func _spawn_customer(restore_timer: bool = false) -> void:
 	var repeat_visit_note := "\nСнова в гостях!" if visit_number > 1 else ""
 	speech.text = "Заказ: %s\nКачество: не ниже «%s»\nХарактер: %s%s" % [preferred_recipe_name, required_quality, personality_name, repeat_visit_note]
 	speech.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	speech.position = Vector3(-0.78, 2.22, 0.0)
+	speech.position = Vector3(0.0, 2.22, 0.0)
 	speech.font_size = 16
 	speech.outline_size = 5
 	speech.modulate = Color(1.0, 0.86, 0.69)
@@ -2477,8 +2626,8 @@ func _spawn_customer(restore_timer: bool = false) -> void:
 	timer_label.name = "CustomerTimer"
 	timer_label.text = _format_customer_time(customer_time_left)
 	timer_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	timer_label.position = Vector3(0.88, 2.22, 0.0)
-	timer_label.font_size = 22
+	timer_label.position = Vector3(0.0, 2.78, 0.0)
+	timer_label.font_size = 20
 	timer_label.outline_size = 5
 	timer_label.modulate = Color(0.98, 0.85, 0.53)
 	timer_label.outline_modulate = Color(0.22, 0.13, 0.16)
@@ -2500,14 +2649,17 @@ func _format_customer_time(time_left: float) -> String:
 
 
 func _update_customer_timer_display() -> void:
-	# The countdown belongs beside the order above the customer's head, not in the screen HUD.
-	if customer_timer_hud_label != null:
-		customer_timer_hud_label.visible = false
 	var has_customer := active_customer != null and is_instance_valid(active_customer)
+	if customer_timer_hud_label != null:
+		customer_timer_hud_label.visible = has_customer
+		if has_customer:
+			customer_timer_hud_label.text = "До ухода котика: %s" % _format_customer_time(customer_time_left)
+			var hud_color := Color(1.0, 0.91, 0.69) if customer_time_left > CUSTOMER_WARNING_TIME else Color(1.0, 0.38, 0.32)
+			customer_timer_hud_label.add_theme_color_override("font_color", hud_color)
 	if has_customer:
 		var timer_label := active_customer.get_node_or_null("CustomerTimer") as Label3D
 		if timer_label != null:
-			timer_label.text = _format_customer_time(customer_time_left)
+			timer_label.text = "Осталось: %s" % _format_customer_time(customer_time_left)
 			timer_label.modulate = Color(0.98, 0.85, 0.53) if customer_time_left > CUSTOMER_WARNING_TIME else Color(1.0, 0.38, 0.32)
 
 
@@ -3673,17 +3825,32 @@ func _restore_yarn_pile(saved_records: Array) -> void:
 	_clear_yarn_pile()
 	var collected_indices: Array[int] = []
 	var active_physics_balls: Array[Dictionary] = []
-	if saved_records.size() == 1 and saved_records[0] is Dictionary and str(saved_records[0].get("format", "")) == "multimesh_yarn_v1":
-		var saved_indices: Variant = saved_records[0].get("collected_indices", [])
-		if saved_indices is Array:
-			for raw_index in saved_indices:
-				collected_indices.append(int(raw_index))
-		var saved_active_balls: Variant = saved_records[0].get("active_balls", [])
-		if saved_active_balls is Array:
-			for raw_ball in saved_active_balls:
-				if raw_ball is Dictionary:
-					active_physics_balls.append(raw_ball.duplicate(true))
-		_spawn_yarn_mountain(collected_indices, active_physics_balls)
+	if saved_records.size() == 1 and saved_records[0] is Dictionary:
+		var saved_record: Dictionary = saved_records[0]
+		var saved_format := str(saved_record.get("format", ""))
+		if saved_format == "multimesh_yarn_v1" or saved_format == "multimesh_yarn_v2":
+			var saved_indices: Variant = saved_record.get("collected_indices", [])
+			if saved_indices is Array:
+				for raw_index in saved_indices:
+					var old_index := int(raw_index)
+					if saved_format == "multimesh_yarn_v1":
+						var old_cluster := int(old_index / 6)
+						var old_ball_in_cluster := old_index % 6
+						collected_indices.append(old_cluster * YARN_PILE_MULTIPLIER + old_ball_in_cluster)
+					else:
+						collected_indices.append(old_index)
+			var saved_active_balls: Variant = saved_record.get("active_balls", [])
+			if saved_active_balls is Array:
+				for raw_ball in saved_active_balls:
+					if raw_ball is Dictionary:
+						var remapped_ball: Dictionary = raw_ball.duplicate(true)
+						if saved_format == "multimesh_yarn_v1":
+							var old_ball_index := int(remapped_ball.get("index", -1))
+							remapped_ball["index"] = int(old_ball_index / 6) * YARN_PILE_MULTIPLIER + old_ball_index % 6
+						active_physics_balls.append(remapped_ball)
+					else:
+						active_physics_balls.append(remapped_ball)
+			_spawn_yarn_mountain(collected_indices, active_physics_balls)
 		return
 	var remaining_ids: Dictionary = {}
 	for raw_record in saved_records:

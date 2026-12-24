@@ -25,23 +25,38 @@ func _run_smoke_tests() -> void:
 		_fail("The optimized yarn pile Area3D is missing.")
 		return
 	var yarn_positions: Array = yarn_pile.get("ball_positions")
-	if yarn_positions.size() != 4710:
-		_fail("Expected 4,710 visible yarn instances, found %d." % yarn_positions.size())
+	if yarn_positions.size() != 23550:
+		_fail("Expected 23,550 visible yarn instances, found %d." % yarn_positions.size())
 		return
 	var highest_yarn_y := -100.0
 	for yarn_position in yarn_positions:
 		highest_yarn_y = maxf(highest_yarn_y, (yarn_position as Vector3).y)
 	if highest_yarn_y < 6.8 or not is_equal_approx(float(yarn_pile.get("ball_radius")), 0.085):
-		_fail("The sixfold yarn mountain should reach the ceiling and use small balls.")
+		_fail("The dense yarn pile should reach the upper part of the hangar and use small balls.")
 		return
 	var rendered_instances := 0
 	for pile_child in yarn_pile.get_children():
 		if pile_child is MultiMeshInstance3D:
 			rendered_instances += (pile_child.multimesh as MultiMesh).instance_count
-	if rendered_instances != 9420:
-		_fail("The 4,710 yarn balls and their winding should use 9,420 MultiMesh instances.")
+	if rendered_instances != 47100:
+		_fail("The 23,550 yarn balls and their winding should use 47,100 MultiMesh instances.")
 		return
 
+	if int(ProjectSettings.get_setting("display/window/size/mode", 0)) != 3:
+		_fail("The game should launch in standard fullscreen mode.")
+		return
+	if game.get_node_or_null("DeveloperPanel") == null or (game.get_node("DeveloperPanel") as Control).visible or not InputMap.has_action("developer_mode"):
+		_fail("The F3 developer panel should exist, start hidden, and have a key binding.")
+		return
+	var warehouse_floor := game.get_node("Warehouse floor") as StaticBody3D
+	var workshop_floor := game.get_node("Wooden floor") as StaticBody3D
+	var warehouse_floor_mesh := (warehouse_floor.get_node("MeshInstance3D") as MeshInstance3D).mesh as BoxMesh
+	var workshop_floor_mesh := (workshop_floor.get_node("MeshInstance3D") as MeshInstance3D).mesh as BoxMesh
+	var warehouse_front_edge := warehouse_floor.position.z + warehouse_floor_mesh.size.z * 0.5
+	var workshop_back_edge := workshop_floor.position.z - workshop_floor_mesh.size.z * 0.5
+	if absf(warehouse_front_edge - workshop_back_edge) > 0.01:
+		_fail("The hangar and workshop floor slabs must meet edge-to-edge without overlapping.")
+		return
 	var player := game.get_node("Player") as CharacterBody3D
 	if player == null:
 		_fail("Player node was not created.")
@@ -131,7 +146,7 @@ func _run_smoke_tests() -> void:
 		return
 	var timer_hud := game.get("customer_timer_hud_label") as Label
 	if timer_hud == null or timer_hud.visible:
-		_fail("The duplicate screen timer should stay hidden because the countdown is above the cat.")
+		_fail("The top timer should remain hidden until a customer arrives.")
 		return
 	if game.get_node_or_null("HUD/OrderQueueLabel") != null or game.get("order_queue_label") != null:
 		_fail("An extra upcoming-orders panel is still overlapping the active order.")
@@ -142,6 +157,18 @@ func _run_smoke_tests() -> void:
 
 	game.call("_start_new_game")
 	# New Game replaces the initial cluster; all pickup/save checks use the active pile.
+	var legacy_v1_record := {
+		"format": "multimesh_yarn_v1",
+		"collected_indices": [0, 5, 6, 11],
+		"active_balls": []
+	}
+	game.call("_restore_yarn_pile", [legacy_v1_record])
+	var migrated_pile := get_nodes_in_group("yarn_pile")[0] as Area3D
+	if not bool(migrated_pile.call("is_collected", 0)) or not bool(migrated_pile.call("is_collected", 5)) or not bool(migrated_pile.call("is_collected", 30)) or not bool(migrated_pile.call("is_collected", 35)):
+		_fail("Legacy sixfold yarn collection indices were not migrated to the new dense mountain.")
+		return
+	game.call("_restore_yarn_pile", [{"format": "multimesh_yarn_v2", "collected_indices": [], "active_balls": []}])
+	yarn_pile = get_nodes_in_group("yarn_pile")[0] as Area3D
 	var active_piles := get_nodes_in_group("yarn_pile")
 	if active_piles.size() != 1:
 		_fail("New Game did not create exactly one active MultiMesh yarn pile.")
@@ -156,6 +183,27 @@ func _run_smoke_tests() -> void:
 	if game.get("active_customer") == null or get_nodes_in_group("customers").size() != 1:
 		_fail("A first cat customer did not arrive in the garden.")
 		return
+	game.call("_toggle_developer_mode")
+	if not bool(game.get("developer_mode_open")) or not (game.get("developer_panel") as Control).visible or not game.get_tree().paused:
+		_fail("F3 developer mode did not open as a pausing test panel.")
+		return
+	game.call("_developer_grant", 1000, 100)
+	if int(game.get("coins")) != 1000 or int(game.get("shop_reputation")) != 100:
+		_fail("Developer mode did not grant test money and reputation.")
+		return
+	game.call("_developer_unlock_all_recipes")
+	if int(game.get("workshop_level")) != 3 or (game.get("craft_recipe_option") as OptionButton).item_count != 8:
+		_fail("Developer mode did not unlock the full recipe list for testing.")
+		return
+	game.set("workshop_level", 0)
+	game.call("_refresh_recipe_options")
+	game.call("_toggle_developer_mode")
+	if bool(game.get("developer_mode_open")) or game.get_tree().paused:
+		_fail("The developer panel did not close and resume the game.")
+		return
+	game.set("coins", 0)
+	game.set("shop_reputation", 0)
+	game.call("_update_economy_ui")
 	var first_customer := game.get("active_customer") as Node
 	if first_customer.get_node_or_null("CatTail") == null or first_customer.get_node_or_null("CatHead") == null or first_customer.get_node_or_null("CatTail/CatTailTip") == null:
 		_fail("Cat customer is missing its head or shortened tail model.")
@@ -173,13 +221,13 @@ func _run_smoke_tests() -> void:
 		_fail("Customer timer did not start or its 3D display is missing.")
 		return
 	var customer_timer_3d := first_customer.get_node("CustomerTimer") as Label3D
-	if customer_timer_3d.position.y < 2.15 or customer_timer_3d.position.y > 2.3 or customer_timer_3d.position.x < 0.5:
-		_fail("The customer timer was not placed beside the order above the cat.")
+	if customer_timer_3d.position.y < 2.65 or customer_timer_3d.position.y > 2.9 or absf(customer_timer_3d.position.x) > 0.01:
+		_fail("The customer timer was not placed above the order over the cat.")
 		return
 	var buyer_name_label := first_customer.get_node("CustomerName") as Label3D
 	var buyer_order_label := first_customer.get_node("CustomerOrder") as Label3D
-	if buyer_order_label.position.x > -0.5 or absf(buyer_order_label.position.y - customer_timer_3d.position.y) > 0.1:
-		_fail("The order and countdown are not displayed side by side above the cat.")
+	if absf(buyer_order_label.position.x) > 0.01 or buyer_order_label.position.y >= customer_timer_3d.position.y:
+		_fail("The customer timer must sit directly above the item request.")
 		return
 	if buyer_name_label.billboard != BaseMaterial3D.BILLBOARD_ENABLED or buyer_order_label.billboard != BaseMaterial3D.BILLBOARD_ENABLED or customer_timer_3d.billboard != BaseMaterial3D.BILLBOARD_ENABLED:
 		_fail("Customer name, order, and timer text must face the player using billboards.")
@@ -196,6 +244,8 @@ func _run_smoke_tests() -> void:
 		return
 	if not is_equal_approx(float(game.get("customer_time_left")), 60.0):
 		_fail("A new customer should receive the shorter one-minute deadline.")
+	if timer_hud == null or not timer_hud.visible or not timer_hud.text.contains("До ухода котика"):
+		_fail("The top-of-screen customer countdown should return when a cat arrives.")
 		return
 	if game.get("pending_order_queue").size() != 3:
 		_fail("The shop did not prepare a three-order customer queue.")
@@ -248,6 +298,25 @@ func _run_smoke_tests() -> void:
 	if str(game.get("selected_craft_recipe").get("id", "")) != "plush_cat":
 		_fail("The classic plush cat recipe is not selected by default.")
 		return
+	var kitten_recipe: Dictionary = game.call("get_recipe_balance", "plush_cat")
+	var star_recipe: Dictionary = game.call("get_recipe_balance", "star_charm")
+	var scarf_recipe: Dictionary = game.call("get_recipe_balance", "warm_scarf")
+	var cost_by_id := {
+		"plush_cat": int(kitten_recipe.get("yarn_cost", 0)),
+		"star_charm": int(star_recipe.get("yarn_cost", 0)),
+		"warm_scarf": int(scarf_recipe.get("yarn_cost", 0))
+	}
+	var price_by_id := {
+		"plush_cat": int(kitten_recipe.get("base_price", 0)),
+		"star_charm": int(star_recipe.get("base_price", 0)),
+		"warm_scarf": int(scarf_recipe.get("base_price", 0))
+	}
+	if cost_by_id.get("plush_cat") != 2 or cost_by_id.get("star_charm") != 1 or cost_by_id.get("warm_scarf") != 3:
+		_fail("Starter recipes must cost 2 yarn for a kitten, 1 for a star, and 3 for a scarf.")
+		return
+	if price_by_id.get("star_charm") >= price_by_id.get("plush_cat") or price_by_id.get("warm_scarf") <= price_by_id.get("plush_cat"):
+		_fail("The star should sell for less than the kitten, and the scarf for more.")
+		return
 	var quality_expectations := {
 		0: "Плохое", 1: "Плохое", 2: "Простое", 3: "Простое",
 		4: "Хорошее", 5: "Хорошее", 6: "Отличное", 7: "Отличное",
@@ -278,8 +347,8 @@ func _run_smoke_tests() -> void:
 	if game.get("crafted_toys").size() != 1:
 		_fail("The ten-stitch loop did not create a plush toy.")
 		return
-	if int(game.get("yarn_total")) != 0:
-		_fail("Crafting did not consume all three yarn balls across their color stacks.")
+	if int(game.get("yarn_total")) != 1:
+		_fail("Knitting a kitten should consume exactly two of the three starter yarn balls.")
 		return
 	if get_nodes_in_group("crafted_toys").size() != 1:
 		_fail("Crafted plush toy visual was not placed on the workbench.")
@@ -360,12 +429,12 @@ func _run_smoke_tests() -> void:
 	if game.get("pending_order_queue").size() != 3 or str(game.get("pending_order_queue")[0].get("customer_name")) != "Луна":
 		_fail("The customer order queue did not persist through save/load.")
 		return
-	if int(game.get("yarn_total")) != 0:
+	if int(game.get("yarn_total")) != 1:
 		_fail("Remaining yarn count did not restore correctly.")
 		return
 	var restored_pile := get_nodes_in_group("yarn_pile")[0] as Area3D
-	if restored_pile == null or int(restored_pile.call("get_remaining_count")) != 4707:
-		_fail("The 4,710-instance yarn pile did not preserve the three collected balls through save/load.")
+	if restored_pile == null or int(restored_pile.call("get_remaining_count")) != 23547:
+		_fail("The 23,550-instance yarn pile did not preserve the three collected balls through save/load.")
 		return
 	if game.get("crafted_toys").size() != 1:
 		_fail("Crafted toy collection did not restore correctly.")
@@ -547,7 +616,7 @@ func _run_smoke_tests() -> void:
 		_fail("The knitted kitten could not be picked up before the customer sale.")
 		return
 	var showcase_sale := str(game.call("sell_toy_to_customer", showcase_buyer))
-	if not showcase_sale.contains("10 монет") or int(game.get("coins")) != 10:
+	if not showcase_sale.contains("12 монет") or int(game.get("coins")) != 12:
 		_fail("The showcase did not add its two-coin bonus to a completed starter-pattern sale.")
 		return
 	game.set("coins", 85)
@@ -647,14 +716,27 @@ func _run_smoke_tests() -> void:
 	if int(game.get("bad_reviews")) != 1 or int(game.get("shop_rating_total")) != 10 or int(game.get("shop_rating_count")) != 3:
 		_fail("Customer ratings and bad reviews did not persist through save/load.")
 		return
-	if get_nodes_in_group("yarn_pile").size() != 1 or int((get_nodes_in_group("yarn_pile")[0] as Area3D).get("ball_positions").size()) != 4710:
-		_fail("The optimized sixfold yarn pile did not restore correctly.")
+	if get_nodes_in_group("yarn_pile").size() != 1 or int((get_nodes_in_group("yarn_pile")[0] as Area3D).get("ball_positions").size()) != 23550:
+		_fail("The optimized thirtyfold yarn pile did not restore correctly.")
 		return
 
+	# Check the remaining developer tools without leaving test data behind.
+	game.set("yarn_inventory", [])
+	game.call("_update_inventory_ui")
+	game.call("_developer_refill_yarn")
+	if int(game.call("_get_inventory_total")) != int(game.call("_get_inventory_capacity")):
+		_fail("Developer mode did not fill the backpack for crafting tests.")
+		return
+	if game.get("active_customer") == null:
+		game.call("_developer_spawn_customer")
+	game.call("_developer_test_customer_timeout")
+	if not is_equal_approx(float(game.get("customer_time_left")), 5.0):
+		_fail("Developer mode did not set the customer countdown to five seconds.")
+		return
 	var save_path := ProjectSettings.globalize_path("user://yarn_and_paws_save.json")
 	if FileAccess.file_exists("user://yarn_and_paws_save.json"):
 		DirAccess.remove_absolute(save_path)
-	print("Yarn & Paws smoke tests passed: 4,710-ball MultiMesh pile, pickup/save of yarn, three-ball starter limit, held-toy-only sales, separate display slots, lower timers, zero-star reviews, recipe and upgrade progression, doors, and save/load.")
+	print("Yarn & Paws smoke tests passed: 23,550-ball MultiMesh pile, pickup/save of yarn, three-ball starter limit, held-toy-only sales, separate display slots, lower timers, zero-star reviews, recipe and upgrade progression, doors, and save/load.")
 	quit(0)
 
 
