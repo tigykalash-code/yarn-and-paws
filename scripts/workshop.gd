@@ -27,7 +27,7 @@ var craft_button: Button
 var craft_recipe_option: OptionButton
 var selected_craft_recipe: Dictionary = {}
 var craft_loop_target: int = 10
-const YARN_PILE_BALL_COUNT: int = 780
+const YARN_PILE_BALL_COUNT: int = 785
 const BASE_INVENTORY_CAPACITY: int = 3
 const MAX_INVENTORY_UPGRADE_LEVEL: int = 4
 const CRAFT_RECIPES: Array[Dictionary] = [
@@ -689,10 +689,10 @@ func _spawn_yarn_mountain() -> void:
 		Color(0.55, 0.72, 0.48),
 		Color(0.84, 0.58, 0.68)
 	]
-	var layer_widths: Array[int] = [15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3]
-	var layer_depths: Array[int] = [9, 9, 8, 8, 7, 7, 6, 5, 4, 4, 3, 2, 1]
-	var yarn_spacing: float = 0.48
-	var layer_height: float = 0.50
+	var layer_widths: Array[int] = [15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 1, 1]
+	var layer_depths: Array[int] = [9, 9, 8, 8, 7, 7, 6, 5, 4, 4, 3, 2, 1, 1, 1, 1, 1]
+	var yarn_spacing: float = 0.46
+	var layer_height: float = 0.43
 	var mountain_center := Vector3(0.0, 0.0, -20.2)
 
 	for layer in range(layer_widths.size()):
@@ -721,7 +721,7 @@ func _spawn_yarn_mountain() -> void:
 				var z_offset := (float(row) - float(depth - 1) * 0.5) * yarn_spacing
 				ball.position = mountain_center + Vector3(
 					x_offset + rng.randf_range(-0.035, 0.035),
-					0.39 + float(layer) * layer_height,
+					0.24 + float(layer) * layer_height,
 					z_offset + rng.randf_range(-0.035, 0.035)
 				)
 
@@ -2800,6 +2800,121 @@ func _spawn_crafted_toy(color_key: String, quality: String, toy_name: String = "
 				fringe.rotation.x = PI * 0.5
 				fringe.material_override = yarn_material
 				toy_root.add_child(fringe)
+	elif recipe_id == "bunny_plush":
+		# A separate knitted bunny with tall ears and tiny paws.
+		var soft_yarn := StandardMaterial3D.new()
+		soft_yarn.albedo_color = yarn_color.lightened(0.18)
+		soft_yarn.roughness = 1.0
+		var pink_material := StandardMaterial3D.new()
+		pink_material.albedo_color = Color(0.95, 0.60, 0.68)
+		var body_mesh := SphereMesh.new()
+		body_mesh.radius = 0.23
+		body_mesh.height = 0.48
+		_add_toy_part(toy_root, "BunnyBody", body_mesh, Vector3(0.0, 0.28, 0.04), yarn_material)
+		var head_mesh := SphereMesh.new()
+		head_mesh.radius = 0.22
+		head_mesh.height = 0.42
+		_add_toy_part(toy_root, "BunnyHead", head_mesh, Vector3(0.0, 0.66, -0.08), yarn_material)
+		for side in [-1.0, 1.0]:
+			var ear_mesh := CapsuleMesh.new()
+			ear_mesh.radius = 0.065
+			ear_mesh.height = 0.42
+			_add_toy_part(toy_root, "BunnyEar", ear_mesh, Vector3(side * 0.12, 1.02, -0.06), yarn_material, Vector3.ONE, Vector3(0.0, 0.0, side * deg_to_rad(-12.0)))
+			var inner_ear_mesh := CapsuleMesh.new()
+			inner_ear_mesh.radius = 0.028
+			inner_ear_mesh.height = 0.30
+			_add_toy_part(toy_root, "BunnyInnerEar", inner_ear_mesh, Vector3(side * 0.12, 1.02, -0.115), pink_material, Vector3.ONE, Vector3(0.0, 0.0, side * deg_to_rad(-12.0)))
+			var eye_mesh := SphereMesh.new()
+			eye_mesh.radius = 0.022
+			eye_mesh.height = 0.044
+			_add_toy_part(toy_root, "BunnyEye", eye_mesh, Vector3(side * 0.075, 0.69, -0.275), dark_material)
+			var paw_mesh := SphereMesh.new()
+			paw_mesh.radius = 0.07
+			paw_mesh.height = 0.10
+			_add_toy_part(toy_root, "BunnyPaw", paw_mesh, Vector3(side * 0.14, 0.11, -0.12), soft_yarn)
+		var nose_mesh := SphereMesh.new()
+		nose_mesh.radius = 0.03
+		nose_mesh.height = 0.04
+		_add_toy_part(toy_root, "BunnyNose", nose_mesh, Vector3(0.0, 0.61, -0.29), pink_material)
+		var tail_mesh := SphereMesh.new()
+		tail_mesh.radius = 0.07
+		_add_toy_part(toy_root, "BunnyTail", tail_mesh, Vector3(0.0, 0.21, 0.26), soft_yarn)
+	elif recipe_id == "flower_brooch":
+		# A soft six-petal flower with a raised center and a small pin backing.
+		var petal_material := StandardMaterial3D.new()
+		petal_material.albedo_color = yarn_color.lightened(0.22)
+		for petal_index in range(6):
+			var angle := TAU * float(petal_index) / 6.0
+			var petal_mesh := SphereMesh.new()
+			petal_mesh.radius = 0.14
+			petal_mesh.height = 0.10
+			_add_toy_part(toy_root, "FlowerPetal", petal_mesh, Vector3(cos(angle) * 0.17, 0.34, sin(angle) * 0.17), petal_material, Vector3(1.0, 0.85, 1.0))
+		var flower_center := SphereMesh.new()
+		flower_center.radius = 0.12
+		flower_center.height = 0.11
+		_add_toy_part(toy_root, "FlowerCenter", flower_center, Vector3(0.0, 0.40, 0.0), yarn_material)
+		var pin_mesh := TorusMesh.new()
+		pin_mesh.inner_radius = 0.08
+		pin_mesh.outer_radius = 0.105
+		_add_toy_part(toy_root, "FlowerPin", pin_mesh, Vector3(0.0, 0.20, 0.04), dark_material, Vector3.ONE, Vector3(deg_to_rad(90.0), 0.0, 0.0))
+	elif recipe_id == "paw_cushion":
+		# A small plush cushion with one central pad and four rounded toe pads.
+		var cushion_mesh := SphereMesh.new()
+		cushion_mesh.radius = 0.34
+		cushion_mesh.height = 0.22
+		_add_toy_part(toy_root, "PawCushionBody", cushion_mesh, Vector3(0.0, 0.24, 0.0), yarn_material, Vector3(1.0, 0.75, 1.0))
+		var pad_material := StandardMaterial3D.new()
+		pad_material.albedo_color = yarn_color.lightened(0.20)
+		var center_pad := SphereMesh.new()
+		center_pad.radius = 0.15
+		center_pad.height = 0.09
+		_add_toy_part(toy_root, "PawCushionCenter", center_pad, Vector3(0.0, 0.36, -0.13), pad_material, Vector3(1.0, 0.75, 0.7))
+		for toe_index in range(4):
+			var angle := -PI * 0.5 + TAU * float(toe_index) / 4.0
+			var toe_mesh := SphereMesh.new()
+			toe_mesh.radius = 0.09
+			toe_mesh.height = 0.08
+			_add_toy_part(toy_root, "PawCushionToe", toe_mesh, Vector3(cos(angle) * 0.20, 0.39, sin(angle) * 0.19 - 0.12), pad_material)
+	elif recipe_id == "rainbow_beanie":
+		# A soft knitted hat with a folded brim, colorful stripes and a pom-pom.
+		var hat_mesh := CylinderMesh.new()
+		hat_mesh.top_radius = 0.19
+		hat_mesh.bottom_radius = 0.28
+		hat_mesh.height = 0.38
+		hat_mesh.radial_segments = 24
+		_add_toy_part(toy_root, "BeanieBody", hat_mesh, Vector3(0.0, 0.31, 0.0), yarn_material)
+		var brim_mesh := TorusMesh.new()
+		brim_mesh.inner_radius = 0.22
+		brim_mesh.outer_radius = 0.27
+		_add_toy_part(toy_root, "BeanieBrim", brim_mesh, Vector3(0.0, 0.14, 0.0), dark_material)
+		var stripe_colors: Array[Color] = [Color(0.96, 0.55, 0.48), Color(0.98, 0.78, 0.39), Color(0.49, 0.75, 0.65), Color(0.58, 0.64, 0.88)]
+		for stripe_index in range(stripe_colors.size()):
+			var stripe_material := StandardMaterial3D.new()
+			stripe_material.albedo_color = stripe_colors[stripe_index]
+			var stripe_mesh := TorusMesh.new()
+			stripe_mesh.inner_radius = 0.21 - float(stripe_index) * 0.012
+			stripe_mesh.outer_radius = 0.24 - float(stripe_index) * 0.012
+			_add_toy_part(toy_root, "BeanieStripe", stripe_mesh, Vector3(0.0, 0.20 + float(stripe_index) * 0.065, 0.0), stripe_material)
+		var pom_mesh := SphereMesh.new()
+		pom_mesh.radius = 0.10
+		pom_mesh.height = 0.14
+		_add_toy_part(toy_root, "BeaniePom", pom_mesh, Vector3(0.0, 0.55, 0.0), soft_yarn)
+	elif recipe_id == "yarn_basket":
+		# A little open-top yarn basket with a thick rim and a raised handle.
+		var basket_mesh := CylinderMesh.new()
+		basket_mesh.top_radius = 0.29
+		basket_mesh.bottom_radius = 0.21
+		basket_mesh.height = 0.42
+		basket_mesh.radial_segments = 20
+		_add_toy_part(toy_root, "YarnBasketBody", basket_mesh, Vector3(0.0, 0.25, 0.0), yarn_material)
+		var rim_mesh := TorusMesh.new()
+		rim_mesh.inner_radius = 0.25
+		rim_mesh.outer_radius = 0.30
+		_add_toy_part(toy_root, "YarnBasketRim", rim_mesh, Vector3(0.0, 0.47, 0.0), dark_material)
+		var handle_mesh := TorusMesh.new()
+		handle_mesh.inner_radius = 0.20
+		handle_mesh.outer_radius = 0.24
+		_add_toy_part(toy_root, "YarnBasketHandle", handle_mesh, Vector3(0.0, 0.48, 0.0), yarn_material, Vector3(1.0, 1.0, 0.8), Vector3(deg_to_rad(90.0), 0.0, 0.0))
 	else:
 		# Seated knitted kitten with a rounded torso, cheeks, paws, curled tail and embroidered details.
 		var soft_yarn := StandardMaterial3D.new()
@@ -3340,20 +3455,19 @@ func _create_saved_yarn(ball_id: String, ball_position: Vector3, ball_rotation: 
 	ball_mesh.material_override = yarn_material
 	ball.add_child(ball_mesh)
 
-	for band_index in range(2):
-		var band := MeshInstance3D.new()
-		var torus := TorusMesh.new()
-		torus.inner_radius = 0.315
-		torus.outer_radius = 0.345
-		torus.ring_segments = 18
-		torus.rings = 10
-		band.mesh = torus
-		band.rotation_degrees = Vector3(38.0 + band_index * 88.0, 22.0 + band_index * 45.0, 18.0)
-		var band_material := StandardMaterial3D.new()
-		band_material.albedo_color = color.darkened(0.12)
-		band_material.roughness = 1.0
-		band.material_override = band_material
-		ball.add_child(band)
+	var band := MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.178
+	torus.outer_radius = 0.202
+	torus.ring_segments = 12
+	torus.rings = 8
+	band.mesh = torus
+	band.rotation_degrees = Vector3(48.0, 28.0, 16.0)
+	var band_material := StandardMaterial3D.new()
+	band_material.albedo_color = color.darkened(0.12)
+	band_material.roughness = 1.0
+	band.material_override = band_material
+	ball.add_child(band)
 
 	ball.connect("collected", _on_yarn_collected)
 	ball.position = ball_position
