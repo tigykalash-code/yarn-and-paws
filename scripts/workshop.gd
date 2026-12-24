@@ -256,14 +256,14 @@ func _build_workshop() -> void:
 	upgrade_shelf.name = "UpgradeShelfInteractable"
 	upgrade_shelf.set_script(SHOP_SHELF_SCRIPT)
 	upgrade_shelf.set("shop_owner", self)
-	upgrade_shelf.position = Vector3(7.32, 1.55, -1.0)
+	upgrade_shelf.position = Vector3(7.95, 1.55, -1.0)
 	upgrade_shelf.collision_layer = 2
 	upgrade_shelf.collision_mask = 0
 	upgrade_shelf.monitoring = false
 	upgrade_shelf.monitorable = true
 	var upgrade_shape := CollisionShape3D.new()
 	var upgrade_box := BoxShape3D.new()
-	upgrade_box.size = Vector3(0.72, 2.6, 3.5)
+	upgrade_box.size = Vector3(1.10, 2.6, 3.5)
 	upgrade_shape.shape = upgrade_box
 	upgrade_shelf.add_child(upgrade_shape)
 	upgrade_shelf.add_to_group("interactable")
