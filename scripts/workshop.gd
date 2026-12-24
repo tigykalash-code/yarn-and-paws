@@ -1363,8 +1363,9 @@ func sell_toy_to_customer(customer: Node) -> String:
 	customer_spawn_cooldown = 12.0
 	_update_economy_ui()
 	_save_game()
+	var buyer_name := str(customer.get("customer_name"))
 	return "%s купил игрушку «%s» качества «%s» за %d монет!" % [
-		str(customer.get("customer_name")) if customer.get("customer_name") != null else "Котик",
+		buyer_name,
 		toy_name,
 		quality,
 		price
@@ -1538,10 +1539,16 @@ func _start_new_game() -> void:
 	yarn_inventory.clear()
 	crafted_toys.clear()
 	yarn_total = 0
+	coins = 0
+	customers_served = 0
+	customer_spawn_cooldown = 0.0
+	_clear_active_customer()
 	_update_inventory_ui()
+	_update_economy_ui()
 	_restore_crafted_toys()
 	_clear_yarn_pile()
 	_spawn_yarn_mountain()
+	_spawn_customer()
 
 	var warehouse_door := get_node_or_null("WarehouseDoor")
 	if warehouse_door != null:
@@ -1614,6 +1621,8 @@ func _save_game() -> void:
 		"yarn_total": yarn_total,
 		"inventory": yarn_inventory.duplicate(true),
 		"crafted_toys": crafted_toys.duplicate(true),
+		"coins": coins,
+		"customers_served": customers_served,
 		"remaining_yarn": remaining_yarn,
 		"player_position": _vector_to_array(player.global_position),
 		"player_yaw": player.rotation.y,
@@ -1644,6 +1653,9 @@ func _load_game() -> bool:
 		return false
 
 	var data: Dictionary = parsed
+	coins = maxi(0, int(data.get("coins", 0)))
+	customers_served = maxi(0, int(data.get("customers_served", 0)))
+	_update_economy_ui()
 	yarn_inventory.clear()
 	var saved_inventory: Variant = data.get("inventory", [])
 	if saved_inventory is Array:
@@ -1685,6 +1697,8 @@ func _load_game() -> bool:
 			street_door.call("restore_open")
 		else:
 			street_door.call("restore_closed")
+	if active_customer == null or not is_instance_valid(active_customer):
+		_spawn_customer()
 	return true
 
 
@@ -1785,6 +1799,11 @@ func _process(delta: float) -> void:
 		craft_meter.value = (sin(craft_meter_phase) + 1.0) * 0.5
 
 	if not in_main_menu and not get_tree().paused:
+		if active_customer == null:
+			customer_spawn_cooldown = maxf(0.0, customer_spawn_cooldown - delta)
+			if customer_spawn_cooldown <= 0.0:
+				_spawn_customer()
+				_show_message("В сад пришёл новый котик-покупатель!")
 		autosave_time += delta
 		if autosave_time >= 45.0:
 			autosave_time = 0.0
