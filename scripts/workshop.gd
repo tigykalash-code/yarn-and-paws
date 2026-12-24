@@ -3826,7 +3826,6 @@ func _clear_yarn_pile() -> void:
 
 
 func _restore_yarn_pile(saved_records: Array) -> void:
-	_clear_yarn_pile()
 	var collected_indices: Array[int] = []
 	var active_physics_balls: Array[Dictionary] = []
 	if saved_records.size() == 1 and saved_records[0] is Dictionary:
@@ -3850,8 +3849,16 @@ func _restore_yarn_pile(saved_records: Array) -> void:
 							var old_ball_index := int(remapped_ball.get("index", -1))
 							remapped_ball["index"] = _map_legacy_yarn_index(old_ball_index)
 						active_physics_balls.append(remapped_ball)
+			var existing_piles := get_tree().get_nodes_in_group("yarn_pile")
+			if existing_piles.size() == 1:
+				var existing_pile := existing_piles[0] as Area3D
+				if existing_pile != null and int(existing_pile.get("ball_positions").size()) == YARN_PILE_VISIBLE_COUNT and existing_pile.has_method("restore_state"):
+					existing_pile.call("restore_state", collected_indices, active_physics_balls)
+					return
+			_clear_yarn_pile()
 			_spawn_yarn_mountain(collected_indices, active_physics_balls)
-		return
+			return
+	_clear_yarn_pile()
 	var remaining_ids: Dictionary = {}
 	for raw_record in saved_records:
 		if raw_record is Dictionary:

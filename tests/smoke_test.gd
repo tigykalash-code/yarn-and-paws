@@ -416,9 +416,14 @@ func _run_smoke_tests() -> void:
 	game.call("_restore_crafted_toys")
 	game.call("_update_inventory_ui")
 
+	var pile_identity_before_load := (get_nodes_in_group("yarn_pile")[0] as Node).get_instance_id()
 	var loaded_ok: bool = bool(game.call("_load_game"))
 	if not loaded_ok:
 		_fail("Save file could not be loaded.")
+		return
+	var pile_identity_after_load := (get_nodes_in_group("yarn_pile")[0] as Node).get_instance_id()
+	if pile_identity_after_load != pile_identity_before_load:
+		_fail("Loading a save rebuilt the entire yarn pile instead of restoring only changed balls.")
 		return
 	if game.get("pending_order_queue").size() != 3 or str(game.get("pending_order_queue")[0].get("customer_name")) != "Луна":
 		_fail("The customer order queue did not persist through save/load.")

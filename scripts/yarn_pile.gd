@@ -70,14 +70,53 @@ func _make_multimesh(source_mesh: Mesh, material: Material) -> MultiMesh:
 	multi.instance_count = ball_positions.size()
 	for index in range(ball_positions.size()):
 		var color := ball_colors[index]
-		var rotation := Vector3(deg_to_rad(35.0 + float(index % 5) * 9.0), deg_to_rad(float(index % 13) * 27.0), deg_to_rad(float(index % 7) * 18.0))
-		multi.set_instance_transform(index, Transform3D(Basis.from_euler(rotation), ball_positions[index]))
+		multi.set_instance_transform(index, Transform3D(Basis.from_euler(_get_instance_rotation(index)), ball_positions[index]))
 		multi.set_instance_color(index, color if source_mesh is SphereMesh else color.darkened(0.15))
 	var visual := MultiMeshInstance3D.new()
 	visual.multimesh = multi
 	visual.material_override = material
 	add_child(visual)
 	return multi
+
+
+func _get_instance_rotation(index: int) -> Vector3:
+	return Vector3(deg_to_rad(35.0 + float(index % 5) * 9.0), deg_to_rad(float(index % 13) * 27.0), deg_to_rad(float(index % 7) * 18.0))
+
+
+func _show_instance(index: int) -> void:
+	if index < 0 or index >= ball_positions.size():
+		return
+	var instance_transform := Transform3D(Basis.from_euler(_get_instance_rotation(index)), ball_positions[index])
+	yarn_multimesh.set_instance_transform(index, instance_transform)
+	band_multimesh.set_instance_transform(index, instance_transform)
+
+
+func restore_state(restore_indices: Array, restore_physics_balls: Array) -> void:
+	# Reuse existing render instances on load. Only restore entries that were hidden.
+	var indices_to_show: Dictionary = {}
+	for raw_index in collected_indices.keys():
+		indices_to_show[int(raw_index)] = true
+	for raw_index in active_physics_balls.keys():
+		indices_to_show[int(raw_index)] = true
+	for raw_index in indices_to_show.keys():
+		_show_instance(int(raw_index))
+	for raw_ball in active_physics_balls.values():
+		var old_ball := raw_ball as RigidBody3D
+		if old_ball != null and is_instance_valid(old_ball):
+			old_ball.remove_from_group("yarn_physics_balls")
+			old_ball.queue_free()
+	active_physics_balls.clear()
+	collected_indices.clear()
+	for raw_index in restore_indices:
+		var index := int(raw_index)
+		if index >= 0 and index < ball_positions.size():
+			collected_indices[index] = true
+			_hide_instance(index)
+	for raw_ball in restore_physics_balls:
+		if raw_ball is Dictionary:
+			var saved_index := int(raw_ball.get("index", -1))
+			if saved_index >= 0 and saved_index < ball_positions.size() and not collected_indices.has(saved_index):
+				_spawn_physics_ball(saved_index, Vector3.ZERO, raw_ball)
 
 
 func _hide_instance(index: int) -> void:
