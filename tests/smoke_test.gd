@@ -107,6 +107,14 @@ func _run_smoke_tests() -> void:
 	if is_equal_approx(float(game.get("customer_time_left")), 0.0) or first_customer.get_node_or_null("CustomerTimer") == null:
 		_fail("Customer timer did not start or its 3D display is missing.")
 		return
+	var customer_timer_3d := first_customer.get_node("CustomerTimer") as Label3D
+	if customer_timer_3d.position.y < 3.0:
+		_fail("The customer timer label is not positioned high enough above the cat.")
+		return
+	var economy_hud := game.get("economy_label") as Label
+	if economy_hud == null or economy_hud.autowrap_mode == TextServer.AUTOWRAP_OFF or economy_hud.offset_left > -300:
+		_fail("The compact rating HUD does not have a bounded wrapping layout.")
+		return
 	if str(first_customer.get("preferred_recipe_name")) != "Вязаный котик" or str(first_customer.get("required_quality")) != "Отличное" or str(first_customer.get("personality_name")) != "Мечтатель":
 		_fail("The first customer order does not clearly specify the exact item and required quality.")
 		return
@@ -172,6 +180,14 @@ func _run_smoke_tests() -> void:
 		_fail("Crafted plush toy visual was not placed on the workbench.")
 		return
 	var plush_visual := get_nodes_in_group("crafted_toys")[0] as Node3D
+	var first_eye := plush_visual.get_node_or_null("ToyCatEye") as MeshInstance3D
+	if first_eye == null or not (first_eye.mesh is SphereMesh):
+		_fail("Knitted kitten eyes are missing or use the wrong mesh.")
+		return
+	var eye_sphere := first_eye.mesh as SphereMesh
+	if not is_equal_approx(eye_sphere.height, eye_sphere.radius * 2.0):
+		_fail("Knitted kitten eyes are vertically stretched instead of round.")
+		return
 	for required_part in ["ToyCatBody", "ToyCatHead", "ToyCatBelly", "ToyCatNose", "ToyCatTail", "ToyCatTailTip"]:
 		if plush_visual.get_node_or_null(required_part) == null:
 			_fail("Knitted kitten visual is missing part: " + required_part)
@@ -259,6 +275,13 @@ func _run_smoke_tests() -> void:
 		_fail("Customer accepted an item below the requested quality.")
 		return
 	game.get("crafted_toys")[0]["quality"] = saved_quality
+	game.get("crafted_toys").insert(0, {
+		"name": "Мини-шарфик",
+		"recipe_id": "warm_scarf",
+		"color": "55aacc",
+		"quality": "Простое"
+	})
+	game.call("_restore_crafted_toys")
 	var sale_message := str(game.call("sell_toy_to_customer", buyer))
 	if not sale_message.contains("18 монет"):
 		_fail("Excellent-quality cat toy did not sell for 18 coins.")
@@ -286,8 +309,12 @@ func _run_smoke_tests() -> void:
 	if str(history_entry.get("item")) != "Вязаный котик" or str(history_entry.get("required_quality")) != "Отличное":
 		_fail("Order history did not record the exact item and quality requirement.")
 		return
-	if not game.get("crafted_toys").is_empty() or not get_nodes_in_group("crafted_toys").is_empty():
-		_fail("Sold toy was not removed from the collection and workbench.")
+	if game.get("crafted_toys").size() != 1 or str(game.get("crafted_toys")[0].get("recipe_id", "")) != "warm_scarf":
+		_fail("The sale did not remove the matching kitten while preserving the unrelated scarf.")
+		return
+	var remaining_visuals := get_nodes_in_group("crafted_toys")
+	if remaining_visuals.size() != 1 or str(remaining_visuals[0].get_meta("recipe_id", "")) != "warm_scarf":
+		_fail("The workbench removed the wrong visual model after a non-first item sale.")
 		return
 	game.call("_save_game")
 	game.set("coins", 0)
@@ -347,6 +374,15 @@ func _run_smoke_tests() -> void:
 	if not bool(game.get("has_showcase")) or int(game.get("coins")) != 0:
 		_fail("The showcase upgrade did not charge the correct price or unlock.")
 		return
+	game.set("coins", 60)
+	game.set("shop_reputation", 6)
+	game.call("_purchase_shop_upgrade", "precision_hook")
+	if not bool(game.get("has_precision_hook")) or int(game.get("coins")) != 0:
+		_fail("The precision hook upgrade did not charge the correct price or unlock.")
+		return
+	if not bool(game.call("_is_precise_stitch", 0.67)) or not bool(game.call("_is_precise_stitch", 0.89)) or bool(game.call("_is_precise_stitch", 0.63)):
+		_fail("The precision hook did not widen the accurate stitch timing window correctly.")
+		return
 
 	# The second queued cat wants a simple scarf; the showcase adds two coins.
 	game.get("crafted_toys").append({"color": "f16699", "name": "Мини-шарфик", "quality": "Простое", "recipe_id": "warm_scarf"})
@@ -366,7 +402,7 @@ func _run_smoke_tests() -> void:
 	game.set("bad_reviews", 0)
 	game.set("shop_rating_total", 0)
 	var upgrade_save_loaded: bool = bool(game.call("_load_game"))
-	if not upgrade_save_loaded or not bool(game.get("has_waiting_area")) or not bool(game.get("has_showcase")):
+	if not upgrade_save_loaded or not bool(game.get("has_waiting_area")) or not bool(game.get("has_showcase")) or not bool(game.get("has_precision_hook")):
 		_fail("Shop upgrades did not persist through save/load.")
 		return
 	if int(game.get("bad_reviews")) != 1 or int(game.get("shop_rating_total")) != 11 or int(game.get("shop_rating_count")) != 3:
@@ -379,7 +415,7 @@ func _run_smoke_tests() -> void:
 	var save_path := ProjectSettings.globalize_path("user://yarn_and_paws_save.json")
 	if FileAccess.file_exists("user://yarn_and_paws_save.json"):
 		DirAccess.remove_absolute(save_path)
-	print("Yarn & Paws smoke tests passed: knitted kitten model, customer countdown and one-star missed-order reviews, shop upgrades, order queue, crochet mini-game, sales, doors, and save/load.")
+	print("Yarn & Paws smoke tests passed: correct non-first item sales, kitten eye geometry, countdown and HUD layout, reviews, precision-hook upgrade, order queue, crochet mini-game, sales, doors, and save/load.")
 	quit(0)
 
 

@@ -52,10 +52,14 @@ var shop_rating_count: int = 0
 var bad_reviews: int = 0
 var has_waiting_area: bool = false
 var has_showcase: bool = false
+var has_precision_hook: bool = false
 var shop_upgrades_open: bool = false
 var shop_upgrades_panel: PanelContainer
 var waiting_area_button: Button
 var showcase_button: Button
+var precision_hook_button: Button
+var craft_timing_hint: Label
+var toy_visual_serial: int = 0
 var recent_orders: Array[Dictionary] = []
 var pending_order_queue: Array[Dictionary] = []
 var order_history_label: Label
@@ -670,12 +674,13 @@ func _build_hud() -> void:
 	economy_label = Label.new()
 	economy_label.name = "EconomyLabel"
 	economy_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	economy_label.offset_left = -280
-	economy_label.offset_right = -22
-	economy_label.offset_top = 18
-	economy_label.offset_bottom = 124
+	economy_label.offset_left = -350
+	economy_label.offset_right = -18
+	economy_label.offset_top = 14
+	economy_label.offset_bottom = 116
 	economy_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	economy_label.add_theme_font_size_override("font_size", 17)
+	economy_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	economy_label.add_theme_font_size_override("font_size", 14)
 	economy_label.add_theme_color_override("font_color", Color(1.0, 0.93, 0.82))
 	economy_label.add_theme_color_override("font_shadow_color", Color(0.15, 0.1, 0.1, 0.8))
 	economy_label.add_theme_constant_override("shadow_offset_x", 2)
@@ -847,12 +852,13 @@ func _build_hud() -> void:
 	craft_recipe_option.item_selected.connect(_on_craft_recipe_selected)
 	craft_content.add_child(craft_recipe_option)
 
-	var timing_hint := Label.new()
-	timing_hint.text = "Нажимай «Сделать петлю», когда шкала будет в зелёной зоне (70–86%)."
-	timing_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	timing_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	timing_hint.add_theme_font_size_override("font_size", 14)
-	craft_content.add_child(timing_hint)
+	craft_timing_hint = Label.new()
+	craft_timing_hint.name = "CraftTimingHint"
+	craft_timing_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	craft_timing_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	craft_timing_hint.add_theme_font_size_override("font_size", 14)
+	craft_content.add_child(craft_timing_hint)
+	_update_precision_hint()
 
 	craft_meter = ProgressBar.new()
 	craft_meter.min_value = 0.0
@@ -938,7 +944,7 @@ func _build_hud() -> void:
 	)
 	pause_box.add_child(quit_button)
 
-	shop_upgrades_panel = _make_panel(canvas, "УЛУЧШЕНИЯ МАГАЗИНА", "Покупай улучшения за монеты и репутацию. Окно приостанавливает время заказов.", Vector2(570, 390))
+	shop_upgrades_panel = _make_panel(canvas, "УЛУЧШЕНИЯ МАГАЗИНА", "Покупай улучшения за монеты и репутацию. Окно приостанавливает время заказов.", Vector2(570, 450))
 	var upgrades_content := shop_upgrades_panel.get_node("Content") as VBoxContainer
 	var upgrades_hint := Label.new()
 	upgrades_hint.text = "Зона ожидания увеличивает время заказа. Витрина приносит дополнительные чаевые."
@@ -956,6 +962,11 @@ func _build_hud() -> void:
 	showcase_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	showcase_button.pressed.connect(_purchase_shop_upgrade.bind("showcase"))
 	upgrades_content.add_child(showcase_button)
+	precision_hook_button = Button.new()
+	precision_hook_button.custom_minimum_size = Vector2(420, 48)
+	precision_hook_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	precision_hook_button.pressed.connect(_purchase_shop_upgrade.bind("precision_hook"))
+	upgrades_content.add_child(precision_hook_button)
 	var close_upgrades_button := Button.new()
 	close_upgrades_button.text = "Закрыть (U / Esc)"
 	close_upgrades_button.custom_minimum_size = Vector2(300, 42)
@@ -1623,7 +1634,7 @@ func _remove_yarn(color_key: String, amount: int) -> bool:
 
 
 func _update_craft_meter_feedback() -> void:
-	var in_zone := craft_meter.value >= 0.70 and craft_meter.value <= 0.86
+	var in_zone := _is_precise_stitch(craft_meter.value)
 	if in_zone == craft_meter_in_zone:
 		return
 	craft_meter_in_zone = in_zone
@@ -1650,7 +1661,7 @@ func _craft_stitch() -> void:
 		craft_accuracy_score = 0
 		craft_status_label.text = "Вяжем «%s»! Лови зелёную зону." % str(selected_craft_recipe.get("name", "изделие"))
 	var meter_value := craft_meter.value
-	var precise_stitch := meter_value >= 0.70 and meter_value <= 0.86
+	var precise_stitch := _is_precise_stitch(meter_value)
 	if precise_stitch:
 		craft_accuracy_score += 1
 		craft_status_label.text = "Отлично! Петля ровная — так держать."
@@ -1679,14 +1690,17 @@ func _finish_crafted_toy() -> void:
 	elif craft_accuracy_score >= 2:
 		quality = "Хорошее"
 
+	var visual_id := "toy_%06d" % toy_visual_serial
+	toy_visual_serial += 1
 	var toy_data: Dictionary = {
 		"name": str(selected_craft_recipe.get("name", "Вязаный котик")),
 		"recipe_id": str(selected_craft_recipe.get("id", "plush_cat")),
 		"color": selected_craft_color,
-		"quality": quality
+		"quality": quality,
+		"visual_id": visual_id
 	}
 	crafted_toys.append(toy_data)
-	_spawn_crafted_toy(selected_craft_color, quality, str(toy_data.name), str(toy_data.recipe_id))
+	_spawn_crafted_toy(selected_craft_color, quality, str(toy_data.name), str(toy_data.recipe_id), visual_id)
 	var final_accuracy := craft_accuracy_score
 	var final_loop_target := craft_loop_target
 	var completed_name := str(toy_data.get("name", "изделие"))
@@ -1736,6 +1750,23 @@ func _update_shop_upgrades_ui() -> void:
 	if showcase_button != null:
 		showcase_button.text = "Красивая витрина — куплено" if has_showcase else "Красивая витрина — 40 монет • репутация 4"
 		showcase_button.disabled = has_showcase or coins < 40 or shop_reputation < 4
+	if precision_hook_button != null:
+		precision_hook_button.text = "Точный крючок — куплено" if has_precision_hook else "Точный крючок — 60 монет • репутация 6"
+		precision_hook_button.disabled = has_precision_hook or coins < 60 or shop_reputation < 6
+
+
+func _update_precision_hint() -> void:
+	if craft_timing_hint == null:
+		return
+	if has_precision_hook:
+		craft_timing_hint.text = "Точный крючок расширяет зелёную зону до 64–90%. Нажимай «Сделать петлю» в зелёной зоне."
+	else:
+		craft_timing_hint.text = "Нажимай «Сделать петлю», когда шкала будет в зелёной зоне (70–86%)."
+
+
+func _is_precise_stitch(value: float) -> bool:
+	var window := Vector2(0.64, 0.90) if has_precision_hook else Vector2(0.70, 0.86)
+	return value >= window.x and value <= window.y
 
 
 func _purchase_shop_upgrade(upgrade_id: String) -> void:
@@ -1759,6 +1790,17 @@ func _purchase_shop_upgrade(upgrade_id: String) -> void:
 		coins -= 40
 		has_showcase = true
 		_show_message("Готово! Красивая витрина увеличивает чаевые за каждый заказ.")
+	elif upgrade_id == "precision_hook":
+		if has_precision_hook:
+			_show_message("Точный крючок уже установлен.")
+			return
+		if coins < 60 or shop_reputation < 6:
+			_show_message("Нужно 60 монет и репутация 6 для точного крючка.")
+			return
+		coins -= 60
+		has_precision_hook = true
+		_update_precision_hint()
+		_show_message("Готово! Теперь легче попадать в зелёную зону вязания.")
 	else:
 		return
 	_update_economy_ui()
@@ -1827,7 +1869,7 @@ func _ensure_order_queue() -> void:
 func _update_economy_ui() -> void:
 	if economy_label == null:
 		return
-	economy_label.text = "Монеты: %d\nИгрушки: %d  •  Покупки: %d\nРепутация: %d\nРейтинг: %s  •  Плохие отзывы: %d" % [
+	economy_label.text = "Монеты: %d  •  Изделия: %d\nПокупки: %d  •  Репутация: %d\nРейтинг: %s\nПлохие отзывы: %d" % [
 		coins,
 		crafted_toys.size(),
 		customers_served,
@@ -1997,7 +2039,7 @@ func _spawn_customer(restore_timer: bool = false) -> void:
 	var timer_label := Label3D.new()
 	timer_label.name = "CustomerTimer"
 	timer_label.text = _format_customer_time(customer_time_left)
-	timer_label.position = Vector3(0.0, 2.70, 0.0)
+	timer_label.position = Vector3(0.0, 3.08, 0.0)
 	timer_label.font_size = 17
 	timer_label.outline_size = 5
 	timer_label.modulate = Color(0.98, 0.85, 0.53)
@@ -2097,26 +2139,44 @@ func sell_toy_to_customer(customer: Node) -> String:
 	if crafted_toys.is_empty():
 		return "У тебя пока нет готовых изделий. Свяжи заказ котика и возвращайся!"
 
-	var toy: Dictionary = crafted_toys[0]
 	var requested_recipe := str(customer.get("preferred_recipe_id"))
 	var requested_name := str(customer.get("preferred_recipe_name"))
-	var toy_recipe := str(toy.get("recipe_id", "plush_cat"))
-	if toy_recipe != requested_recipe:
-		return "%s заказывает «%s», а не «%s». Изделие осталось у тебя." % [
-			str(customer.get("customer_name")), requested_name, str(toy.get("name", "неизвестное изделие"))
-		]
-
-	var quality := str(toy.get("quality", "Простое"))
 	var required_quality := str(customer.get("required_quality"))
 	if required_quality.is_empty():
 		required_quality = "Простое"
-	if _quality_rank(quality) < _quality_rank(required_quality):
-		return "%s просит «%s» качества не ниже «%s». Сейчас качество изделия — «%s». Игрушка осталась у тебя." % [
-			str(customer.get("customer_name")), requested_name, required_quality, quality
+
+	var matching_toy_index := -1
+	var first_matching_recipe_index := -1
+	for index in range(crafted_toys.size()):
+		var candidate: Dictionary = crafted_toys[index]
+		if str(candidate.get("recipe_id", "plush_cat")) != requested_recipe:
+			continue
+		if first_matching_recipe_index < 0:
+			first_matching_recipe_index = index
+		var candidate_quality := str(candidate.get("quality", "Простое"))
+		if _quality_rank(candidate_quality) >= _quality_rank(required_quality):
+			matching_toy_index = index
+			break
+
+	if matching_toy_index < 0:
+		if first_matching_recipe_index >= 0:
+			var available_quality := str(crafted_toys[first_matching_recipe_index].get("quality", "Простое"))
+			return "%s заказал «%s» качества не ниже «%s», но в запасе есть только качество «%s». Изделие осталось у тебя." % [
+				str(customer.get("customer_name")), requested_name, required_quality, available_quality
+			]
+		var available_names: Array[String] = []
+		for candidate in crafted_toys:
+			var candidate_name := str(candidate.get("name", "изделие"))
+			if not available_names.has(candidate_name):
+				available_names.append(candidate_name)
+		return "%s заказывает «%s». Сейчас у тебя есть: %s. Нужное изделие останется в заказе." % [
+			str(customer.get("customer_name")), requested_name, ", ".join(available_names)
 		]
 
-	crafted_toys.pop_front()
+	var toy: Dictionary = crafted_toys[matching_toy_index]
 	var toy_name := str(toy.get("name", requested_name))
+	var toy_recipe := str(toy.get("recipe_id", requested_recipe))
+	var quality := str(toy.get("quality", "Простое"))
 	var personality_name := str(customer.get("personality_name"))
 	var quality_bonus := 0
 	var reaction := "Спасибо! Это именно то, что я заказывал."
@@ -2143,12 +2203,26 @@ func sell_toy_to_customer(customer: Node) -> String:
 		reaction += " Витрина подчеркнула красоту изделия!"
 	var price := _get_toy_price(quality, toy_name) + quality_bonus
 
+	var visual_id := str(toy.get("visual_id", ""))
 	var toy_visuals := get_tree().get_nodes_in_group("crafted_toys")
-	if not toy_visuals.is_empty():
-		var sold_visual := toy_visuals[0]
-		sold_visual.remove_from_group("crafted_toys")
-		sold_visual.queue_free()
+	var visual_removed := false
+	for visual in toy_visuals:
+		if visual_id.is_empty():
+			if str(visual.get_meta("recipe_id", "")) != toy_recipe or str(visual.get_meta("quality", "")) != quality:
+				continue
+			var visual_color := str(visual.get_meta("color", ""))
+			if not str(toy.get("color", "")).is_empty() and visual_color != str(toy.get("color", "")):
+				continue
+		elif str(visual.get_meta("visual_id", "")) != visual_id:
+			continue
+		visual.remove_from_group("crafted_toys")
+		visual.queue_free()
+		visual_removed = true
+		break
+	if not visual_removed:
+		push_warning("Could not find the workbench model for sold item: " + toy_name)
 
+	crafted_toys.remove_at(matching_toy_index)
 	var buyer_name := str(customer.get("customer_name"))
 	recent_orders.push_front({
 		"customer": buyer_name,
@@ -2158,13 +2232,12 @@ func sell_toy_to_customer(customer: Node) -> String:
 		"quality": quality,
 		"required_quality": required_quality,
 		"price": price,
-		"tip": quality_bonus
+		"tip": quality_bonus,
+		"fulfilled": true,
+		"rating": 5
 	})
 	while recent_orders.size() > 5:
 		recent_orders.pop_back()
-	if has_showcase:
-		quality_bonus += 2
-		reaction += " Витрина подчеркнула красоту изделия!"
 	coins += price
 	customers_served += 1
 	orders_resolved += 1
@@ -2193,7 +2266,6 @@ func sell_toy_to_customer(customer: Node) -> String:
 		buyer_name, reaction, toy_name, quality, price
 	]
 
-
 func _add_toy_part(parent: Node3D, part_name: String, part_mesh: Mesh, part_position: Vector3, part_material: Material, part_scale: Vector3 = Vector3.ONE, part_rotation: Vector3 = Vector3.ZERO) -> MeshInstance3D:
 	var part := MeshInstance3D.new()
 	part.name = part_name
@@ -2206,9 +2278,16 @@ func _add_toy_part(parent: Node3D, part_name: String, part_mesh: Mesh, part_posi
 	return part
 
 
-func _spawn_crafted_toy(color_key: String, quality: String, toy_name: String = "Вязаный котик", recipe_id: String = "plush_cat") -> void:
+func _spawn_crafted_toy(color_key: String, quality: String, toy_name: String = "Вязаный котик", recipe_id: String = "plush_cat", visual_id: String = "") -> void:
 	var toy_root := Node3D.new()
-	toy_root.name = "Crafted_%s_%03d" % [recipe_id, crafted_toys.size()]
+	if visual_id.is_empty():
+		visual_id = "toy_%06d" % toy_visual_serial
+		toy_visual_serial += 1
+	toy_root.name = "Crafted_%s_%s" % [recipe_id, visual_id]
+	toy_root.set_meta("visual_id", visual_id)
+	toy_root.set_meta("recipe_id", recipe_id)
+	toy_root.set_meta("quality", quality)
+	toy_root.set_meta("color", color_key)
 	toy_root.position = Vector3(1.15, 1.16, -0.95)
 	toy_root.add_to_group("crafted_toys")
 	var yarn_color := Color.from_string("#" + color_key.trim_prefix("#"), Color(0.9, 0.55, 0.65))
@@ -2337,10 +2416,12 @@ func _spawn_crafted_toy(color_key: String, quality: String, toy_name: String = "
 
 			var eye_mesh := SphereMesh.new()
 			eye_mesh.radius = 0.026
+			eye_mesh.height = 0.052
 			_add_toy_part(toy_root, "ToyCatEye", eye_mesh, Vector3(side * 0.078, 0.68, -0.278), dark_material)
 
 			var glint_mesh := SphereMesh.new()
 			glint_mesh.radius = 0.008
+			glint_mesh.height = 0.016
 			_add_toy_part(toy_root, "ToyCatEyeGlint", glint_mesh, Vector3(side * 0.071, 0.69, -0.299), eye_glint_material)
 
 			var cheek_mesh := SphereMesh.new()
@@ -2410,8 +2491,20 @@ func _restore_crafted_toys() -> void:
 	for node in get_tree().get_nodes_in_group("crafted_toys"):
 		node.remove_from_group("crafted_toys")
 		node.queue_free()
-	for toy in crafted_toys:
-		_spawn_crafted_toy(str(toy.get("color", "e88da8")), str(toy.get("quality", "Простое")), str(toy.get("name", "Вязаный котик")), str(toy.get("recipe_id", "plush_cat")) )
+	for index in range(crafted_toys.size()):
+		var toy: Dictionary = crafted_toys[index]
+		var visual_id := str(toy.get("visual_id", ""))
+		if visual_id.is_empty():
+			visual_id = "restored_%06d" % index
+			toy["visual_id"] = visual_id
+			crafted_toys[index] = toy
+		_spawn_crafted_toy(
+			str(toy.get("color", "e88da8")),
+			str(toy.get("quality", "Простое")),
+			str(toy.get("name", "Вязаный котик")),
+			str(toy.get("recipe_id", "plush_cat")),
+			visual_id
+		)
 
 func _on_prompt_changed(text: String) -> void:
 	prompt_label.text = text
@@ -2517,6 +2610,8 @@ func _start_new_game() -> void:
 	bad_reviews = 0
 	has_waiting_area = false
 	has_showcase = false
+	has_precision_hook = false
+	toy_visual_serial = 0
 	customer_time_left = CUSTOMER_WAIT_TIME
 	recent_orders.clear()
 	pending_order_queue.clear()
@@ -2612,6 +2707,8 @@ func _save_game() -> void:
 		"bad_reviews": bad_reviews,
 		"has_waiting_area": has_waiting_area,
 		"has_showcase": has_showcase,
+		"has_precision_hook": has_precision_hook,
+		"toy_visual_serial": toy_visual_serial,
 		"customer_time_left": customer_time_left,
 		"recent_orders": recent_orders.duplicate(true),
 		"pending_order_queue": pending_order_queue.duplicate(true),
@@ -2655,6 +2752,8 @@ func _load_game() -> bool:
 	bad_reviews = maxi(0, int(data.get("bad_reviews", 0)))
 	has_waiting_area = bool(data.get("has_waiting_area", false))
 	has_showcase = bool(data.get("has_showcase", false))
+	has_precision_hook = bool(data.get("has_precision_hook", false))
+	toy_visual_serial = maxi(int(data.get("toy_visual_serial", 0)), 0)
 	customer_time_left = clampf(float(data.get("customer_time_left", _get_customer_wait_time())), 0.0, _get_customer_wait_time())
 	recent_orders.clear()
 	var saved_orders: Variant = data.get("recent_orders", [])
