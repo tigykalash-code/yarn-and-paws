@@ -17,8 +17,8 @@ func _run_smoke_tests() -> void:
 	await process_frame
 
 	var initial_yarn := get_nodes_in_group("yarn_pile").size()
-	if initial_yarn != 786:
-		_fail("Expected 786 small yarn balls, found %d." % initial_yarn)
+	if initial_yarn != 785:
+		_fail("Expected 785 small yarn balls, found %d." % initial_yarn)
 		return
 
 	var player := game.get_node("Player") as CharacterBody3D
@@ -563,7 +563,7 @@ func _run_smoke_tests() -> void:
 	if int(game.get("bad_reviews")) != 1 or int(game.get("shop_rating_total")) != 11 or int(game.get("shop_rating_count")) != 3:
 		_fail("Customer ratings and bad reviews did not persist through save/load.")
 		return
-	if get_nodes_in_group("yarn_pile").size() != 786:
+	if get_nodes_in_group("yarn_pile").size() != 785:
 		_fail("Remaining yarn balls did not restore correctly.")
 		return
 

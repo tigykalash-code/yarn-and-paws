@@ -27,7 +27,7 @@ var craft_button: Button
 var craft_recipe_option: OptionButton
 var selected_craft_recipe: Dictionary = {}
 var craft_loop_target: int = 10
-const YARN_PILE_BALL_COUNT: int = 786
+const YARN_PILE_BALL_COUNT: int = 785
 const BASE_INVENTORY_CAPACITY: int = 3
 const MAX_INVENTORY_UPGRADE_LEVEL: int = 4
 const CRAFT_RECIPES: Array[Dictionary] = [
