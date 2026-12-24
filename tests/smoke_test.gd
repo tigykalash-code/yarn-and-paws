@@ -46,8 +46,15 @@ func _run_smoke_tests() -> void:
 		_fail("Garden boundary collision group is incomplete.")
 		return
 
-	if game.get_node_or_null("HUD/MainMenuPanel/MenuIllustration") == null:
-		_fail("Illustrated main menu background was not loaded.")
+	var menu_viewport := game.get_node_or_null("HUD/MainMenuPanel/MenuScene3D/MenuViewport") as SubViewport
+	if menu_viewport == null:
+		_fail("High-resolution 3D main menu viewport was not created.")
+		return
+	if menu_viewport.size.x < 1500 or menu_viewport.size.y < 850:
+		_fail("Main menu viewport resolution is too small.")
+		return
+	if game.get_node_or_null("HUD/MainMenuPanel/MenuCard/MenuButtons/НОВАЯИГРА") == null:
+		_fail("Main menu does not contain a real New Game button.")
 		return
 	if game.get_node_or_null("CrochetWorkbench") == null:
 		_fail("Crochet workbench is missing.")
@@ -192,7 +199,7 @@ func _run_smoke_tests() -> void:
 	var save_path := ProjectSettings.globalize_path("user://yarn_and_paws_save.json")
 	if FileAccess.file_exists("user://yarn_and_paws_save.json"):
 		DirAccess.remove_absolute(save_path)
-	print("Yarn & Paws smoke tests passed: level boundaries, menu art, shop signs, cat buyers, yarn pickup, crochet mini-game, toy sale, coin persistence, door toggles, inventory, and save/load.")
+	print("Yarn & Paws smoke tests passed: enclosed level, high-resolution 3D menu, shop signs, garden cat customers, yarn pickup, crochet mini-game, toy sale, coin persistence, doors, and save/load.")
 	quit(0)
 
 
