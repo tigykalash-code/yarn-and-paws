@@ -7,7 +7,6 @@ const MIRROR_SCRIPT: Script = preload("res://scripts/mirror.gd")
 const SAVE_PATH: String = "user://yarn_and_paws_save.json"
 const YARN_BALL_SCRIPT: Script = preload("res://scripts/yarn_ball.gd")
 const CRAFTING_STATION_SCRIPT: Script = preload("res://scripts/crafting_station.gd")
-const MENU_BACKGROUND_TEXTURE: Texture2D = preload("res://assets/menu_background.webp")
 const CUSTOMER_CAT_SCRIPT: Script = preload("res://scripts/customer_cat.gd")
 
 var player: CharacterBody3D
@@ -27,6 +26,7 @@ var craft_status_label: Label
 var craft_button: Button
 var main_menu_panel: Control
 var continue_button: Button
+var menu_notice_label: Label
 var economy_label: Label
 var active_customer: StaticBody3D
 var customer_spawn_cooldown: float = 0.0
@@ -848,62 +848,352 @@ func _build_hud() -> void:
 	main_menu_panel.process_mode = Node.PROCESS_MODE_ALWAYS
 	canvas.add_child(main_menu_panel)
 
-	var menu_background := TextureRect.new()
-	menu_background.name = "MenuIllustration"
-	menu_background.texture = MENU_BACKGROUND_TEXTURE
-	menu_background.set_anchors_preset(Control.PRESET_FULL_RECT)
-	menu_background.offset_left = 0
-	menu_background.offset_top = 0
-	menu_background.offset_right = 0
-	menu_background.offset_bottom = 0
-	menu_background.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	menu_background.stretch_mode = TextureRect.STRETCH_SCALE
-	menu_background.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	main_menu_panel.add_child(menu_background)
+	var menu_scene_container := SubViewportContainer.new()
+	menu_scene_container.name = "MenuScene3D"
+	menu_scene_container.set_anchors_preset(Control.PRESET_FULL_RECT)
+	menu_scene_container.offset_left = 0
+	menu_scene_container.offset_top = 0
+	menu_scene_container.offset_right = 0
+	menu_scene_container.offset_bottom = 0
+	menu_scene_container.stretch = true
+	menu_scene_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	main_menu_panel.add_child(menu_scene_container)
 
-	# The image carries the visual design; transparent hitboxes make its five menu entries clickable.
-	_add_menu_hitbox(main_menu_panel, Vector2(84, 318), Vector2(338, 82), _start_new_game)
-	continue_button = _add_menu_hitbox(
-		main_menu_panel,
-		Vector2(84, 402),
-		Vector2(338, 68),
+	var menu_viewport := SubViewport.new()
+	menu_viewport.name = "MenuViewport"
+	menu_viewport.size = Vector2i(1600, 900)
+	menu_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	menu_viewport.process_mode = Node.PROCESS_MODE_ALWAYS
+	menu_viewport.msaa_3d = Viewport.MSAA_2X
+	menu_scene_container.add_child(menu_viewport)
+	_build_main_menu_scene(menu_viewport)
+
+	var menu_card := PanelContainer.new()
+	menu_card.name = "MenuCard"
+	menu_card.position = Vector2(38, 34)
+	menu_card.size = Vector2(438, 650)
+	menu_card.add_theme_stylebox_override("panel", _make_menu_card_style())
+	main_menu_panel.add_child(menu_card)
+
+	var menu_box := VBoxContainer.new()
+	menu_box.name = "MenuButtons"
+	menu_box.add_theme_constant_override("separation", 11)
+	menu_card.add_child(menu_box)
+
+	var menu_title := Label.new()
+	menu_title.text = "YARN & PAWS"
+	menu_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	menu_title.add_theme_font_size_override("font_size", 42)
+	menu_title.add_theme_color_override("font_color", Color(1.0, 0.85, 0.62))
+	menu_title.add_theme_color_override("font_shadow_color", Color(0.10, 0.07, 0.09, 0.95))
+	menu_title.add_theme_constant_override("shadow_offset_x", 3)
+	menu_title.add_theme_constant_override("shadow_offset_y", 3)
+	menu_box.add_child(menu_title)
+
+	var menu_subtitle := Label.new()
+	menu_subtitle.text = "МАСТЕРСКАЯ «МУР-МОТОК»"
+	menu_subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	menu_subtitle.add_theme_font_size_override("font_size", 20)
+	menu_subtitle.add_theme_color_override("font_color", Color(1.0, 0.91, 0.79))
+	menu_box.add_child(menu_subtitle)
+
+	var menu_description := Label.new()
+	menu_description.text = "Собирай пряжу, вяжи игрушки и радуй котиков"
+	menu_description.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	menu_description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	menu_description.add_theme_font_size_override("font_size", 14)
+	menu_description.add_theme_color_override("font_color", Color(0.95, 0.87, 0.80))
+	menu_box.add_child(menu_description)
+
+	var menu_spacer := Control.new()
+	menu_spacer.custom_minimum_size.y = 10
+	menu_box.add_child(menu_spacer)
+
+	_add_menu_button(menu_box, "НОВАЯ ИГРА", _start_new_game)
+	continue_button = _add_menu_button(
+		menu_box,
+		"ПРОДОЛЖИТЬ",
 		_continue_game,
 		FileAccess.file_exists(SAVE_PATH)
 	)
-	_add_menu_hitbox(main_menu_panel, Vector2(84, 470), Vector2(338, 68), _show_settings_placeholder)
-	_add_menu_hitbox(main_menu_panel, Vector2(84, 538), Vector2(338, 66), _show_character_editor_placeholder)
-	_add_menu_hitbox(
-		main_menu_panel,
-		Vector2(84, 604),
-		Vector2(338, 62),
-		func() -> void: get_tree().quit()
-	)
+	_add_menu_button(menu_box, "НАСТРОЙКИ", _show_settings_placeholder)
+	_add_menu_button(menu_box, "ПЕРСОНАЖ", _show_character_editor_placeholder)
+	_add_menu_button(menu_box, "ВЫХОД", func() -> void: get_tree().quit())
+
+	menu_notice_label = Label.new()
+	menu_notice_label.name = "MenuNotice"
+	menu_notice_label.custom_minimum_size.y = 42
+	menu_notice_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	menu_notice_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	menu_notice_label.add_theme_font_size_override("font_size", 13)
+	menu_notice_label.add_theme_color_override("font_color", Color(1.0, 0.84, 0.66))
+	menu_notice_label.visible = false
+	menu_box.add_child(menu_notice_label)
 
 
 
-func _add_menu_hitbox(parent: Control, hit_position: Vector2, hit_size: Vector2, action: Callable, enabled: bool = true) -> Button:
+func _add_menu_button(parent: Node, button_text: String, action: Callable, enabled: bool = true) -> Button:
 	var button := Button.new()
-	button.position = hit_position
-	button.size = hit_size
-	button.text = ""
-	button.flat = true
+	button.name = button_text.replace(" ", "")
+	button.text = button_text
+	button.custom_minimum_size = Vector2(340, 52)
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.focus_mode = Control.FOCUS_NONE
 	button.disabled = not enabled
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	var invisible_style := StyleBoxEmpty.new()
-	for state_name in ["normal", "hover", "pressed", "disabled", "focus"]:
-		button.add_theme_stylebox_override(state_name, invisible_style)
+	button.add_theme_font_size_override("font_size", 19)
+	button.add_theme_color_override("font_color", Color(1.0, 0.94, 0.84))
+	button.add_theme_color_override("font_hover_color", Color(1.0, 0.78, 0.47))
+	button.add_theme_color_override("font_disabled_color", Color(0.63, 0.57, 0.54))
+	button.add_theme_stylebox_override("normal", _make_menu_button_style(Color(0.31, 0.20, 0.20, 0.96), Color(0.78, 0.56, 0.39)))
+	button.add_theme_stylebox_override("hover", _make_menu_button_style(Color(0.47, 0.27, 0.22, 0.99), Color(1.0, 0.80, 0.48)))
+	button.add_theme_stylebox_override("pressed", _make_menu_button_style(Color(0.19, 0.13, 0.16, 0.99), Color(0.95, 0.68, 0.40)))
+	button.add_theme_stylebox_override("disabled", _make_menu_button_style(Color(0.20, 0.18, 0.19, 0.78), Color(0.47, 0.40, 0.37)))
+	button.add_theme_stylebox_override("focus", _make_menu_button_style(Color(0.31, 0.20, 0.20, 0.96), Color(0.78, 0.56, 0.39)))
 	button.pressed.connect(action)
 	parent.add_child(button)
 	return button
 
 
-func _show_settings_placeholder() -> void:
-	_show_message("Настройки появятся в следующем обновлении.")
+func _make_menu_button_style(background_color: Color, border_color: Color) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = background_color
+	style.border_color = border_color
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(12)
+	style.content_margin_left = 18
+	style.content_margin_right = 18
+	style.content_margin_top = 8
+	style.content_margin_bottom = 8
+	return style
 
 
-func _show_character_editor_placeholder() -> void:
-	_show_message("Редактор персонажа скоро откроется в зеркале мастерской.")
+func _make_menu_card_style() -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.13, 0.10, 0.14, 0.82)
+	style.border_color = Color(0.84, 0.65, 0.46, 0.95)
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(20)
+	style.content_margin_left = 24
+	style.content_margin_right = 24
+	style.content_margin_top = 24
+	style.content_margin_bottom = 22
+	return style
+
+
+func _build_main_menu_scene(viewport: SubViewport) -> void:
+	var world := Node3D.new()
+	world.name = "MenuWorld"
+	viewport.add_child(world)
+
+	var world_environment := WorldEnvironment.new()
+	var environment := Environment.new()
+	environment.background_mode = Environment.BG_COLOR
+	environment.background_color = Color(0.35, 0.27, 0.40)
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	environment.ambient_light_color = Color(1.0, 0.78, 0.68)
+	environment.ambient_light_energy = 0.75
+	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	world_environment.environment = environment
+	world.add_child(world_environment)
+
+	var sunlight := DirectionalLight3D.new()
+	sunlight.rotation_degrees = Vector3(-42.0, -28.0, 0.0)
+	sunlight.light_color = Color(1.0, 0.72, 0.55)
+	sunlight.light_energy = 1.35
+	sunlight.shadow_enabled = true
+	world.add_child(sunlight)
+
+	var fill_light := OmniLight3D.new()
+	fill_light.position = Vector3(4.0, 6.0, 2.0)
+	fill_light.light_color = Color(1.0, 0.78, 0.62)
+	fill_light.light_energy = 1.4
+	fill_light.omni_range = 16.0
+	world.add_child(fill_light)
+
+	var camera := Camera3D.new()
+	camera.name = "MenuCamera"
+	camera.position = Vector3(0.0, 7.4, 18.0)
+	camera.fov = 43.0
+	camera.look_at(Vector3(2.1, 2.1, -1.2), Vector3.UP)
+	camera.current = true
+	world.add_child(camera)
+
+	_menu_add_box(world, "GardenGround", Vector3(0.0, -0.22, -1.0), Vector3(30.0, 0.4, 36.0), Color(0.39, 0.43, 0.35))
+	_menu_add_box(world, "GardenPath", Vector3(0.0, 0.015, 6.8), Vector3(4.8, 0.04, 25.0), Color(0.58, 0.54, 0.49))
+	for stone_index in range(13):
+		var stone_z := 15.0 - float(stone_index) * 1.65
+		_menu_add_box(world, "PathStone_%02d" % stone_index, Vector3(0.0, 0.05, stone_z), Vector3(3.7, 0.07, 1.28), Color(0.70, 0.63, 0.56))
+
+	# Warm timber-and-plaster shop with a pitched roof and a striped awning.
+	_menu_add_box(world, "ShopBody", Vector3(4.6, 2.2, -3.2), Vector3(8.7, 4.4, 5.6), Color(0.85, 0.66, 0.57))
+	_menu_add_box(world, "ShopBaseTrim", Vector3(4.6, 0.42, -0.28), Vector3(8.9, 0.26, 0.28), Color(0.40, 0.23, 0.17))
+	_menu_add_box(world, "ShopRoofLeft", Vector3(2.45, 4.67, -3.15), Vector3(5.2, 0.38, 6.5), Color(0.39, 0.20, 0.19), Vector3(0.0, 0.0, deg_to_rad(20.0)))
+	_menu_add_box(world, "ShopRoofRight", Vector3(6.75, 4.67, -3.15), Vector3(5.2, 0.38, 6.5), Color(0.43, 0.22, 0.20), Vector3(0.0, 0.0, deg_to_rad(-20.0)))
+	_menu_add_box(world, "ShopGable", Vector3(4.6, 4.85, -0.29), Vector3(3.5, 1.1, 0.25), Color(0.91, 0.73, 0.64))
+
+	_menu_add_box(world, "ShopDoorFrame", Vector3(4.55, 1.48, -0.20), Vector3(1.65, 2.75, 0.22), Color(0.34, 0.21, 0.17))
+	_menu_add_box(world, "ShopDoor", Vector3(4.55, 1.42, -0.05), Vector3(1.30, 2.55, 0.12), Color(0.61, 0.35, 0.25))
+	_menu_add_box(world, "ShopDoorWindow", Vector3(4.55, 1.90, 0.025), Vector3(0.86, 1.15, 0.04), Color(0.97, 0.70, 0.45))
+	_menu_add_sphere(world, "DoorHandle", Vector3(5.02, 1.28, 0.11), 0.09, Color(0.94, 0.72, 0.38))
+
+	for side_x in [1.9, 7.25]:
+		_menu_add_box(world, "ShopWindowFrame", Vector3(side_x, 2.12, -0.20), Vector3(2.0, 2.05, 0.24), Color(0.36, 0.22, 0.18))
+		_menu_add_box(world, "ShopWindowGlass", Vector3(side_x, 2.12, -0.055), Vector3(1.73, 1.78, 0.05), Color(0.98, 0.74, 0.53))
+		_menu_add_box(world, "ShopWindowSill", Vector3(side_x, 1.06, -0.18), Vector3(2.25, 0.16, 0.38), Color(0.42, 0.25, 0.18))
+		for yarn_index in range(3):
+			var yarn_x := side_x - 0.53 + float(yarn_index) * 0.52
+			_menu_add_sphere(world, "WindowYarn_%d_%d" % [int(side_x), yarn_index], Vector3(yarn_x, 1.62, 0.08), 0.22, [Color(0.89, 0.42, 0.52), Color(0.94, 0.71, 0.38), Color(0.43, 0.69, 0.70)][yarn_index])
+
+	_menu_add_box(world, "AwningTop", Vector3(4.6, 3.22, 0.38), Vector3(8.8, 0.16, 1.1), Color(0.87, 0.48, 0.51))
+	for stripe_index in range(9):
+		var stripe_x := 0.55 + float(stripe_index) * 1.01
+		_menu_add_box(world, "AwningStripe_%02d" % stripe_index, Vector3(stripe_x, 3.13, 0.42), Vector3(0.48, 0.08, 1.12), Color(0.97, 0.82, 0.68))
+		_menu_add_box(world, "AwningValance_%02d" % stripe_index, Vector3(stripe_x, 2.99, 0.91), Vector3(0.49, 0.30, 0.16), Color(0.94, 0.57, 0.58) if stripe_index % 2 == 0 else Color(0.98, 0.85, 0.72))
+
+	_menu_add_box(world, "ShopSignBoard", Vector3(4.6, 4.16, 0.28), Vector3(5.6, 1.02, 0.22), Color(0.35, 0.20, 0.15))
+	var shop_sign := Label3D.new()
+	shop_sign.text = "МУР-МОТОК"
+	shop_sign.position = Vector3(4.6, 4.03, 0.42)
+	shop_sign.font_size = 68
+	shop_sign.outline_size = 10
+	shop_sign.modulate = Color(1.0, 0.86, 0.62)
+	shop_sign.outline_modulate = Color(0.18, 0.11, 0.09)
+	world.add_child(shop_sign)
+
+	var shop_subtitle := Label3D.new()
+	shop_subtitle.text = "ПРЯЖА • ИГРУШКИ • УЮТ"
+	shop_subtitle.position = Vector3(4.6, 3.55, 0.42)
+	shop_subtitle.font_size = 24
+	shop_subtitle.outline_size = 5
+	shop_subtitle.modulate = Color(1.0, 0.91, 0.78)
+	shop_subtitle.outline_modulate = Color(0.18, 0.11, 0.09)
+	world.add_child(shop_subtitle)
+
+	for light_x in [1.0, 8.1]:
+		var lamp := OmniLight3D.new()
+		lamp.position = Vector3(light_x, 3.05, 0.72)
+		lamp.light_color = Color(1.0, 0.64, 0.36)
+		lamp.light_energy = 1.5
+		lamp.omni_range = 5.5
+		world.add_child(lamp)
+		_menu_add_sphere(world, "ShopLamp", lamp.position, 0.19, Color(1.0, 0.79, 0.49))
+
+	# Garden trees, a bench, flower beds, and baskets of yarn.
+	_menu_add_tree(world, Vector3(-8.5, 0.0, -0.3), Color(0.33, 0.53, 0.38))
+	_menu_add_tree(world, Vector3(11.0, 0.0, 0.9), Color(0.40, 0.59, 0.38))
+	_menu_add_tree(world, Vector3(-11.0, 0.0, 7.5), Color(0.47, 0.59, 0.40))
+	_menu_add_box(world, "BenchSeat", Vector3(-6.5, 0.67, 4.0), Vector3(3.0, 0.22, 0.72), Color(0.47, 0.28, 0.20))
+	_menu_add_box(world, "BenchBack", Vector3(-6.5, 1.22, 4.31), Vector3(3.0, 0.9, 0.18), Color(0.53, 0.33, 0.24))
+	for leg_x in [-7.65, -5.35]:
+		_menu_add_box(world, "BenchLeg", Vector3(leg_x, 0.34, 4.0), Vector3(0.16, 0.68, 0.16), Color(0.25, 0.23, 0.23))
+
+	for bed_x in [-10.0, 9.8]:
+		_menu_add_box(world, "GardenPlanter", Vector3(bed_x, 0.25, 10.0), Vector3(3.1, 0.5, 1.5), Color(0.43, 0.29, 0.22))
+		for flower_index in range(7):
+			_menu_add_sphere(world, "GardenFlower", Vector3(bed_x - 1.2 + flower_index * 0.39, 0.68, 9.95), 0.16, [Color(0.94, 0.57, 0.65), Color(0.98, 0.80, 0.43), Color(0.82, 0.66, 0.84)][flower_index % 3])
+
+	for yarn_index in range(6):
+		var yarn_pos := Vector3(5.7 + float(yarn_index % 3) * 0.46, 0.58 + float(yarn_index / 3) * 0.36, 1.28)
+		_menu_add_sphere(world, "FrontYarn_%02d" % yarn_index, yarn_pos, 0.23, [Color(0.91, 0.43, 0.54), Color(0.94, 0.72, 0.39), Color(0.48, 0.69, 0.72)][yarn_index % 3])
+
+	_menu_add_cat(world, Vector3(-1.6, 0.0, 4.0), Color(0.84, 0.78, 0.68), Color(0.63, 0.42, 0.68), "Луна")
+	_menu_add_cat(world, Vector3(7.6, 0.0, 3.4), Color(0.91, 0.52, 0.32), Color(0.89, 0.60, 0.42), "Рыжик")
+	_menu_add_cat(world, Vector3(-6.5, 0.78, 4.0), Color(0.88, 0.72, 0.51), Color(0.72, 0.47, 0.70), "")
+
+
+func _menu_material(color: Color, roughness: float = 0.9, emission: float = 0.0) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.roughness = roughness
+	if emission > 0.0:
+		material.emission_enabled = true
+		material.emission = color
+		material.emission_energy_multiplier = emission
+	return material
+
+
+func _menu_add_box(parent: Node3D, object_name: String, position: Vector3, size: Vector3, color: Color, rotation: Vector3 = Vector3.ZERO) -> MeshInstance3D:
+	var mesh_instance := MeshInstance3D.new()
+	mesh_instance.name = object_name
+	mesh_instance.position = position
+	mesh_instance.rotation = rotation
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	mesh_instance.mesh = mesh
+	mesh_instance.material_override = _menu_material(color)
+	parent.add_child(mesh_instance)
+	return mesh_instance
+
+
+func _menu_add_sphere(parent: Node3D, object_name: String, position: Vector3, radius: float, color: Color) -> MeshInstance3D:
+	var mesh_instance := MeshInstance3D.new()
+	mesh_instance.name = object_name
+	mesh_instance.position = position
+	var mesh := SphereMesh.new()
+	mesh.radius = radius
+	mesh.height = radius * 2.0
+	mesh.radial_segments = 24
+	mesh.rings = 16
+	mesh_instance.mesh = mesh
+	mesh_instance.material_override = _menu_material(color)
+	parent.add_child(mesh_instance)
+	return mesh_instance
+
+
+func _menu_add_tree(parent: Node3D, position: Vector3, leaf_color: Color) -> void:
+	var trunk := MeshInstance3D.new()
+	trunk.position = position + Vector3(0.0, 1.25, 0.0)
+	var trunk_mesh := CylinderMesh.new()
+	trunk_mesh.top_radius = 0.20
+	trunk_mesh.bottom_radius = 0.32
+	trunk_mesh.height = 2.5
+	trunk.mesh = trunk_mesh
+	trunk.material_override = _menu_material(Color(0.34, 0.22, 0.17))
+	parent.add_child(trunk)
+	for offset in [Vector3(0.0, 3.0, 0.0), Vector3(-0.62, 2.65, 0.10), Vector3(0.60, 2.70, -0.12)]:
+		_menu_add_sphere(parent, "TreeCanopy", position + offset, 1.18, leaf_color)
+
+
+func _menu_add_cat(parent: Node3D, position: Vector3, fur_color: Color, scarf_color: Color, cat_name: String) -> void:
+	var cat := Node3D.new()
+	cat.name = "MenuCat_" + (cat_name if not cat_name.is_empty() else "Bench")
+	cat.position = position
+	parent.add_child(cat)
+	_menu_add_sphere(cat, "CatBody", Vector3(0.0, 0.43, 0.05), 0.47, fur_color)
+	_menu_add_sphere(cat, "CatHead", Vector3(0.0, 0.98, -0.19), 0.36, fur_color)
+	_menu_add_sphere(cat, "CatScarf", Vector3(0.0, 0.63, 0.03), 0.33, scarf_color)
+	for side in [-1.0, 1.0]:
+		var ear := MeshInstance3D.new()
+		var ear_mesh := CylinderMesh.new()
+		ear_mesh.top_radius = 0.015
+		ear_mesh.bottom_radius = 0.12
+		ear_mesh.height = 0.26
+		ear.mesh = ear_mesh
+		ear.position = Vector3(side * 0.22, 1.28, -0.19)
+		ear.rotation.z = side * deg_to_rad(-12.0)
+		ear.material_override = _menu_material(fur_color)
+		cat.add_child(ear)
+		_menu_add_sphere(cat, "CatEye", Vector3(side * 0.13, 1.00, -0.52), 0.035, Color(0.18, 0.14, 0.14))
+	_menu_add_sphere(cat, "CatNose", Vector3(0.0, 0.88, -0.535), 0.04, Color(0.92, 0.55, 0.63))
+	var tail := MeshInstance3D.new()
+	var tail_mesh := CapsuleMesh.new()
+	tail_mesh.radius = 0.10
+	tail_mesh.height = 0.84
+	tail.mesh = tail_mesh
+	tail.position = Vector3(0.42, 0.42, 0.28)
+	tail.rotation.z = deg_to_rad(-38.0)
+	tail.material_override = _menu_material(fur_color)
+	cat.add_child(tail)
+	if not cat_name.is_empty():
+		var name_label := Label3D.new()
+		name_label.text = cat_name
+		name_label.position = Vector3(0.0, 1.65, 0.0)
+		name_label.font_size = 22
+		name_label.outline_size = 5
+		name_label.modulate = Color(1.0, 0.91, 0.77)
+		name_label.outline_modulate = Color(0.20, 0.13, 0.12)
+		cat.add_child(name_label)
 
 
 func _make_slot_style() -> StyleBoxFlat:
