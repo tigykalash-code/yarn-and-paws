@@ -190,6 +190,44 @@ func _create_first_person_crochet_hook() -> void:
 	hook_tip.scale = Vector3(0.75, 1.2, 0.75)
 	hook_tip.material_override = hook_material
 	tool_rig.add_child(hook_tip)
+	var collar := MeshInstance3D.new()
+	collar.name = "CrochetHookCollar"
+	var collar_mesh := TorusMesh.new()
+	collar_mesh.inner_radius = 0.022
+	collar_mesh.outer_radius = 0.034
+	collar_mesh.ring_segments = 8
+	collar_mesh.rings = 6
+	collar.mesh = collar_mesh
+	collar.position = Vector3(0.255, 0.13, -0.12)
+	collar.rotation.x = deg_to_rad(90.0)
+	collar.material_override = hook_material
+	tool_rig.add_child(collar)
+	set_crochet_hook_upgrade(false, false)
+
+
+func set_crochet_hook_upgrade(has_precision: bool, has_gold: bool) -> void:
+	var hook := tool_rig.get_node_or_null("WoodenCrochetHook") as MeshInstance3D if tool_rig != null else null
+	var hook_tip := tool_rig.get_node_or_null("CrochetHookTip") as MeshInstance3D if tool_rig != null else null
+	var collar := tool_rig.get_node_or_null("CrochetHookCollar") as MeshInstance3D if tool_rig != null else null
+	var material := StandardMaterial3D.new()
+	if has_gold:
+		material.albedo_color = Color(1.0, 0.72, 0.18)
+		material.metallic = 0.95
+		material.roughness = 0.2
+	elif has_precision:
+		material.albedo_color = Color(0.64, 0.70, 0.77)
+		material.metallic = 0.86
+		material.roughness = 0.26
+	else:
+		material.albedo_color = Color(0.75, 0.43, 0.22)
+		material.metallic = 0.0
+		material.roughness = 0.82
+	if hook != null:
+		hook.material_override = material
+	if hook_tip != null:
+		hook_tip.material_override = material
+	if collar != null:
+		collar.material_override = material
 
 
 func play_crochet_action() -> void:
