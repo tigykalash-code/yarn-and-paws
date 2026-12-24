@@ -1894,7 +1894,8 @@ func _finish_crafted_toy() -> void:
 		"recipe_id": str(selected_craft_recipe.get("id", "plush_cat")),
 		"color": selected_craft_color,
 		"quality": quality,
-		"visual_id": visual_id
+		"visual_id": visual_id,
+		"display_slot": _get_next_available_display_slot()
 	}
 	crafted_toys.append(toy_data)
 	_spawn_crafted_toy(selected_craft_color, quality, str(toy_data.name), str(toy_data.recipe_id), visual_id)
@@ -2549,15 +2550,27 @@ func _quality_rank(quality: String) -> int:
 			return 0
 
 
+func _get_next_available_display_slot() -> int:
+	var used_slots: Dictionary = {}
+	for toy in crafted_toys:
+		var slot := int(toy.get("display_slot", -1))
+		if slot >= 0 and slot < MAX_DISPLAY_TOYS:
+			used_slots[slot] = true
+	for slot in range(MAX_DISPLAY_TOYS):
+		if not used_slots.has(slot):
+			return slot
+	return -1
+
+
 func _get_toy_display_position(visual_id: String) -> Vector3:
 	var slot_index := -1
 	for index in range(crafted_toys.size()):
 		if str(crafted_toys[index].get("visual_id", "")) == visual_id:
-			slot_index = index
+			slot_index = int(crafted_toys[index].get("display_slot", index))
 			break
 	if slot_index < 0:
 		slot_index = get_tree().get_nodes_in_group("crafted_toys").size()
-	slot_index = posmod(slot_index, MAX_DISPLAY_TOYS)
+	slot_index = clampi(slot_index, 0, MAX_DISPLAY_TOYS - 1)
 	var column := slot_index % 4
 	var row := int(slot_index / 4)
 	return Vector3(3.48 + float(column) * 0.81, 1.12, -1.86 + float(row) * 0.81)
@@ -3121,13 +3134,24 @@ func _restore_crafted_toys() -> void:
 	for node in get_tree().get_nodes_in_group("crafted_toys"):
 		node.remove_from_group("crafted_toys")
 		node.queue_free()
+	var used_display_slots: Dictionary = {}
 	for index in range(crafted_toys.size()):
 		var toy: Dictionary = crafted_toys[index]
+		var display_slot := int(toy.get("display_slot", -1))
+		if display_slot < 0 or display_slot >= MAX_DISPLAY_TOYS or used_display_slots.has(display_slot):
+			display_slot = 0
+			while display_slot < MAX_DISPLAY_TOYS and used_display_slots.has(display_slot):
+				display_slot += 1
+		if display_slot >= MAX_DISPLAY_TOYS:
+			push_warning("Finished-toy display is full; extra saved toys cannot be placed.")
+			continue
+		toy["display_slot"] = display_slot
+		used_display_slots[display_slot] = true
 		var visual_id := str(toy.get("visual_id", ""))
 		if visual_id.is_empty():
 			visual_id = "restored_%06d" % index
 			toy["visual_id"] = visual_id
-			crafted_toys[index] = toy
+		crafted_toys[index] = toy
 		_spawn_crafted_toy(
 			str(toy.get("color", "e88da8")),
 			str(toy.get("quality", "Простое")),
