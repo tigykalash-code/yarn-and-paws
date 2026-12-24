@@ -5,23 +5,29 @@ var customer_name: String = "Луна"
 var fur_color: Color = Color(0.88, 0.73, 0.56)
 var preferred_recipe_id: String = "plush_cat"
 var preferred_recipe_name: String = "Вязаный котик"
+var required_quality: String = "Отличное"
 var idle_time: float = 0.0
 var wander_target: Vector3 = Vector3(-1.45, 0.0, 16.0)
 var wander_pause: float = 0.0
 var walk_speed: float = 0.72
 
 
-func configure(owner: Node, display_name: String, color: Color, recipe_id: String = "plush_cat", recipe_name: String = "Вязаный котик") -> void:
+func configure(owner: Node, display_name: String, color: Color, recipe_id: String = "plush_cat", recipe_name: String = "Вязаный котик", quality: String = "Отличное") -> void:
 	shop_owner = owner
 	customer_name = display_name
 	fur_color = color
 	preferred_recipe_id = recipe_id
 	preferred_recipe_name = recipe_name
+	required_quality = quality
 	wander_target = Vector3(randf_range(-7.0, 7.0), 0.0, randf_range(15.0, 36.0))
 
 
+func get_order_description() -> String:
+	return "%s — качество не ниже «%s»" % [preferred_recipe_name, required_quality]
+
+
 func get_interaction_text() -> String:
-	return "ПКМ — предложить «%s» котику %s" % [preferred_recipe_name, customer_name]
+	return "ПКМ — заказ: %s" % get_order_description()
 
 
 func interact() -> String:
