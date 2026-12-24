@@ -39,7 +39,7 @@ const YARN_LAYER_WIDTHS: Array[int] = [15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4,
 const YARN_LAYER_DEPTHS: Array[int] = [9, 9, 8, 8, 7, 7, 6, 5, 4, 4, 3, 2, 1, 1, 1, 1, 1]
 const MAX_DISPLAY_TOYS: int = 12
 const BASE_INVENTORY_CAPACITY: int = 3
-const MAX_INVENTORY_UPGRADE_LEVEL: int = 4
+const MAX_INVENTORY_UPGRADE_LEVEL: int = 15
 const CRAFT_RECIPES: Array[Dictionary] = [
 	{"id": "plush_cat", "name": "Вязаный котик", "yarn_cost": 2, "loops": 10, "base_price": 10, "unlock_level": 0},
 	{"id": "star_charm", "name": "Звёздочка-брелок", "yarn_cost": 1, "loops": 10, "base_price": 5, "unlock_level": 1},
@@ -53,6 +53,10 @@ const CRAFT_RECIPES: Array[Dictionary] = [
 const ORDER_QUEUE_CAPACITY: int = 3
 const CUSTOMER_WAIT_TIME: float = 60.0
 const CUSTOMER_WARNING_TIME: float = 20.0
+const SHOP_SHELF_SCRIPT: Script = preload("res://scripts/shop_shelf.gd")
+const SETTINGS_PATH: String = "user://yarn_and_paws_settings.cfg"
+const INVENTORY_UPGRADE_COSTS: Array[int] = [25, 40, 60, 85, 110, 140, 175, 215, 260, 310, 365, 425, 490, 560, 635]
+const INVENTORY_UPGRADE_REPUTATION_COSTS: Array[int] = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
 var main_menu_panel: Control
 var continue_button: Button
 var menu_notice_label: Label
@@ -77,6 +81,9 @@ var inventory_upgrade_level: int = 0
 var workshop_level: int = 0
 var shop_upgrades_open: bool = false
 var shop_upgrades_panel: PanelContainer
+var settings_panel: PanelContainer
+var settings_mode_label: Label
+var window_style: String = "borderless"
 var developer_panel: PanelContainer
 var developer_panel_body: Label
 var developer_mode_open: bool = false
@@ -112,6 +119,7 @@ var yarn_inventory: Array[Dictionary] = []
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_load_settings()
 	_setup_input_map()
 	_build_environment()
 	_build_workshop()
@@ -133,7 +141,6 @@ func _setup_input_map() -> void:
 	_register_key_action("crouch", KEY_CTRL)
 	_register_key_action("inventory", KEY_E)
 	_register_key_action("pause", KEY_ESCAPE)
-	_register_key_action("shop_upgrades", KEY_U)
 	_register_key_action("developer_mode", KEY_F3)
 	_register_mouse_action("interact_mouse", MOUSE_BUTTON_RIGHT)
 
@@ -198,9 +205,9 @@ func _build_workshop() -> void:
 	_add_box(self, "Back wall right", Vector3(5.35, 2.25, -7), Vector3(7.3, 4.5, 0.35), Color(0.94, 0.84, 0.75))
 	_add_box(self, "Back wall above door", Vector3(0, 4.1, -7), Vector3(3.4, 0.8, 0.35), Color(0.94, 0.84, 0.75))
 	_add_warehouse_door()
-	_add_box(self, "Door frame left", Vector3(-1.58, 1.65, -6.76), Vector3(0.18, 3.35, 0.38), Color(0.36, 0.22, 0.18))
-	_add_box(self, "Door frame right", Vector3(1.58, 1.65, -6.76), Vector3(0.18, 3.35, 0.38), Color(0.36, 0.22, 0.18))
-	_add_box(self, "Door frame top", Vector3(0, 3.32, -6.76), Vector3(3.35, 0.18, 0.38), Color(0.36, 0.22, 0.18))
+	_add_box(self, "Door frame left", Vector3(-1.58, 1.65, -7.35), Vector3(0.18, 3.35, 0.38), Color(0.36, 0.22, 0.18))
+	_add_box(self, "Door frame right", Vector3(1.58, 1.65, -7.35), Vector3(0.18, 3.35, 0.38), Color(0.36, 0.22, 0.18))
+	_add_box(self, "Door frame top", Vector3(0, 3.32, -7.35), Vector3(3.35, 0.18, 0.38), Color(0.36, 0.22, 0.18))
 
 	var sign := Label3D.new()
 	sign.text = "МУР-МОТОК"
@@ -225,14 +232,42 @@ func _build_workshop() -> void:
 	_build_crochet_hook()
 	_build_toy_display_table()
 
-	_add_box(self, "Shelf support", Vector3(8.15, 1.85, -1.0), Vector3(0.45, 3.3, 3.8), Color(0.55, 0.35, 0.25))
+	# Storage shelf pushed against the wall; the front edge acts as the upgrade counter.
+	_add_box(self, "Shelf support", Vector3(8.55, 1.85, -1.0), Vector3(0.45, 3.3, 3.8), Color(0.55, 0.35, 0.25))
 	for shelf_y in [0.75, 1.85, 2.95]:
-		_add_box(self, "Shelf board", Vector3(7.72, shelf_y, -1.0), Vector3(1.05, 0.13, 3.8), Color(0.69, 0.47, 0.32))
-	_add_yarn_decoration(Vector3(7.55, 1.2, -2.25), 0.34, Color(0.92, 0.44, 0.47))
-	_add_yarn_decoration(Vector3(7.55, 1.22, -1.35), 0.34, Color(0.95, 0.72, 0.38))
-	_add_yarn_decoration(Vector3(7.55, 1.2, -0.45), 0.34, Color(0.45, 0.68, 0.69))
-	_add_yarn_decoration(Vector3(7.55, 2.3, -1.95), 0.34, Color(0.68, 0.56, 0.77))
-	_add_yarn_decoration(Vector3(7.55, 2.3, -0.95), 0.34, Color(0.94, 0.83, 0.72))
+		_add_box(self, "Shelf board", Vector3(8.25, shelf_y, -1.0), Vector3(1.05, 0.13, 3.8), Color(0.69, 0.47, 0.32))
+	_add_yarn_decoration(Vector3(7.95, 1.2, -2.25), 0.30, Color(0.92, 0.44, 0.47))
+	_add_yarn_decoration(Vector3(7.95, 1.22, -1.35), 0.30, Color(0.95, 0.72, 0.38))
+	_add_yarn_decoration(Vector3(7.95, 1.2, -0.45), 0.30, Color(0.45, 0.68, 0.69))
+	_add_yarn_decoration(Vector3(7.95, 2.3, -1.95), 0.30, Color(0.68, 0.56, 0.77))
+	_add_yarn_decoration(Vector3(7.95, 2.3, -0.95), 0.30, Color(0.94, 0.83, 0.72))
+	_add_box(self, "UpgradeShelfSignBoard", Vector3(7.50, 3.72, -1.0), Vector3(0.14, 0.72, 2.6), Color(0.39, 0.25, 0.19))
+	var upgrade_sign := Label3D.new()
+	upgrade_sign.name = "UpgradeShelfSign"
+	upgrade_sign.text = "УЛУЧШЕНИЯ"
+	upgrade_sign.position = Vector3(7.39, 3.72, -1.0)
+	upgrade_sign.rotation.y = PI * 0.5
+	upgrade_sign.font_size = 34
+	upgrade_sign.outline_size = 6
+	upgrade_sign.modulate = Color(1.0, 0.87, 0.62)
+	upgrade_sign.outline_modulate = Color(0.22, 0.13, 0.10)
+	add_child(upgrade_sign)
+	var upgrade_shelf := Area3D.new()
+	upgrade_shelf.name = "UpgradeShelfInteractable"
+	upgrade_shelf.set_script(SHOP_SHELF_SCRIPT)
+	upgrade_shelf.set("shop_owner", self)
+	upgrade_shelf.position = Vector3(7.32, 1.55, -1.0)
+	upgrade_shelf.collision_layer = 2
+	upgrade_shelf.collision_mask = 0
+	upgrade_shelf.monitoring = false
+	upgrade_shelf.monitorable = true
+	var upgrade_shape := CollisionShape3D.new()
+	var upgrade_box := BoxShape3D.new()
+	upgrade_box.size = Vector3(0.72, 2.6, 3.5)
+	upgrade_shape.shape = upgrade_box
+	upgrade_shelf.add_child(upgrade_shape)
+	upgrade_shelf.add_to_group("interactable")
+	add_child(upgrade_shelf)
 
 	var mirror := _add_box(self, "Workshop mirror", Vector3(-8.72, 1.72, -1.6), Vector3(0.13, 2.55, 1.45), Color(0.48, 0.68, 0.73))
 	mirror.set_script(MIRROR_SCRIPT)
@@ -245,9 +280,9 @@ func _build_workshop() -> void:
 	_add_box(self, "Storage cabinet", Vector3(-5.9, 0.72, 3.7), Vector3(2.1, 1.45, 0.8), Color(0.71, 0.52, 0.39))
 	_add_box(self, "Cabinet top", Vector3(-5.9, 1.48, 3.7), Vector3(2.2, 0.12, 0.9), Color(0.83, 0.66, 0.49))
 	_add_box(self, "Welcome rug", Vector3(0, 0.015, 4.6), Vector3(4.2, 0.04, 1.25), Color(0.78, 0.55, 0.58))
-	_add_yarn_decoration(Vector3(-0.8, 1.32, -1.0), 0.19, Color(0.95, 0.74, 0.39))
-	_add_yarn_decoration(Vector3(-0.35, 1.32, -1.0), 0.19, Color(0.47, 0.69, 0.68))
-	_add_yarn_decoration(Vector3(0.1, 1.32, -1.0), 0.19, Color(0.86, 0.55, 0.63))
+	_add_yarn_decoration(Vector3(-0.8, 1.35, -1.0), 0.19, Color(0.95, 0.74, 0.39))
+	_add_yarn_decoration(Vector3(-0.35, 1.35, -1.0), 0.19, Color(0.47, 0.69, 0.68))
+	_add_yarn_decoration(Vector3(0.1, 1.35, -1.0), 0.19, Color(0.86, 0.55, 0.63))
 
 
 func _build_toy_display_table() -> void:
@@ -272,7 +307,7 @@ func _build_toy_display_table() -> void:
 func _build_crochet_lamp() -> void:
 	var lamp := Node3D.new()
 	lamp.name = "CrochetLamp"
-	lamp.position = Vector3(-1.30, 1.13, -1.02)
+	lamp.position = Vector3(-1.30, 1.15, -1.02)
 	add_child(lamp)
 	var metal_material := StandardMaterial3D.new()
 	metal_material.albedo_color = Color(0.34, 0.36, 0.39)
@@ -350,7 +385,7 @@ func _build_crochet_lamp() -> void:
 	var light := SpotLight3D.new()
 	light.name = "WorkLight"
 	light.position = Vector3(0.25, 0.46, -0.06)
-	light.rotation.x = deg_to_rad(-90.0)
+	light.rotation.x = deg_to_rad(90.0)
 	light.light_color = Color(1.0, 0.79, 0.53)
 	light.light_energy = 1.55
 	light.spot_range = 3.2
@@ -424,12 +459,14 @@ func _update_crochet_hook_visual() -> void:
 		var part := hook.get_node_or_null(part_name) as MeshInstance3D
 		if part != null:
 			part.material_override = material
+	if player != null and player.has_method("set_crochet_hook_upgrade"):
+		player.call("set_crochet_hook_upgrade", has_precision_hook, has_gold_hook)
 
 
 func _add_warehouse_door() -> void:
 	var door := StaticBody3D.new()
 	door.name = "WarehouseDoor"
-	door.position = Vector3(-1.4, 0.0, -6.78)
+	door.position = Vector3(-1.4, 0.0, -7.35)
 	door.process_mode = Node.PROCESS_MODE_PAUSABLE
 	door.set_script(WAREHOUSE_DOOR_SCRIPT)
 	door.add_to_group("interactable")
@@ -476,9 +513,9 @@ func _build_warehouse() -> void:
 	_add_box(self, "Warehouse right wall", Vector3(10.5, 3.7, -18.5), Vector3(0.35, 7.4, 24), Color(0.66, 0.65, 0.61))
 	_add_box(self, "Warehouse rear wall", Vector3(0, 3.7, -30.5), Vector3(21, 7.4, 0.35), Color(0.66, 0.65, 0.61))
 	# Close the hangar entrance wall around the existing doorway. The center stays open for the hinged door.
-	_add_box(self, "Warehouse front wall left", Vector3(-5.95, 3.7, -6.5), Vector3(9.1, 7.4, 0.35), Color(0.66, 0.65, 0.61))
-	_add_box(self, "Warehouse front wall right", Vector3(5.95, 3.7, -6.5), Vector3(9.1, 7.4, 0.35), Color(0.66, 0.65, 0.61))
-	_add_box(self, "Warehouse front lintel", Vector3(0, 6.95, -6.5), Vector3(3.5, 0.9, 0.35), Color(0.66, 0.65, 0.61))
+	_add_box(self, "Warehouse front wall left", Vector3(-5.95, 3.7, -7.35), Vector3(9.1, 7.4, 0.35), Color(0.66, 0.65, 0.61))
+	_add_box(self, "Warehouse front wall right", Vector3(5.95, 3.7, -7.35), Vector3(9.1, 7.4, 0.35), Color(0.66, 0.65, 0.61))
+	_add_box(self, "Warehouse front lintel", Vector3(0, 6.95, -7.35), Vector3(3.5, 0.9, 0.35), Color(0.66, 0.65, 0.61))
 	_add_box(self, "Warehouse roof", Vector3(0, 7.5, -18.5), Vector3(21, 0.3, 24), Color(0.55, 0.56, 0.55))
 
 	# Roof beams give the hangar a recognizable industrial silhouette.
@@ -743,19 +780,28 @@ func _spawn_yarn_mountain(collected_indices: Array = [], active_physics_balls: A
 		positions[YARN_PILE_VISIBLE_COUNT - 1] = mountain_center + Vector3(0.0, 7.1, 0.0)
 		yarn_colors[YARN_PILE_VISIBLE_COUNT - 1] = colors[0]
 	else:
-		for layer in range(YARN_LAYER_WIDTHS.size()):
-			var width := YARN_LAYER_WIDTHS[layer]
-			var depth := YARN_LAYER_DEPTHS[layer]
-			for row in range(depth):
-				for column in range(width):
-					var base_position := mountain_center + Vector3(
-						(float(column) - float(width - 1) * 0.5) * 0.46 + rng.randf_range(-0.025, 0.025),
-						0.24 + float(layer) * 0.43,
-						(float(row) - float(depth - 1) * 0.5) * 0.46 + rng.randf_range(-0.025, 0.025)
-					)
-					for micro_offset in micro_offsets:
-						positions.append(base_position + micro_offset + Vector3(rng.randf_range(-0.009, 0.009), rng.randf_range(-0.008, 0.008), rng.randf_range(-0.009, 0.009)))
-						yarn_colors.append(colors[rng.randi_range(0, colors.size() - 1)])
+		# Loose, overlapping clusters make a rounded pile with an uneven silhouette.
+		for clump_index in range(YARN_PILE_BALL_COUNT):
+			var base_position: Vector3
+			if clump_index == 0:
+				base_position = mountain_center + Vector3(0.0, 6.92, 0.0)
+			else:
+				var radial := sqrt(rng.randf())
+				var angle := rng.randf_range(0.0, TAU)
+				var nx := cos(angle) * radial
+				var nz := sin(angle) * radial
+				var x := nx * 4.0 + rng.randf_range(-0.14, 0.14)
+				var z := nz * 3.0 + rng.randf_range(-0.14, 0.14)
+				var mound_profile := pow(maxf(0.0, 1.0 - radial * radial), 0.68)
+				var lumpy_peaks := 0.48 * exp(-pow((x - 1.45) / 1.15, 2.0) - pow((z + 0.55) / 1.0, 2.0))
+				lumpy_peaks += 0.36 * exp(-pow((x + 1.8) / 1.1, 2.0) - pow((z - 0.7) / 1.0, 2.0))
+				var surface_height := 6.65 * mound_profile + lumpy_peaks
+				var fill_depth := pow(rng.randf(), 0.82)
+				base_position = mountain_center + Vector3(x, 0.20 + surface_height * fill_depth + rng.randf_range(-0.12, 0.12), z)
+			for micro_offset in micro_offsets:
+				var loose_offset := Vector3(rng.randf_range(-0.07, 0.07), rng.randf_range(-0.045, 0.045), rng.randf_range(-0.07, 0.07))
+				positions.append(base_position + micro_offset + loose_offset)
+				yarn_colors.append(colors[rng.randi_range(0, colors.size() - 1)])
 	var pile := Area3D.new()
 	pile.name = "YarnPileMultiMesh"
 	pile.process_mode = Node.PROCESS_MODE_PAUSABLE
@@ -764,8 +810,7 @@ func _spawn_yarn_mountain(collected_indices: Array = [], active_physics_balls: A
 	add_child(pile)
 	pile.call("configure", self, positions, yarn_colors, collected_indices, active_physics_balls)
 
-	# A single convex collision shell gives the mountain a climbable sloped surface.
-	# Individual balls are enabled only around the player, keeping physics lightweight.
+	# A rounded multi-ring hull follows the loose heap without a sharp pyramid peak.
 	var hull := StaticBody3D.new()
 	hull.name = "YarnMountainPhysicsHull"
 	hull.position = mountain_center
@@ -773,13 +818,23 @@ func _spawn_yarn_mountain(collected_indices: Array = [], active_physics_balls: A
 	hull.collision_mask = 1
 	var hull_collision := CollisionShape3D.new()
 	var hull_shape := ConvexPolygonShape3D.new()
-	hull_shape.points = PackedVector3Array([
-		Vector3(-3.8, 0.0, -2.2),
-		Vector3(3.8, 0.0, -2.2),
-		Vector3(3.8, 0.0, 2.2),
-		Vector3(-3.8, 0.0, 2.2),
-		Vector3(0.0, 7.15, 0.0)
-	])
+	var hull_points := PackedVector3Array()
+	var hull_rings: Array[Dictionary] = [
+		{"y": 0.0, "rx": 3.95, "rz": 2.95},
+		{"y": 0.8, "rx": 4.15, "rz": 3.05},
+		{"y": 2.0, "rx": 3.75, "rz": 2.85},
+		{"y": 3.4, "rx": 3.05, "rz": 2.35},
+		{"y": 4.8, "rx": 2.05, "rz": 1.7},
+		{"y": 5.9, "rx": 1.15, "rz": 1.05},
+		{"y": 6.85, "rx": 0.28, "rz": 0.30}
+	]
+	for ring_index in range(hull_rings.size()):
+		var ring: Dictionary = hull_rings[ring_index]
+		for point_index in range(12):
+			var angle := TAU * float(point_index) / 12.0
+			var wobble := 1.0 + sin(angle * 3.0 + float(ring_index) * 0.8) * 0.045
+			hull_points.append(Vector3(cos(angle) * float(ring.rx) * wobble, float(ring.y), sin(angle) * float(ring.rz) * wobble))
+	hull_shape.points = hull_points
 	hull_collision.shape = hull_shape
 	hull.add_child(hull_collision)
 	add_child(hull)
@@ -950,12 +1005,6 @@ func _build_hud() -> void:
 	inventory_text_label = inventory_panel.get_node("Content/PanelBody") as Label
 	inventory_text_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	inventory_text_label.add_theme_font_size_override("font_size", 15)
-	inventory_upgrade_button = Button.new()
-	inventory_upgrade_button.custom_minimum_size = Vector2(400, 42)
-	inventory_upgrade_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	inventory_upgrade_button.pressed.connect(_purchase_shop_upgrade.bind("inventory"))
-	inventory_content.add_child(inventory_upgrade_button)
-
 	inventory_slots = GridContainer.new()
 	inventory_slots.name = "YarnSlots"
 	inventory_slots.columns = 4
@@ -1132,7 +1181,7 @@ func _build_hud() -> void:
 	)
 	pause_box.add_child(quit_button)
 
-	shop_upgrades_panel = _make_panel(canvas, "УЛУЧШЕНИЯ МАСТЕРСКОЙ", "Каждая покупка расходует монеты и репутацию. Новые уровни открывают схемы вязания.", Vector2(610, 690))
+	shop_upgrades_panel = _make_panel(canvas, "МАГАЗИН НА ПОЛКЕ", "Подойди к вывеске «УЛУЧШЕНИЯ» и нажми ПКМ, чтобы открыть покупки.", Vector2(610, 690))
 	var upgrades_content := shop_upgrades_panel.get_node("Content") as VBoxContainer
 	var upgrades_hint := Label.new()
 	upgrades_hint.text = "Улучшай инструменты, увеличивай рюкзак и развивай мастерскую, чтобы открывать новые схемы."
@@ -1170,6 +1219,11 @@ func _build_hud() -> void:
 	workshop_upgrade_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	workshop_upgrade_button.pressed.connect(_purchase_shop_upgrade.bind("workshop"))
 	upgrades_content.add_child(workshop_upgrade_button)
+	inventory_upgrade_button = Button.new()
+	inventory_upgrade_button.custom_minimum_size = Vector2(470, 48)
+	inventory_upgrade_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	inventory_upgrade_button.pressed.connect(_purchase_shop_upgrade.bind("inventory"))
+	upgrades_content.add_child(inventory_upgrade_button)
 	var close_upgrades_button := Button.new()
 	close_upgrades_button.text = "Закрыть (U / Esc)"
 	close_upgrades_button.custom_minimum_size = Vector2(340, 40)
@@ -1578,10 +1632,98 @@ func _menu_add_cat(parent: Node3D, position: Vector3, fur_color: Color, scarf_co
 		cat.add_child(name_label)
 
 
-func _show_settings_placeholder() -> void:
-	menu_notice_label.text = "Настройки управления и графики добавим следующим обновлением."
-	menu_notice_label.visible = true
+func _load_settings() -> void:
+	var settings := ConfigFile.new()
+	if settings.load(SETTINGS_PATH) == OK:
+		window_style = str(settings.get_value("display", "window_style", "borderless"))
+	else:
+		window_style = "borderless"
+	_apply_window_style(window_style, false)
 
+
+func _apply_window_style(style: String, save_setting: bool = true) -> void:
+	window_style = "windowed" if style == "windowed" else "borderless"
+	if not OS.has_environment("YARN_AND_PAWS_SMOKE_TEST") and DisplayServer.get_name() != "headless":
+		if window_style == "borderless":
+			DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, true)
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+		else:
+			DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, false)
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_MAXIMIZED)
+	if save_setting:
+		var settings := ConfigFile.new()
+		settings.set_value("display", "window_style", window_style)
+		var save_error := settings.save(SETTINGS_PATH)
+		if save_error != OK:
+			push_warning("Не удалось сохранить настройки окна: %s" % save_error)
+	_update_settings_ui()
+
+
+func _show_settings_placeholder() -> void:
+	var menu_card := main_menu_panel.get_node_or_null("MenuCard") as Control
+	if menu_card != null:
+		menu_card.visible = false
+	if settings_panel == null:
+		settings_panel = PanelContainer.new()
+		settings_panel.name = "SettingsPanel"
+		settings_panel.set_anchors_preset(Control.PRESET_CENTER)
+		settings_panel.position = Vector2(-250, -175)
+		settings_panel.custom_minimum_size = Vector2(500, 350)
+		settings_panel.add_theme_stylebox_override("panel", _make_panel_style())
+		main_menu_panel.add_child(settings_panel)
+		var settings_box := VBoxContainer.new()
+		settings_box.name = "SettingsContent"
+		settings_box.add_theme_constant_override("separation", 18)
+		settings_panel.add_child(settings_box)
+		var title := Label.new()
+		title.text = "НАСТРОЙКИ ОКНА"
+		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		title.add_theme_font_size_override("font_size", 28)
+		settings_box.add_child(title)
+		settings_mode_label = Label.new()
+		settings_mode_label.name = "CurrentWindowMode"
+		settings_mode_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		settings_mode_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		settings_box.add_child(settings_mode_label)
+		var borderless_button := Button.new()
+		borderless_button.name = "BorderlessButton"
+		borderless_button.text = "Полный экран без рамок"
+		borderless_button.custom_minimum_size = Vector2(410, 48)
+		borderless_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		borderless_button.pressed.connect(_apply_window_style.bind("borderless"))
+		settings_box.add_child(borderless_button)
+		var windowed_button := Button.new()
+		windowed_button.name = "WindowedButton"
+		windowed_button.text = "Большое окно с рамками"
+		windowed_button.custom_minimum_size = Vector2(410, 48)
+		windowed_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		windowed_button.pressed.connect(_apply_window_style.bind("windowed"))
+		settings_box.add_child(windowed_button)
+		var back_button := Button.new()
+		back_button.text = "Назад"
+		back_button.custom_minimum_size = Vector2(250, 42)
+		back_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		back_button.pressed.connect(func() -> void:
+			settings_panel.visible = false
+			if menu_card != null:
+				menu_card.visible = true
+		)
+		settings_box.add_child(back_button)
+	settings_panel.visible = true
+	_update_settings_ui()
+
+
+func _update_settings_ui() -> void:
+	if settings_panel == null:
+		return
+	if settings_mode_label != null:
+		settings_mode_label.text = "Выбран режим: %s" % ("полный экран без рамок" if window_style == "borderless" else "большое окно с рамками")
+	var borderless_button := settings_panel.get_node_or_null("SettingsContent/BorderlessButton") as Button
+	var windowed_button := settings_panel.get_node_or_null("SettingsContent/WindowedButton") as Button
+	if borderless_button != null:
+		borderless_button.text = "Полный экран без рамок ✓" if window_style == "borderless" else "Полный экран без рамок"
+	if windowed_button != null:
+		windowed_button.text = "Большое окно с рамками ✓" if window_style == "windowed" else "Большое окно с рамками"
 
 func _show_character_editor_placeholder() -> void:
 	menu_notice_label.text = "Редактор персонажа откроется при взаимодействии с зеркалом мастерской."
@@ -1670,11 +1812,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		return
 
-	if event.is_action_pressed("shop_upgrades") and not event.is_echo() and not get_tree().paused:
-		_toggle_shop_upgrades()
-		get_viewport().set_input_as_handled()
-		return
-
 	if event.is_action_pressed("pause") and not event.is_echo():
 		if inventory_open:
 			_toggle_inventory()
@@ -1748,21 +1885,12 @@ func _developer_refill_yarn() -> void:
 		if developer_panel_body != null:
 			developer_panel_body.text = "Рюкзак уже заполнен."
 		return
-	var color_key := "e88da8"
-	var found := false
-	for entry in yarn_inventory:
-		if str(entry.get("color", "")) == color_key:
-			entry["count"] = int(entry.get("count", 0)) + free_space
-			found = true
-			break
-	if not found:
-		yarn_inventory.append({"color": color_key, "count": free_space})
+	_store_yarn_color("e88da8", free_space)
 	_update_inventory_ui()
 	_refresh_crafting_options()
 	_save_game()
 	if developer_panel_body != null:
 		developer_panel_body.text = "Рюкзак заполнен: %d/%d мотков." % [_get_inventory_total(), _get_inventory_capacity()]
-
 
 func _developer_test_customer_timeout() -> void:
 	if active_customer == null or not is_instance_valid(active_customer):
@@ -1786,6 +1914,13 @@ func _developer_spawn_customer() -> void:
 	_update_customer_timer_display()
 	if developer_panel_body != null:
 		developer_panel_body.text = "Следующий котик вызван в сад."
+
+
+func _open_shop_shelf() -> void:
+	if crafting_open or in_main_menu or get_tree().paused:
+		return
+	if not shop_upgrades_open:
+		_toggle_shop_upgrades()
 
 
 func _toggle_shop_upgrades() -> void:
@@ -1870,9 +2005,13 @@ func _refresh_crafting_options() -> void:
 	var previous_color := selected_craft_color
 	craft_yarn_option.clear()
 	var selected_index := -1
+	var color_totals: Dictionary = {}
 	for entry in yarn_inventory:
-		var color_key := str(entry.get("color", "ffffff")).trim_prefix("#")
-		var count := int(entry.get("count", 0))
+		for color_key in _get_stack_colors(entry):
+			color_totals[color_key] = int(color_totals.get(color_key, 0)) + 1
+	for raw_color_key in color_totals.keys():
+		var color_key := str(raw_color_key)
+		var count := int(color_totals[raw_color_key])
 		var display_color := Color.from_string("#" + color_key, Color.WHITE)
 		var color_name := "цвет #%s" % color_key.to_upper()
 		if display_color.r > 0.75 and display_color.g < 0.65:
@@ -1888,19 +2027,16 @@ func _refresh_crafting_options() -> void:
 		craft_yarn_option.set_item_metadata(item_index, color_key)
 		if color_key == previous_color:
 			selected_index = item_index
-
 	if craft_yarn_option.item_count == 0:
 		selected_craft_color = ""
 		craft_button.disabled = true
 		craft_status_label.text = "Пока нет пряжи. Собери мотки в саду или в ангаре."
 		return
-
 	if selected_index < 0:
 		selected_index = 0
 	craft_yarn_option.select(selected_index)
 	selected_craft_color = str(craft_yarn_option.get_item_metadata(selected_index))
 	_on_craft_color_selected(selected_index)
-
 
 func _refresh_recipe_options() -> void:
 	if craft_recipe_option == null:
@@ -1962,9 +2098,12 @@ func _get_yarn_count(color_key: String) -> int:
 	return 0
 
 
-func _get_inventory_capacity() -> int:
-	return BASE_INVENTORY_CAPACITY + inventory_upgrade_level * 3
+func _get_inventory_slot_capacity() -> int:
+	return clampi(inventory_upgrade_level + 1, 1, MAX_INVENTORY_UPGRADE_LEVEL + 1)
 
+
+func _get_inventory_capacity() -> int:
+	return _get_inventory_slot_capacity() * BASE_INVENTORY_CAPACITY
 
 func _get_unlocked_recipes() -> Array[Dictionary]:
 	var available: Array[Dictionary] = []
@@ -1994,28 +2133,29 @@ func _remove_yarn(color_key: String, amount: int) -> bool:
 	if _get_inventory_total() < amount:
 		return false
 	var remaining_to_remove := amount
-	# Use the chosen color first, then any remaining colors so the starter capacity
-	# can always craft one item even when the three collected balls differ in color.
+	var normalized_color := color_key.trim_prefix("#")
+	# Consume the chosen colour first, then other colours if the recipe needs more.
 	for pass_index in range(2):
-		for index in range(yarn_inventory.size() - 1, -1, -1):
+		for slot_index in range(yarn_inventory.size() - 1, -1, -1):
 			if remaining_to_remove <= 0:
 				break
-			var matches_selected := str(yarn_inventory[index].get("color", "")).trim_prefix("#") == color_key.trim_prefix("#")
-			if (pass_index == 0 and not matches_selected) or (pass_index == 1 and matches_selected):
-				continue
-			var current_count := int(yarn_inventory[index].get("count", 0))
-			var used := mini(current_count, remaining_to_remove)
-			var after_use := current_count - used
-			remaining_to_remove -= used
-			if after_use <= 0:
-				yarn_inventory.remove_at(index)
+			var stack_colors := _get_stack_colors(yarn_inventory[slot_index])
+			for color_index in range(stack_colors.size() - 1, -1, -1):
+				if remaining_to_remove <= 0:
+					break
+				var matches_selected := stack_colors[color_index] == normalized_color
+				if (pass_index == 0 and not matches_selected) or (pass_index == 1 and matches_selected):
+					continue
+				stack_colors.remove_at(color_index)
+				remaining_to_remove -= 1
+			if stack_colors.is_empty():
+				yarn_inventory.remove_at(slot_index)
 			else:
-				yarn_inventory[index]["count"] = after_use
+				_set_stack_colors(yarn_inventory[slot_index], stack_colors)
 	if remaining_to_remove > 0:
 		return false
 	_update_inventory_ui()
 	return true
-
 
 func _update_craft_meter_feedback() -> void:
 	var in_zone := _is_precise_stitch(craft_meter.value)
@@ -2178,15 +2318,13 @@ func _update_shop_upgrades_ui() -> void:
 			workshop_upgrade_button.text = "Уровень %d — %s • %d монет • %d репутации" % [next_level, level_names[workshop_level], cost, reputation_cost]
 			workshop_upgrade_button.disabled = coins < cost or shop_reputation < reputation_cost
 	if inventory_upgrade_button != null:
-		var inventory_costs: Array[int] = [25, 40, 60, 85]
-		var inventory_reputation_costs: Array[int] = [2, 3, 4, 5]
 		if inventory_upgrade_level >= MAX_INVENTORY_UPGRADE_LEVEL:
-			inventory_upgrade_button.text = "Рюкзак улучшен до максимума: %d мотков" % _get_inventory_capacity()
+			inventory_upgrade_button.text = "Рюкзак полностью улучшен: 16 ячеек • 48 клубков"
 			inventory_upgrade_button.disabled = true
 		else:
-			var inventory_cost := inventory_costs[inventory_upgrade_level]
-			var inventory_rep := inventory_reputation_costs[inventory_upgrade_level]
-			inventory_upgrade_button.text = "Улучшить рюкзак: +3 мотка • %d монет • %d репутации" % [inventory_cost, inventory_rep]
+			var inventory_cost := INVENTORY_UPGRADE_COSTS[inventory_upgrade_level]
+			var inventory_rep := INVENTORY_UPGRADE_REPUTATION_COSTS[inventory_upgrade_level]
+			inventory_upgrade_button.text = "Рюкзак: +1 ячейка (ещё 3 клубка) • %d монет • %d репутации" % [inventory_cost, inventory_rep]
 			inventory_upgrade_button.disabled = coins < inventory_cost or shop_reputation < inventory_rep
 	var lamp := get_node_or_null("CrochetLamp") as Node3D
 	if lamp != null:
@@ -2294,10 +2432,8 @@ func _purchase_shop_upgrade(upgrade_id: String) -> void:
 		if inventory_upgrade_level >= MAX_INVENTORY_UPGRADE_LEVEL:
 			_show_message("Рюкзак уже улучшен до максимума.")
 			return
-		var inventory_costs: Array[int] = [25, 40, 60, 85]
-		var inventory_rep_costs: Array[int] = [2, 3, 4, 5]
-		var inventory_cost := inventory_costs[inventory_upgrade_level]
-		var inventory_rep := inventory_rep_costs[inventory_upgrade_level]
+		var inventory_cost := INVENTORY_UPGRADE_COSTS[inventory_upgrade_level]
+		var inventory_rep := INVENTORY_UPGRADE_REPUTATION_COSTS[inventory_upgrade_level]
 		if coins < inventory_cost or shop_reputation < inventory_rep:
 			_show_message("Для улучшения рюкзака нужно %d монет и %d репутации." % [inventory_cost, inventory_rep])
 			return
@@ -2305,7 +2441,7 @@ func _purchase_shop_upgrade(upgrade_id: String) -> void:
 		shop_reputation -= inventory_rep
 		inventory_upgrade_level += 1
 		_update_inventory_ui()
-		_show_message("Рюкзак увеличен! Теперь можно носить %d мотков." % _get_inventory_capacity())
+		_show_message("Рюкзак увеличен до %d ячеек — теперь можно носить %d клубков." % [_get_inventory_slot_capacity(), _get_inventory_capacity()])
 	elif upgrade_id == "workshop":
 		if workshop_level >= 3:
 			_show_message("Мастерская уже улучшена до максимума.")
@@ -3388,22 +3524,14 @@ func _on_yarn_collected(yarn_color: Color) -> void:
 	if _get_inventory_total() >= _get_inventory_capacity():
 		_show_message("Инвентарь заполнен. Улучши рюкзак или используй пряжу.")
 		return
-	var color_key := yarn_color.to_html(false)
-	var found := false
-	for index in range(yarn_inventory.size()):
-		if str(yarn_inventory[index].get("color", "")) == color_key:
-			yarn_inventory[index]["count"] = int(yarn_inventory[index].get("count", 0)) + 1
-			found = true
-			break
-	if not found:
-		yarn_inventory.append({"color": color_key, "count": 1})
-
+	if _store_yarn_color(yarn_color.to_html(false), 1) == 0:
+		_show_message("В рюкзаке нет свободной ячейки. Улучши его на полке.")
+		return
 	yarn_total = _get_inventory_total()
 	_update_inventory_ui()
 	if craft_panel != null and crafting_open:
 		_refresh_crafting_options()
 	call_deferred("_save_game")
-
 
 func _get_inventory_total() -> int:
 	var total := 0
@@ -3412,8 +3540,51 @@ func _get_inventory_total() -> int:
 	return total
 
 
+func _get_stack_colors(entry: Dictionary) -> Array[String]:
+	var colors_in_stack: Array[String] = []
+	var stored_colors: Variant = entry.get("colors", [])
+	if stored_colors is Array:
+		for raw_color in stored_colors:
+			colors_in_stack.append(str(raw_color).trim_prefix("#"))
+	else:
+		var legacy_color := str(entry.get("color", "ffffff")).trim_prefix("#")
+		for _index in range(maxi(0, int(entry.get("count", 0)))):
+			colors_in_stack.append(legacy_color)
+	return colors_in_stack
+
+
+func _set_stack_colors(entry: Dictionary, colors_in_stack: Array[String]) -> void:
+	entry["colors"] = colors_in_stack.duplicate()
+	entry["count"] = colors_in_stack.size()
+	if not colors_in_stack.is_empty():
+		entry["color"] = colors_in_stack[0]
+
+
+func _store_yarn_color(color_key: String, amount: int = 1) -> int:
+	var remaining := maxi(0, amount)
+	var normalized_color := color_key.trim_prefix("#")
+	while remaining > 0:
+		var added_to_existing := false
+		for stack_index in range(yarn_inventory.size()):
+			var stack_colors := _get_stack_colors(yarn_inventory[stack_index])
+			if stack_colors.size() >= BASE_INVENTORY_CAPACITY:
+				continue
+			stack_colors.append(normalized_color)
+			_set_stack_colors(yarn_inventory[stack_index], stack_colors)
+			remaining -= 1
+			added_to_existing = true
+			break
+		if added_to_existing:
+			continue
+		if yarn_inventory.size() >= _get_inventory_slot_capacity():
+			break
+		var new_stack: Array[String] = [normalized_color]
+		yarn_inventory.append({"color": normalized_color, "count": 1, "colors": new_stack})
+		remaining -= 1
+	return amount - remaining
+
 func _select_inventory_yarn(slot_index: int) -> void:
-	if slot_index < 0 or slot_index >= yarn_inventory.size():
+	if slot_index < 0 or slot_index >= yarn_inventory.size() or slot_index >= _get_inventory_slot_capacity():
 		return
 	selected_inventory_slot = slot_index
 	_update_inventory_ui()
@@ -3428,31 +3599,44 @@ func _drop_selected_inventory_yarn() -> void:
 func _drop_inventory_yarn(slot_index: int) -> void:
 	if slot_index < 0 or slot_index >= yarn_inventory.size():
 		return
-	var color_key := str(yarn_inventory[slot_index].get("color", "ffffff"))
-	if drop_yarn_from_inventory(color_key):
+	var stack_colors := _get_stack_colors(yarn_inventory[slot_index])
+	if stack_colors.is_empty():
+		return
+	if drop_yarn_from_inventory(stack_colors[-1], slot_index):
 		selected_inventory_slot = -1
 		_update_inventory_ui()
 		_show_message("Один моток упал на пол. Его можно снова подобрать ПКМ.")
 
-
-func drop_yarn_from_inventory(color_key: String) -> bool:
+func drop_yarn_from_inventory(color_key: String, preferred_slot_index: int = -1) -> bool:
 	var normalized_color := color_key.trim_prefix("#")
-	for index in range(yarn_inventory.size()):
-		if str(yarn_inventory[index].get("color", "")).trim_prefix("#") != normalized_color:
+	var search_indices: Array[int] = []
+	if preferred_slot_index >= 0 and preferred_slot_index < yarn_inventory.size():
+		search_indices.append(preferred_slot_index)
+	else:
+		for index in range(yarn_inventory.size()):
+			search_indices.append(index)
+	for index in search_indices:
+		var stack_colors := _get_stack_colors(yarn_inventory[index])
+		var remove_color_index := -1
+		for color_index in range(stack_colors.size() - 1, -1, -1):
+			if preferred_slot_index >= 0 or stack_colors[color_index] == normalized_color:
+				remove_color_index = color_index
+				break
+		if remove_color_index < 0:
 			continue
-		var remaining := int(yarn_inventory[index].get("count", 0)) - 1
-		if remaining <= 0:
+		var dropped_color := stack_colors[remove_color_index]
+		stack_colors.remove_at(remove_color_index)
+		if stack_colors.is_empty():
 			yarn_inventory.remove_at(index)
 		else:
-			yarn_inventory[index]["count"] = remaining
+			_set_stack_colors(yarn_inventory[index], stack_colors)
 		_update_inventory_ui()
 		var direction := -player.global_transform.basis.z
 		var spawn_position := player.global_position + Vector3.UP * 1.0 + direction * 0.85
-		_spawn_dropped_yarn(Color.from_string("#" + normalized_color, Color(0.9, 0.55, 0.65)), spawn_position, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, direction * 0.9 + Vector3.UP * 0.45)
+		_spawn_dropped_yarn(Color.from_string("#" + dropped_color, Color(0.9, 0.55, 0.65)), spawn_position, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, direction * 0.9 + Vector3.UP * 0.45)
 		_save_game()
 		return true
 	return false
-
 
 func _create_dropped_yarn(color: Color, ball_position: Vector3, ball_rotation: Vector3 = Vector3.ZERO, linear: Vector3 = Vector3.ZERO, angular: Vector3 = Vector3.ZERO, impulse: Vector3 = Vector3.ZERO) -> RigidBody3D:
 	var ball := RigidBody3D.new()
@@ -3533,14 +3717,15 @@ func _restore_dropped_yarn(saved_records: Array) -> void:
 func _update_inventory_ui() -> void:
 	yarn_total = _get_inventory_total()
 	if inventory_text_label != null:
-		inventory_text_label.text = "Пряжа: %d / %d мотков   •   Цветов: %d" % [yarn_total, _get_inventory_capacity(), yarn_inventory.size()]
-
-	if selected_inventory_slot >= yarn_inventory.size():
+		inventory_text_label.text = "Пряжа: %d / %d мотков   •   Ячейки: %d / %d" % [yarn_total, _get_inventory_capacity(), yarn_inventory.size(), _get_inventory_slot_capacity()]
+	if selected_inventory_slot >= yarn_inventory.size() or selected_inventory_slot >= _get_inventory_slot_capacity():
 		selected_inventory_slot = -1
 	for slot_index in range(inventory_slot_labels.size()):
-		var has_stack := slot_index < yarn_inventory.size()
+		var slot_unlocked := slot_index < _get_inventory_slot_capacity()
+		var has_stack := slot_unlocked and slot_index < yarn_inventory.size()
 		var slot_button := inventory_slot_buttons[slot_index]
 		slot_button.disabled = not has_stack
+		slot_button.modulate = Color.WHITE if slot_unlocked else Color(0.58, 0.56, 0.58, 0.72)
 		var slot_style := _make_slot_style()
 		if has_stack and slot_index == selected_inventory_slot:
 			slot_style.border_color = Color(1.0, 0.79, 0.43, 1.0)
@@ -3549,16 +3734,18 @@ func _update_inventory_ui() -> void:
 		slot_button.add_theme_stylebox_override("hover", slot_style)
 		slot_button.add_theme_stylebox_override("pressed", slot_style)
 		if has_stack:
-			var entry: Dictionary = yarn_inventory[slot_index]
-			var color_hex := str(entry.get("color", "ffffff"))
-			var slot_color := Color.from_string("#" + color_hex.trim_prefix("#"), Color.WHITE)
-			inventory_slot_swatches[slot_index].color = slot_color
-			inventory_slot_labels[slot_index].text = "Пряжа ×%d" % int(entry.get("count", 0))
+			var stack_colors := _get_stack_colors(yarn_inventory[slot_index])
+			var color_hex := str(stack_colors[0]) if not stack_colors.is_empty() else "ffffff"
+			inventory_slot_swatches[slot_index].color = Color.from_string("#" + color_hex, Color.WHITE)
+			var unique_colors: Dictionary = {}
+			for stack_color in stack_colors:
+				unique_colors[stack_color] = true
+			var color_note := " • %d цвета" % unique_colors.size() if unique_colors.size() > 1 else ""
+			inventory_slot_labels[slot_index].text = "Клубки %d/3%s" % [stack_colors.size(), color_note]
 		else:
-			inventory_slot_swatches[slot_index].color = Color(0.22, 0.20, 0.22)
-			inventory_slot_labels[slot_index].text = "Пусто"
+			inventory_slot_swatches[slot_index].color = Color(0.22, 0.20, 0.22) if slot_unlocked else Color(0.14, 0.13, 0.15)
+			inventory_slot_labels[slot_index].text = "Пусто" if slot_unlocked else "Закрыто"
 		inventory_drop_buttons[slot_index].disabled = not has_stack
-
 
 func _show_main_menu() -> void:
 	in_main_menu = true
@@ -3572,6 +3759,11 @@ func _show_main_menu() -> void:
 		player.process_mode = Node.PROCESS_MODE_PAUSABLE
 	main_menu_panel.visible = true
 	menu_notice_label.visible = false
+	if settings_panel != null:
+		settings_panel.visible = false
+	var menu_card := main_menu_panel.get_node_or_null("MenuCard") as Control
+	if menu_card != null:
+		menu_card.visible = true
 	pause_panel.visible = false
 	inventory_panel.visible = false
 	shop_upgrades_open = false
@@ -3587,6 +3779,8 @@ func _enter_game() -> void:
 	shop_upgrades_panel.visible = false
 	main_menu_panel.visible = false
 	menu_notice_label.visible = false
+	if settings_panel != null:
+		settings_panel.visible = false
 	pause_panel.visible = false
 	inventory_panel.visible = false
 	craft_panel.visible = false
@@ -3816,13 +4010,20 @@ func _load_game() -> bool:
 	if saved_inventory is Array:
 		for raw_entry in saved_inventory:
 			if raw_entry is Dictionary:
-				var color_key := str(raw_entry.get("color", "ffffff")).trim_prefix("#")
-				var count := maxi(0, int(raw_entry.get("count", 0)))
-				if count > 0:
-					yarn_inventory.append({"color": color_key, "count": count})
+				var restored_colors: Array[String] = []
+				var saved_colors: Variant = raw_entry.get("colors", [])
+				if saved_colors is Array and not saved_colors.is_empty():
+					for raw_color in saved_colors:
+						restored_colors.append(str(raw_color).trim_prefix("#"))
+				else:
+					var legacy_color := str(raw_entry.get("color", "ffffff")).trim_prefix("#")
+					for _color_index in range(maxi(0, int(raw_entry.get("count", 0)))):
+						restored_colors.append(legacy_color)
+				for restored_color in restored_colors:
+					_store_yarn_color(restored_color, 1)
 	yarn_total = _get_inventory_total()
-	# Preserve yarn from older saves by raising capacity instead of dropping items.
-	while yarn_total > _get_inventory_capacity() and inventory_upgrade_level < MAX_INVENTORY_UPGRADE_LEVEL:
+	# If an older save has more stacks than its old backpack level allows, unlock enough cells.
+	while (yarn_inventory.size() > _get_inventory_slot_capacity() or yarn_total > _get_inventory_capacity()) and inventory_upgrade_level < MAX_INVENTORY_UPGRADE_LEVEL:
 		inventory_upgrade_level += 1
 	_update_inventory_ui()
 	_update_shop_upgrades_ui()
