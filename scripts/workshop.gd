@@ -995,6 +995,7 @@ func _build_hud() -> void:
 	inventory_drop_button = Button.new()
 	inventory_drop_button.name = "DropSelectedYarnButton"
 	inventory_drop_button.text = "Выбросить"
+	inventory_drop_button.disabled = true
 	inventory_drop_button.custom_minimum_size = Vector2(400, 42)
 	inventory_drop_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	inventory_drop_button.pressed.connect(_drop_selected_inventory_yarn)
