@@ -136,6 +136,12 @@ func _run_smoke_tests() -> void:
 		return
 
 	game.call("_start_new_game")
+	# New Game replaces the initial cluster; all pickup/save checks use the active pile.
+	var active_piles := get_nodes_in_group("yarn_pile")
+	if active_piles.size() != 1:
+		_fail("New Game did not create exactly one active MultiMesh yarn pile.")
+		return
+	yarn_pile = active_piles[0] as Area3D
 	if game.get("active_customer") == null or get_nodes_in_group("customers").size() != 1:
 		_fail("A first cat customer did not arrive in the garden.")
 		return
