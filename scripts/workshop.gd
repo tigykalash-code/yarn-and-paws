@@ -1496,11 +1496,11 @@ func _menu_add_cat(parent: Node3D, position: Vector3, fur_color: Color, scarf_co
 	var tail := MeshInstance3D.new()
 	tail.name = "CatTail"
 	var tail_mesh := CapsuleMesh.new()
-	tail_mesh.radius = 0.10
-	tail_mesh.height = 0.84
+	tail_mesh.radius = 0.075
+	tail_mesh.height = 0.36
 	tail.mesh = tail_mesh
-	tail.position = Vector3(0.42, 0.42, 0.28)
-	tail.rotation.z = deg_to_rad(-38.0)
+	tail.position = Vector3(0.34, 0.32, 0.25)
+	tail.rotation.z = deg_to_rad(-86.0)
 	tail.material_override = _menu_material(fur_color)
 	cat.add_child(tail)
 	if not cat_name.is_empty():
