@@ -1,8 +1,9 @@
 extends Area3D
 
 const YARN_BALL_SCRIPT: Script = preload("res://scripts/yarn_ball.gd")
-const MAX_ACTIVE_PHYSICS_BALLS: int = 24
-const WAKE_RADIUS: float = 4.2
+const MAX_ACTIVE_PHYSICS_BALLS: int = 36
+const WAKE_RADIUS: float = 5.4
+var wake_cooldown: float = 0.0
 
 var shop_owner: Node
 var ball_positions: Array[Vector3] = []
@@ -60,6 +61,21 @@ func configure(owner: Node, positions: Array[Vector3], colors: Array[Color], res
 			var saved_index := int(raw_ball.get("index", -1))
 			if saved_index >= 0 and saved_index < ball_positions.size() and not collected_indices.has(saved_index):
 				_spawn_physics_ball(saved_index, Vector3.ZERO, raw_ball)
+
+
+func _physics_process(delta: float) -> void:
+	if shop_owner == null or not is_instance_valid(shop_owner):
+		return
+	var player_node := shop_owner.get("player") as Node3D
+	if player_node == null or not is_instance_valid(player_node):
+		return
+	wake_cooldown = maxf(0.0, wake_cooldown - delta)
+	var pile_center := to_global(Vector3(0.0, 2.7, -20.2))
+	if player_node.global_position.distance_squared_to(pile_center) > 8.0 * 8.0:
+		return
+	if wake_cooldown <= 0.0 and active_physics_balls.size() < MAX_ACTIVE_PHYSICS_BALLS:
+		_wake_nearby_balls(player_node.global_position)
+		wake_cooldown = 0.55
 
 
 func _make_multimesh(source_mesh: Mesh, material: Material) -> MultiMesh:
@@ -146,7 +162,7 @@ func _on_body_entered(body: Node3D) -> void:
 func _wake_nearby_balls(world_position: Vector3) -> void:
 	var local_center := to_local(world_position)
 	var spawned := 0
-	while active_physics_balls.size() < MAX_ACTIVE_PHYSICS_BALLS and spawned < 14:
+	while active_physics_balls.size() < MAX_ACTIVE_PHYSICS_BALLS and spawned < 20:
 		var best_index := -1
 		var best_distance := WAKE_RADIUS * WAKE_RADIUS
 		for index in range(ball_positions.size()):
