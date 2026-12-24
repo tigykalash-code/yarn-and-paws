@@ -53,6 +53,14 @@ func _run_smoke_tests() -> void:
 		_fail("Crochet workbench is missing.")
 		return
 
+	var garden_sign := game.get_node_or_null("GardenSign") as Label3D
+	if garden_sign == null:
+		_fail("Garden sign is missing.")
+		return
+	if absf(garden_sign.rotation.y) > 0.001:
+		_fail("Garden sign is not facing the garden path.")
+		return
+
 	game.call("_start_new_game")
 	var sample_yarn_color := Color.from_string("#f16699", Color.WHITE)
 	for _index in range(5):
@@ -85,6 +93,31 @@ func _run_smoke_tests() -> void:
 	player.rotation.y = 0.65
 	var warehouse_door := game.get_node("WarehouseDoor")
 	var street_door := game.get_node("StreetDoor")
+
+	# Both doors must be openable and closable from their interaction collider.
+	for door in [warehouse_door, street_door]:
+		door.call("interact")
+		if not bool(door.get("is_open")):
+			_fail("Door did not enter the open state.")
+			return
+		await create_timer(0.85).timeout
+		var collider := door.get_node("CollisionShape3D") as CollisionShape3D
+		if collider.disabled:
+			_fail("Open door collider was not restored for interaction.")
+			return
+		if not str(door.call("get_interaction_text")).contains("закрыть"):
+			_fail("Open door does not offer a close interaction.")
+			return
+
+		door.call("interact")
+		if bool(door.get("is_open")):
+			_fail("Door did not enter the closed state.")
+			return
+		await create_timer(0.85).timeout
+		if collider.disabled or absf(float(door.rotation.y)) > 0.001:
+			_fail("Closed door did not restore its collider and closed rotation.")
+			return
+
 	warehouse_door.call("restore_open")
 	street_door.call("restore_open")
 	game.call("_save_game")
@@ -125,7 +158,7 @@ func _run_smoke_tests() -> void:
 	var save_path := ProjectSettings.globalize_path("user://yarn_and_paws_save.json")
 	if FileAccess.file_exists("user://yarn_and_paws_save.json"):
 		DirAccess.remove_absolute(save_path)
-	print("Yarn & Paws smoke tests passed: enclosed walls, menu art, scene, yarn pickup, crochet mini-game, toy visual, inventory, doors, and save/load.")
+	print("Yarn & Paws smoke tests passed: enclosed walls, menu art, garden sign, yarn pickup, crochet mini-game, toy visual, open/close doors, inventory, and save/load.")
 	quit(0)
 
 
