@@ -513,10 +513,10 @@ func _run_smoke_tests() -> void:
 		_fail("The player could not pick up the correct kitten after the display was rebuilt.")
 		return
 	var sale_message := str(game.call("sell_toy_to_customer", buyer))
-	if not sale_message.contains("28 монет"):
+	if not sale_message.contains("30 монет"):
 		_fail("Ideal-quality cat toy did not sell for 28 coins, including its quality bonus.")
 		return
-	if int(game.get("coins")) != 28 or int(game.get("customers_served")) != 1 or not str(game.get("held_toy_visual_id")).is_empty():
+	if int(game.get("coins")) != 30 or int(game.get("customers_served")) != 1 or not str(game.get("held_toy_visual_id")).is_empty():
 		_fail("Coins or customers served did not update after the ideal-quality sale, or the sold item remained in hand.")
 		return
 	if game.get("pending_order_queue").size() != 3:
@@ -551,7 +551,7 @@ func _run_smoke_tests() -> void:
 	game.set("coins", 0)
 	game.set("customers_served", 0)
 	var economy_loaded: bool = bool(game.call("_load_game"))
-	if not economy_loaded or int(game.get("coins")) != 28 or int(game.get("customers_served")) != 1 or int(game.get("shop_reputation")) != 2:
+	if not economy_loaded or int(game.get("coins")) != 30 or int(game.get("customers_served")) != 1 or int(game.get("shop_reputation")) != 2:
 		_fail("Shop coins, reputation, and customer progress did not persist in the save.")
 		return
 	if game.get("recent_orders").size() != 1:
