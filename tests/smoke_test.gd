@@ -6,6 +6,7 @@ func _initialize() -> void:
 
 
 func _run_smoke_tests() -> void:
+	print("SMOKE_STAGE: start")
 	var packed_scene := load("res://scenes/main.tscn") as PackedScene
 	if packed_scene == null:
 		_fail("Main scene could not be loaded.")
@@ -15,6 +16,7 @@ func _run_smoke_tests() -> void:
 	root.add_child(game)
 	await process_frame
 	await process_frame
+	print("SMOKE_STAGE: initial_scene_ready")
 
 	var yarn_pile_nodes := get_nodes_in_group("yarn_pile")
 	if yarn_pile_nodes.size() != 1:
@@ -156,6 +158,7 @@ func _run_smoke_tests() -> void:
 		return
 
 	game.call("_start_new_game")
+	print("SMOKE_STAGE: new_game_started")
 	# New Game replaces the initial cluster; all pickup/save checks use the active pile.
 	for legacy_index: int in [0, 5, 6, 11]:
 		var migrated_index: int = int(game.call("_map_legacy_yarn_index", legacy_index))
@@ -259,6 +262,7 @@ func _run_smoke_tests() -> void:
 	if order_label == null or not order_label.text.contains("Вязаный котик") or not order_label.text.contains("Отличное") or not order_label.text.contains("Мечтатель"):
 		_fail("The customer speech bubble does not show the full item and quality requirement.")
 		return
+	print("SMOKE_STAGE: before_yarn_collection")
 	for yarn_index in range(3):
 		var collect_result := str(yarn_pile.call("collect_yarn_index", yarn_index))
 		if not collect_result.contains("добавлен"):
@@ -285,6 +289,7 @@ func _run_smoke_tests() -> void:
 		return
 
 	# Run all ten stitches from a three-ball mixed-color inventory.
+	print("SMOKE_STAGE: before_crafting")
 	game.call("_on_crafting_requested")
 	if not bool(game.get("crafting_open")):
 		_fail("Crafting panel did not open.")
@@ -376,6 +381,7 @@ func _run_smoke_tests() -> void:
 		_fail("Knitted kitten tail is still long and vertical instead of short and sideways.")
 		return
 	game.call("_close_crafting")
+	print("SMOKE_STAGE: crafting_complete")
 
 	player.global_position = Vector3(3.0, 0.04, 12.0)
 	player.rotation.y = 0.65
@@ -531,6 +537,7 @@ func _run_smoke_tests() -> void:
 	if remaining_visuals.size() != 1 or str(remaining_visuals[0].get_meta("recipe_id", "")) != "warm_scarf":
 		_fail("The workbench removed the wrong visual model after a non-first item sale.")
 		return
+	print("SMOKE_STAGE: before_economy_save_load")
 	game.call("_save_game")
 	game.set("coins", 0)
 	game.set("customers_served", 0)
@@ -575,6 +582,7 @@ func _run_smoke_tests() -> void:
 		_fail("Resolved order count was not advanced after the timeout.")
 		return
 
+	print("SMOKE_STAGE: economy_loaded")
 	# Upgrades require both coins and reputation, then persist across saves.
 	game.set("coins", 65)
 	game.set("shop_reputation", 4)
@@ -633,6 +641,7 @@ func _run_smoke_tests() -> void:
 		_fail("The crochet lamp did not widen the timing window together with the iron hook.")
 		return
 
+	print("SMOKE_STAGE: upgrades_started")
 	# Backpack and workshop upgrades both spend coins and reputation.
 	game.set("coins", 25)
 	game.set("shop_reputation", 2)
@@ -739,6 +748,7 @@ func _run_smoke_tests() -> void:
 	var save_path := ProjectSettings.globalize_path("user://yarn_and_paws_save.json")
 	if FileAccess.file_exists("user://yarn_and_paws_save.json"):
 		DirAccess.remove_absolute(save_path)
+	print("SMOKE_STAGE: complete")
 	print("Yarn & Paws smoke tests passed: 23,550-ball MultiMesh pile, pickup/save of yarn, three-ball starter limit, held-toy-only sales, separate display slots, lower timers, zero-star reviews, recipe and upgrade progression, doors, and save/load.")
 	quit(0)
 

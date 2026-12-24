@@ -57,7 +57,7 @@ jobs:
           YARN_AND_PAWS_SMOKE_TEST: "1"
         run: |
           set -euo pipefail
-          "$GODOT_BIN" --headless --path . --script res://tests/smoke_test.gd
+          timeout 120s "$GODOT_BIN" --headless --path . --script res://tests/smoke_test.gd
 
       - name: Export Windows executable
         shell: bash
