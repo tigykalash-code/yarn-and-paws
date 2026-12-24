@@ -26,11 +26,19 @@ var craft_status_label: Label
 var craft_button: Button
 var craft_recipe_option: OptionButton
 var selected_craft_recipe: Dictionary = {}
-var craft_loop_target: int = 5
+var craft_loop_target: int = 10
+const YARN_PILE_BALL_COUNT: int = 780
+const BASE_INVENTORY_CAPACITY: int = 3
+const MAX_INVENTORY_UPGRADE_LEVEL: int = 4
 const CRAFT_RECIPES: Array[Dictionary] = [
-	{"id": "plush_cat", "name": "Вязаный котик", "yarn_cost": 3, "loops": 5, "base_price": 8},
-	{"id": "star_charm", "name": "Звёздочка-брелок", "yarn_cost": 2, "loops": 4, "base_price": 6},
-	{"id": "warm_scarf", "name": "Мини-шарфик", "yarn_cost": 4, "loops": 6, "base_price": 12}
+	{"id": "plush_cat", "name": "Вязаный котик", "yarn_cost": 3, "loops": 10, "base_price": 8, "unlock_level": 0},
+	{"id": "star_charm", "name": "Звёздочка-брелок", "yarn_cost": 2, "loops": 10, "base_price": 6, "unlock_level": 0},
+	{"id": "warm_scarf", "name": "Мини-шарфик", "yarn_cost": 4, "loops": 10, "base_price": 12, "unlock_level": 0},
+	{"id": "bunny_plush", "name": "Вязаный зайчик", "yarn_cost": 4, "loops": 10, "base_price": 16, "unlock_level": 1},
+	{"id": "flower_brooch", "name": "Цветок-брошь", "yarn_cost": 2, "loops": 10, "base_price": 10, "unlock_level": 1},
+	{"id": "paw_cushion", "name": "Подушечка-лапка", "yarn_cost": 5, "loops": 10, "base_price": 20, "unlock_level": 2},
+	{"id": "rainbow_beanie", "name": "Радужная шапочка", "yarn_cost": 4, "loops": 10, "base_price": 18, "unlock_level": 3},
+	{"id": "yarn_basket", "name": "Корзинка для пряжи", "yarn_cost": 6, "loops": 10, "base_price": 24, "unlock_level": 3}
 ]
 const ORDER_QUEUE_CAPACITY: int = 3
 const CUSTOMER_WAIT_TIME: float = 90.0
@@ -54,12 +62,18 @@ var has_waiting_area: bool = false
 var has_showcase: bool = false
 var has_precision_hook: bool = false
 var has_crochet_lamp: bool = false
+var has_gold_hook: bool = false
+var inventory_upgrade_level: int = 0
+var workshop_level: int = 0
 var shop_upgrades_open: bool = false
 var shop_upgrades_panel: PanelContainer
 var waiting_area_button: Button
 var showcase_button: Button
 var precision_hook_button: Button
 var crochet_lamp_button: Button
+var gold_hook_button: Button
+var workshop_upgrade_button: Button
+var inventory_upgrade_button: Button
 var craft_timing_hint: Label
 var toy_visual_serial: int = 0
 var recent_orders: Array[Dictionary] = []
@@ -192,6 +206,7 @@ func _build_workshop() -> void:
 			_add_box(self, "Workbench leg", Vector3(x, 0.48, z), Vector3(0.22, 1.0, 0.22), Color(0.34, 0.21, 0.16))
 	_add_box(self, "Pastel work mat", Vector3(0.2, 1.125, -1.0), Vector3(2.0, 0.035, 0.82), Color(0.89, 0.67, 0.66))
 	_build_crochet_lamp()
+	_build_crochet_hook()
 
 	_add_box(self, "Shelf support", Vector3(8.15, 1.85, -1.0), Vector3(0.45, 3.3, 3.8), Color(0.55, 0.35, 0.25))
 	for shelf_y in [0.75, 1.85, 2.95]:
@@ -221,20 +236,20 @@ func _build_workshop() -> void:
 func _build_crochet_lamp() -> void:
 	var lamp := Node3D.new()
 	lamp.name = "CrochetLamp"
-	lamp.position = Vector3(-1.36, 1.13, -1.02)
+	lamp.position = Vector3(-1.30, 1.13, -1.02)
 	add_child(lamp)
 	var metal_material := StandardMaterial3D.new()
-	metal_material.albedo_color = Color(0.39, 0.34, 0.31)
-	metal_material.metallic = 0.58
-	metal_material.roughness = 0.38
+	metal_material.albedo_color = Color(0.34, 0.36, 0.39)
+	metal_material.metallic = 0.72
+	metal_material.roughness = 0.3
 	var shade_material := StandardMaterial3D.new()
-	shade_material.albedo_color = Color(0.92, 0.72, 0.48)
-	shade_material.roughness = 0.72
+	shade_material.albedo_color = Color(0.94, 0.72, 0.43)
+	shade_material.roughness = 0.62
 	var bulb_material := StandardMaterial3D.new()
-	bulb_material.albedo_color = Color(1.0, 0.89, 0.63)
+	bulb_material.albedo_color = Color(1.0, 0.93, 0.72)
 	bulb_material.emission_enabled = true
-	bulb_material.emission = Color(1.0, 0.73, 0.36)
-	bulb_material.emission_energy_multiplier = 1.2
+	bulb_material.emission = Color(1.0, 0.75, 0.42)
+	bulb_material.emission_energy_multiplier = 1.4
 	var base := MeshInstance3D.new()
 	base.name = "LampBase"
 	var base_mesh := CylinderMesh.new()
@@ -246,44 +261,133 @@ func _build_crochet_lamp() -> void:
 	base.material_override = metal_material
 	base.position.y = 0.025
 	lamp.add_child(base)
-	var stem := MeshInstance3D.new()
-	stem.name = "LampStem"
-	var stem_mesh := CapsuleMesh.new()
-	stem_mesh.radius = 0.025
-	stem_mesh.height = 0.43
-	stem.mesh = stem_mesh
-	stem.material_override = metal_material
-	stem.position = Vector3(0.0, 0.25, 0.0)
-	lamp.add_child(stem)
+	var lower_arm := MeshInstance3D.new()
+	lower_arm.name = "LampLowerArm"
+	var lower_mesh := CapsuleMesh.new()
+	lower_mesh.radius = 0.026
+	lower_mesh.height = 0.35
+	lower_arm.mesh = lower_mesh
+	lower_arm.position = Vector3(0.02, 0.20, 0.0)
+	lower_arm.rotation.z = deg_to_rad(-20.0)
+	lower_arm.material_override = metal_material
+	lamp.add_child(lower_arm)
+	var upper_arm := MeshInstance3D.new()
+	upper_arm.name = "LampUpperArm"
+	var upper_mesh := CapsuleMesh.new()
+	upper_mesh.radius = 0.022
+	upper_mesh.height = 0.34
+	upper_arm.mesh = upper_mesh
+	upper_arm.position = Vector3(0.12, 0.42, -0.02)
+	upper_arm.rotation.z = deg_to_rad(42.0)
+	upper_arm.material_override = metal_material
+	lamp.add_child(upper_arm)
+	var joint := MeshInstance3D.new()
+	joint.name = "LampJoint"
+	var joint_mesh := SphereMesh.new()
+	joint_mesh.radius = 0.055
+	joint_mesh.height = 0.11
+	joint.mesh = joint_mesh
+	joint.position = Vector3(0.13, 0.35, -0.02)
+	joint.material_override = metal_material
+	lamp.add_child(joint)
 	var shade := MeshInstance3D.new()
 	shade.name = "LampShade"
 	var shade_mesh := CylinderMesh.new()
-	shade_mesh.top_radius = 0.065
+	shade_mesh.top_radius = 0.055
 	shade_mesh.bottom_radius = 0.17
-	shade_mesh.height = 0.17
+	shade_mesh.height = 0.18
 	shade_mesh.radial_segments = 24
 	shade.mesh = shade_mesh
+	shade.position = Vector3(0.25, 0.57, -0.06)
+	shade.rotation.z = deg_to_rad(-26.0)
 	shade.material_override = shade_material
-	shade.position = Vector3(0.0, 0.51, -0.015)
 	lamp.add_child(shade)
 	var bulb := MeshInstance3D.new()
 	bulb.name = "LampBulb"
 	var bulb_mesh := SphereMesh.new()
-	bulb_mesh.radius = 0.052
-	bulb_mesh.height = 0.052
+	bulb_mesh.radius = 0.048
+	bulb_mesh.height = 0.048
 	bulb.mesh = bulb_mesh
+	bulb.position = Vector3(0.25, 0.49, -0.06)
 	bulb.material_override = bulb_material
-	bulb.position = Vector3(0.0, 0.405, -0.015)
 	lamp.add_child(bulb)
-	var light := OmniLight3D.new()
+	var light := SpotLight3D.new()
 	light.name = "WorkLight"
-	light.position = Vector3(0.0, 0.39, -0.08)
-	light.light_color = Color(1.0, 0.79, 0.52)
-	light.light_energy = 1.15
-	light.omni_range = 3.8
+	light.position = Vector3(0.25, 0.46, -0.06)
+	light.rotation.x = deg_to_rad(-90.0)
+	light.light_color = Color(1.0, 0.79, 0.53)
+	light.light_energy = 1.55
+	light.spot_range = 3.2
+	light.spot_angle = 48.0
+	light.spot_attenuation = 1.25
 	light.shadow_enabled = true
 	lamp.add_child(light)
 	lamp.visible = has_crochet_lamp
+
+
+func _build_crochet_hook() -> void:
+	var hook := Node3D.new()
+	hook.name = "CrochetHook"
+	hook.position = Vector3(-0.78, 1.18, -0.62)
+	add_child(hook)
+	var wood_material := StandardMaterial3D.new()
+	wood_material.albedo_color = Color(0.66, 0.39, 0.23)
+	wood_material.roughness = 0.72
+	var shaft := MeshInstance3D.new()
+	shaft.name = "HookShaft"
+	var shaft_mesh := CapsuleMesh.new()
+	shaft_mesh.radius = 0.022
+	shaft_mesh.height = 0.42
+	shaft.mesh = shaft_mesh
+	shaft.position = Vector3(0.12, 0.20, 0.0)
+	shaft.rotation.z = deg_to_rad(66.0)
+	shaft.material_override = wood_material
+	hook.add_child(shaft)
+	var handle := MeshInstance3D.new()
+	handle.name = "HookHandle"
+	var handle_mesh := CapsuleMesh.new()
+	handle_mesh.radius = 0.038
+	handle_mesh.height = 0.22
+	handle.mesh = handle_mesh
+	handle.position = Vector3(-0.04, 0.04, 0.0)
+	handle.rotation.z = deg_to_rad(66.0)
+	handle.material_override = wood_material
+	hook.add_child(handle)
+	var tip := MeshInstance3D.new()
+	tip.name = "HookHead"
+	var tip_mesh := TorusMesh.new()
+	tip_mesh.inner_radius = 0.012
+	tip_mesh.outer_radius = 0.026
+	tip.mesh = tip_mesh
+	tip.position = Vector3(0.30, 0.38, 0.0)
+	tip.rotation.x = deg_to_rad(90.0)
+	tip.rotation.z = deg_to_rad(66.0)
+	tip.material_override = wood_material
+	hook.add_child(tip)
+	_update_crochet_hook_visual()
+
+
+func _update_crochet_hook_visual() -> void:
+	var hook := get_node_or_null("CrochetHook")
+	if hook == null:
+		return
+	var material := StandardMaterial3D.new()
+	if has_gold_hook:
+		material.albedo_color = Color(1.0, 0.72, 0.18)
+		material.metallic = 0.92
+		material.roughness = 0.2
+	elif has_precision_hook:
+		material.albedo_color = Color(0.62, 0.68, 0.74)
+		material.metallic = 0.82
+		material.roughness = 0.28
+	else:
+		material.albedo_color = Color(0.66, 0.39, 0.23)
+		material.metallic = 0.0
+		material.roughness = 0.72
+	for part_name in ["HookShaft", "HookHandle", "HookHead"]:
+		var part := hook.get_node_or_null(part_name) as MeshInstance3D
+		if part != null:
+			part.material_override = material
 
 
 func _add_warehouse_door() -> void:
@@ -538,15 +642,15 @@ func _add_street_lamp(lamp_position: Vector3) -> void:
 	globe_material.albedo_color = Color(1.0, 0.87, 0.62)
 	globe_material.emission_enabled = true
 	globe_material.emission = Color(1.0, 0.72, 0.4)
-	globe_material.emission_energy_multiplier = 0.8
+	globe_material.emission_energy_multiplier = 0.42
 	globe.material_override = globe_material
 	add_child(globe)
 
 	var light := OmniLight3D.new()
 	light.position = globe.position
 	light.light_color = Color(1.0, 0.78, 0.54)
-	light.light_energy = 0.6
-	light.omni_range = 7.0
+	light.light_energy = 0.34
+	light.omni_range = 5.5
 	add_child(light)
 
 
@@ -585,10 +689,10 @@ func _spawn_yarn_mountain() -> void:
 		Color(0.55, 0.72, 0.48),
 		Color(0.84, 0.58, 0.68)
 	]
-	var layer_widths: Array[int] = [9, 7, 5, 3, 1]
-	var layer_depths: Array[int] = [7, 6, 5, 3, 1]
-	var yarn_spacing: float = 0.77
-	var layer_height: float = 0.67
+	var layer_widths: Array[int] = [15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3]
+	var layer_depths: Array[int] = [9, 9, 8, 8, 7, 7, 6, 5, 4, 4, 3, 2, 1]
+	var yarn_spacing: float = 0.48
+	var layer_height: float = 0.50
 	var mountain_center := Vector3(0.0, 0.0, -20.2)
 
 	for layer in range(layer_widths.size()):
@@ -603,7 +707,7 @@ func _spawn_yarn_mountain() -> void:
 				ball.set_meta("save_id", ball_id)
 				ball.set_script(YARN_BALL_SCRIPT)
 				ball.add_to_group("yarn_pile")
-				ball.mass = 0.42
+				ball.mass = 0.16
 				ball.linear_damp = 1.4
 				ball.angular_damp = 1.8
 				var physics_material := PhysicsMaterial.new()
@@ -623,15 +727,15 @@ func _spawn_yarn_mountain() -> void:
 
 				var collision := CollisionShape3D.new()
 				var sphere_shape := SphereShape3D.new()
-				sphere_shape.radius = 0.37
+				sphere_shape.radius = 0.22
 				collision.shape = sphere_shape
 				ball.add_child(collision)
 
 				var sphere_mesh := SphereMesh.new()
-				sphere_mesh.radius = 0.37
-				sphere_mesh.height = 0.74
-				sphere_mesh.radial_segments = 24
-				sphere_mesh.rings = 16
+				sphere_mesh.radius = 0.22
+				sphere_mesh.height = 0.44
+				sphere_mesh.radial_segments = 18
+				sphere_mesh.rings = 12
 				var ball_mesh := MeshInstance3D.new()
 				ball_mesh.mesh = sphere_mesh
 				var yarn_material := StandardMaterial3D.new()
@@ -641,20 +745,19 @@ func _spawn_yarn_mountain() -> void:
 				ball.add_child(ball_mesh)
 
 				# Raised winding bands make the balls read as yarn from a distance.
-				for band_index in range(2):
-					var band := MeshInstance3D.new()
-					var torus := TorusMesh.new()
-					torus.inner_radius = 0.315
-					torus.outer_radius = 0.345
-					torus.ring_segments = 18
-					torus.rings = 10
-					band.mesh = torus
-					band.rotation_degrees = Vector3(38.0 + band_index * 88.0, 22.0 + band_index * 45.0, 18.0)
-					var band_material := StandardMaterial3D.new()
-					band_material.albedo_color = color.darkened(0.12)
-					band_material.roughness = 1.0
-					band.material_override = band_material
-					ball.add_child(band)
+				var band := MeshInstance3D.new()
+				var torus := TorusMesh.new()
+				torus.inner_radius = 0.178
+				torus.outer_radius = 0.202
+				torus.ring_segments = 12
+				torus.rings = 8
+				band.mesh = torus
+				band.rotation_degrees = Vector3(48.0, 28.0, 16.0)
+				var band_material := StandardMaterial3D.new()
+				band_material.albedo_color = color.darkened(0.12)
+				band_material.roughness = 1.0
+				band.material_override = band_material
+				ball.add_child(band)
 
 				ball.connect("collected", _on_yarn_collected)
 				add_child(ball)

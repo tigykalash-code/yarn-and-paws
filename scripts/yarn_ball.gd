@@ -15,6 +15,9 @@ func get_interaction_text() -> String:
 func interact() -> String:
 	if was_collected:
 		return "Этот моток уже подобран."
+	var workshop := get_parent()
+	if workshop != null and workshop.has_method("_can_collect_yarn") and not bool(workshop.call("_can_collect_yarn")):
+		return "Инвентарь заполнен. Освободи место или улучши рюкзак."
 
 	was_collected = true
 	collected.emit(yarn_color)
