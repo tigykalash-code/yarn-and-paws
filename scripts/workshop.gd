@@ -20,6 +20,8 @@ var inventory_slots: GridContainer
 var inventory_slot_swatches: Array[ColorRect] = []
 var inventory_slot_labels: Array[Label] = []
 var inventory_slot_buttons: Array[Button] = []
+var inventory_drop_button: Button
+var selected_inventory_slot: int = -1
 var pause_panel: PanelContainer
 var craft_panel: PanelContainer
 var craft_yarn_option: OptionButton
@@ -966,7 +968,7 @@ func _build_hud() -> void:
 		slot_button.add_theme_stylebox_override("normal", _make_slot_style())
 		slot_button.add_theme_stylebox_override("hover", _make_slot_style())
 		slot_button.add_theme_stylebox_override("pressed", _make_slot_style())
-		slot_button.pressed.connect(_drop_inventory_yarn.bind(slot_index))
+		slot_button.pressed.connect(_select_inventory_yarn.bind(slot_index))
 		inventory_slots.add_child(slot_button)
 		inventory_slot_buttons.append(slot_button)
 
@@ -989,6 +991,14 @@ func _build_hud() -> void:
 		slot_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		slot_box.add_child(slot_label)
 		inventory_slot_labels.append(slot_label)
+
+	inventory_drop_button = Button.new()
+	inventory_drop_button.name = "DropSelectedYarnButton"
+	inventory_drop_button.text = "Выбросить"
+	inventory_drop_button.custom_minimum_size = Vector2(400, 42)
+	inventory_drop_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	inventory_drop_button.pressed.connect(_drop_selected_inventory_yarn)
+	inventory_content.add_child(inventory_drop_button)
 
 	craft_panel = _make_panel(
 		canvas,
@@ -3395,11 +3405,26 @@ func _get_inventory_total() -> int:
 	return total
 
 
+func _select_inventory_yarn(slot_index: int) -> void:
+	if slot_index < 0 or slot_index >= yarn_inventory.size():
+		return
+	selected_inventory_slot = slot_index
+	_update_inventory_ui()
+
+
+func _drop_selected_inventory_yarn() -> void:
+	if selected_inventory_slot < 0 or selected_inventory_slot >= yarn_inventory.size():
+		return
+	_drop_inventory_yarn(selected_inventory_slot)
+
+
 func _drop_inventory_yarn(slot_index: int) -> void:
 	if slot_index < 0 or slot_index >= yarn_inventory.size():
 		return
 	var color_key := str(yarn_inventory[slot_index].get("color", "ffffff"))
 	if drop_yarn_from_inventory(color_key):
+		selected_inventory_slot = -1
+		_update_inventory_ui()
 		_show_message("Один моток упал на пол. Его можно снова подобрать ПКМ.")
 
 
@@ -3503,18 +3528,30 @@ func _update_inventory_ui() -> void:
 	if inventory_text_label != null:
 		inventory_text_label.text = "Пряжа: %d / %d мотков   •   Цветов: %d" % [yarn_total, _get_inventory_capacity(), yarn_inventory.size()]
 
+	if selected_inventory_slot >= yarn_inventory.size():
+		selected_inventory_slot = -1
 	for slot_index in range(inventory_slot_labels.size()):
 		var has_stack := slot_index < yarn_inventory.size()
-		inventory_slot_buttons[slot_index].disabled = not has_stack
+		var slot_button := inventory_slot_buttons[slot_index]
+		slot_button.disabled = not has_stack
+		var slot_style := _make_slot_style()
+		if has_stack and slot_index == selected_inventory_slot:
+			slot_style.border_color = Color(1.0, 0.79, 0.43, 1.0)
+			slot_style.set_border_width_all(3)
+		slot_button.add_theme_stylebox_override("normal", slot_style)
+		slot_button.add_theme_stylebox_override("hover", slot_style)
+		slot_button.add_theme_stylebox_override("pressed", slot_style)
 		if has_stack:
 			var entry: Dictionary = yarn_inventory[slot_index]
 			var color_hex := str(entry.get("color", "ffffff"))
 			var slot_color := Color.from_string("#" + color_hex.trim_prefix("#"), Color.WHITE)
 			inventory_slot_swatches[slot_index].color = slot_color
-			inventory_slot_labels[slot_index].text = "Пряжа ×%d\nНажми — выбросить 1" % int(entry.get("count", 0))
+			inventory_slot_labels[slot_index].text = "Пряжа ×%d" % int(entry.get("count", 0))
 		else:
 			inventory_slot_swatches[slot_index].color = Color(0.22, 0.20, 0.22)
 			inventory_slot_labels[slot_index].text = "Пусто"
+	if inventory_drop_button != null:
+		inventory_drop_button.disabled = selected_inventory_slot < 0 or selected_inventory_slot >= yarn_inventory.size()
 
 
 func _show_main_menu() -> void:
