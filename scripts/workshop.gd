@@ -40,6 +40,7 @@ var active_customer: StaticBody3D
 var customer_spawn_cooldown: float = 0.0
 var coins: int = 0
 var customers_served: int = 0
+var shop_reputation: int = 0
 var crafting_open: bool = false
 var selected_craft_color: String = ""
 var craft_loop_count: int = 0
@@ -1558,11 +1559,13 @@ func _finish_crafted_toy() -> void:
 	crafted_toys.append(toy_data)
 	_spawn_crafted_toy(selected_craft_color, quality, str(toy_data.name), str(toy_data.recipe_id))
 	var final_accuracy := craft_accuracy_score
+	var final_loop_target := craft_loop_target
+	var completed_name := str(toy_data.get("name", "изделие"))
 	craft_loop_count = 0
 	craft_accuracy_score = 0
 	_refresh_crafting_options()
-	craft_status_label.text = "Готово! Ты связал котика. Качество: %s.\nВсего игрушек: %d." % [quality, crafted_toys.size()]
-	craft_progress_label.text = "● ● ● ● ●   Точные петли: %d из 5." % final_accuracy
+	craft_status_label.text = "Готово! Ты связал «%s». Качество: %s.\nВсего изделий: %d." % [completed_name, quality, crafted_toys.size()]
+	craft_progress_label.text = "Точные петли: %d из %d." % [final_accuracy, final_loop_target]
 	_update_economy_ui()
 	_save_game()
 
@@ -1572,10 +1575,11 @@ func _finish_crafted_toy() -> void:
 func _update_economy_ui() -> void:
 	if economy_label == null:
 		return
-	economy_label.text = "Монеты: %d\nИгрушки: %d  •  Котики: %d" % [
+	economy_label.text = "Монеты: %d\nИгрушки: %d  •  Котики: %d\nРепутация: %d" % [
 		coins,
 		crafted_toys.size(),
-		customers_served
+		customers_served,
+		shop_reputation
 	]
 
 
@@ -1611,6 +1615,8 @@ func _spawn_customer() -> void:
 	var fur_color := fur_colors[customer_index]
 	var recipe_index := customers_served % CRAFT_RECIPES.size()
 	var preferred_recipe: Dictionary = CRAFT_RECIPES[recipe_index]
+	var quality_requirements: Array[String] = ["Отличное", "Хорошее", "Простое"]
+	var required_quality := quality_requirements[customers_served % quality_requirements.size()]
 
 	var customer := StaticBody3D.new()
 	customer.name = "Customer_%02d" % (customers_served + 1)
@@ -1619,7 +1625,7 @@ func _spawn_customer() -> void:
 	customer.set_script(CUSTOMER_CAT_SCRIPT)
 	customer.add_to_group("customers")
 	customer.add_to_group("interactable")
-	customer.call("configure", self, customer_names[customer_index], fur_color, str(preferred_recipe.id), str(preferred_recipe.name))
+	customer.call("configure", self, customer_names[customer_index], fur_color, str(preferred_recipe.id), str(preferred_recipe.name), required_quality)
 
 	var collision := CollisionShape3D.new()
 	collision.name = "CollisionShape3D"
@@ -1724,9 +1730,10 @@ func _spawn_customer() -> void:
 	customer.add_child(name_label)
 
 	var speech := Label3D.new()
-	speech.text = "Мяу! Хочу: %s" % str(preferred_recipe.name)
-	speech.position = Vector3(0.0, 1.92, 0.0)
-	speech.font_size = 20
+	speech.name = "CustomerOrder"
+	speech.text = "Заказ: %s\nКачество: не ниже «%s»" % [str(preferred_recipe.name), required_quality]
+	speech.position = Vector3(0.0, 2.08, 0.0)
+	speech.font_size = 18
 	speech.outline_size = 5
 	speech.modulate = Color(1.0, 0.86, 0.69)
 	speech.outline_modulate = Color(0.22, 0.13, 0.16)
@@ -1743,21 +1750,46 @@ func _clear_active_customer() -> void:
 	active_customer = null
 
 
+func _quality_rank(quality: String) -> int:
+	match quality:
+		"Отличное":
+			return 2
+		"Хорошее":
+			return 1
+		_:
+			return 0
+
+
 func sell_toy_to_customer(customer: Node) -> String:
 	if customer == null or customer != active_customer or not is_instance_valid(customer):
 		return "Этот котик уже ушёл за покупкой."
 	if crafted_toys.is_empty():
-		return "У тебя пока нет игрушек. Свяжи котика на верстаке и возвращайся!"
+		return "У тебя пока нет готовых изделий. Свяжи заказ котика и возвращайся!"
 
 	var toy: Dictionary = crafted_toys[0]
 	var requested_recipe := str(customer.get("preferred_recipe_id"))
+	var requested_name := str(customer.get("preferred_recipe_name"))
 	var toy_recipe := str(toy.get("recipe_id", "plush_cat"))
 	if toy_recipe != requested_recipe:
-		return "%s ищет «%s». Это изделие ему не подходит — свяжи нужный заказ." % [str(customer.get("customer_name")), str(customer.get("preferred_recipe_name"))]
-	crafted_toys.pop_front()
+		return "%s заказывает «%s», а не «%s». Изделие осталось у тебя." % [
+			str(customer.get("customer_name")), requested_name, str(toy.get("name", "неизвестное изделие"))
+		]
+
 	var quality := str(toy.get("quality", "Простое"))
-	var toy_name := str(toy.get("name", "Вязаный котик"))
-	var price := _get_toy_price(quality, toy_name)
+	var required_quality := str(customer.get("required_quality", "Простое"))
+	if _quality_rank(quality) < _quality_rank(required_quality):
+		return "%s просит «%s» качества не ниже «%s». Сейчас качество изделия — «%s». Игрушка осталась у тебя." % [
+			str(customer.get("customer_name")), requested_name, required_quality, quality
+		]
+
+	crafted_toys.pop_front()
+	var toy_name := str(toy.get("name", requested_name))
+	var quality_bonus := 0
+	var reaction := "Спасибо! Это именно то, что я заказывал."
+	if _quality_rank(quality) > _quality_rank(required_quality):
+		quality_bonus = 2
+		reaction = "Ух ты! Качество даже лучше, чем я просил!"
+	var price := _get_toy_price(quality, toy_name) + quality_bonus
 
 	var toy_visuals := get_tree().get_nodes_in_group("crafted_toys")
 	if not toy_visuals.is_empty():
@@ -1765,20 +1797,25 @@ func sell_toy_to_customer(customer: Node) -> String:
 		sold_visual.remove_from_group("crafted_toys")
 		sold_visual.queue_free()
 
+	var buyer_name := str(customer.get("customer_name"))
 	coins += price
 	customers_served += 1
+	shop_reputation += 1
+	if quality_bonus > 0:
+		shop_reputation += 1
 	active_customer = null
 	customer.queue_free()
 	customer_spawn_cooldown = 12.0
 	_update_economy_ui()
 	_save_game()
-	var buyer_name := str(customer.get("customer_name"))
-	return "%s купил игрушку «%s» качества «%s» за %d монет!" % [
-		buyer_name,
-		toy_name,
-		quality,
-		price
+	if quality_bonus > 0:
+		return "%s: %s «%s» качества «%s» продано за %d монет, включая %d монеты чаевых!" % [
+			buyer_name, reaction, toy_name, quality, price, quality_bonus
+		]
+	return "%s: %s «%s» качества «%s» продано за %d монет!" % [
+		buyer_name, reaction, toy_name, quality, price
 	]
+
 
 func _spawn_crafted_toy(color_key: String, quality: String, toy_name: String = "Вязаный котик", recipe_id: String = "plush_cat") -> void:
 	var toy_root := Node3D.new()
@@ -2005,6 +2042,7 @@ func _start_new_game() -> void:
 	yarn_total = 0
 	coins = 0
 	customers_served = 0
+	shop_reputation = 0
 	customer_spawn_cooldown = 0.0
 	_clear_active_customer()
 	_update_inventory_ui()
@@ -2087,6 +2125,7 @@ func _save_game() -> void:
 		"crafted_toys": crafted_toys.duplicate(true),
 		"coins": coins,
 		"customers_served": customers_served,
+		"shop_reputation": shop_reputation,
 		"remaining_yarn": remaining_yarn,
 		"player_position": _vector_to_array(player.global_position),
 		"player_yaw": player.rotation.y,
@@ -2119,6 +2158,7 @@ func _load_game() -> bool:
 	var data: Dictionary = parsed
 	coins = maxi(0, int(data.get("coins", 0)))
 	customers_served = maxi(0, int(data.get("customers_served", 0)))
+	shop_reputation = maxi(0, int(data.get("shop_reputation", 0)) )
 	_update_economy_ui()
 	yarn_inventory.clear()
 	var saved_inventory: Variant = data.get("inventory", [])
