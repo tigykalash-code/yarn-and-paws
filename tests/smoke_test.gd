@@ -52,10 +52,19 @@ func _run_smoke_tests() -> void:
 		return
 	var warehouse_floor := game.get_node("Warehouse floor") as StaticBody3D
 	var workshop_floor := game.get_node("Wooden floor") as StaticBody3D
-	var warehouse_floor_mesh := (warehouse_floor.get_node("MeshInstance3D") as MeshInstance3D).mesh as BoxMesh
-	var workshop_floor_mesh := (workshop_floor.get_node("MeshInstance3D") as MeshInstance3D).mesh as BoxMesh
-	var warehouse_front_edge := warehouse_floor.position.z + warehouse_floor_mesh.size.z * 0.5
-	var workshop_back_edge := workshop_floor.position.z - workshop_floor_mesh.size.z * 0.5
+	var warehouse_floor_shape: BoxShape3D
+	var workshop_floor_shape: BoxShape3D
+	for floor_child in warehouse_floor.get_children():
+		if floor_child is CollisionShape3D and floor_child.shape is BoxShape3D:
+			warehouse_floor_shape = floor_child.shape as BoxShape3D
+	for floor_child in workshop_floor.get_children():
+		if floor_child is CollisionShape3D and floor_child.shape is BoxShape3D:
+			workshop_floor_shape = floor_child.shape as BoxShape3D
+	if warehouse_floor_shape == null or workshop_floor_shape == null:
+		_fail("The workshop and hangar floors are missing their collision shapes.")
+		return
+	var warehouse_front_edge := warehouse_floor.position.z + warehouse_floor_shape.size.z * 0.5
+	var workshop_back_edge := workshop_floor.position.z - workshop_floor_shape.size.z * 0.5
 	if absf(warehouse_front_edge - workshop_back_edge) > 0.01:
 		_fail("The hangar and workshop floor slabs must meet edge-to-edge without overlapping.")
 		return
