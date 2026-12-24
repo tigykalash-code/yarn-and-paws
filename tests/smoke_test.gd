@@ -50,8 +50,11 @@ func _run_smoke_tests() -> void:
 	if menu_viewport == null:
 		_fail("High-resolution 3D main menu viewport was not created.")
 		return
-	if menu_viewport.size.x < 1500 or menu_viewport.size.y < 850:
+	if menu_viewport.size.x < 2500 or menu_viewport.size.y < 1400:
 		_fail("Main menu viewport resolution is too small.")
+		return
+	if menu_viewport.msaa_3d != Viewport.MSAA_4X:
+		_fail("Main menu 3D anti-aliasing is not set to 4x MSAA.")
 		return
 	if game.get_node_or_null("HUD/MainMenuPanel/MenuCard/MenuButtons/НОВАЯИГРА") == null:
 		_fail("Main menu does not contain a real New Game button.")
