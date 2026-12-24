@@ -42,12 +42,13 @@ func _run_smoke_tests() -> void:
 	if first_yarn_ball == null:
 		_fail("The yarn pile has no collectible ball bodies.")
 		return
-	var yarn_collision := first_yarn_ball.get_node("CollisionShape3D") as CollisionShape3D
+	var yarn_collision: CollisionShape3D
 	var yarn_visual: MeshInstance3D
 	for child in first_yarn_ball.get_children():
-		if child is MeshInstance3D and child.mesh is SphereMesh:
+		if child is CollisionShape3D:
+			yarn_collision = child
+		elif child is MeshInstance3D and child.mesh is SphereMesh:
 			yarn_visual = child
-			break
 	if yarn_collision == null or not (yarn_collision.shape is SphereShape3D) or (yarn_collision.shape as SphereShape3D).radius > 0.23 or yarn_visual == null or (yarn_visual.mesh as SphereMesh).radius > 0.23:
 		_fail("Yarn balls or their collision shapes are not smaller than before.")
 		return
