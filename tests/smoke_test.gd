@@ -334,7 +334,7 @@ func _run_smoke_tests() -> void:
 		return
 
 	# Upgrades require both coins and reputation, then persist across saves.
-	game.set("coins", 50)
+	game.set("coins", 65)
 	game.set("shop_reputation", 4)
 	game.call("_purchase_shop_upgrade", "waiting_area")
 	if not bool(game.get("has_waiting_area")) or int(game.get("coins")) != 25:
@@ -344,7 +344,7 @@ func _run_smoke_tests() -> void:
 		_fail("The waiting area upgrade did not extend the customer timer to 120 seconds.")
 		return
 	game.call("_purchase_shop_upgrade", "showcase")
-	if not bool(game.get("has_showcase")) or int(game.get("coins")) != 25:
+	if not bool(game.get("has_showcase")) or int(game.get("coins")) != 0:
 		_fail("The showcase upgrade did not charge the correct price or unlock.")
 		return
 	if get_nodes_in_group("yarn_pile").size() != 140:

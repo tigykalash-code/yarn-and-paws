@@ -2139,6 +2139,9 @@ func sell_toy_to_customer(customer: Node) -> String:
 		if personality_name == "Коллекционер" and quality == "Отличное":
 			quality_bonus += 2
 		reaction += " Качество даже лучше, чем я просил!"
+	if has_showcase:
+		quality_bonus += 2
+		reaction += " Витрина подчеркнула красоту изделия!"
 	var price := _get_toy_price(quality, toy_name) + quality_bonus
 
 	var toy_visuals := get_tree().get_nodes_in_group("crafted_toys")
