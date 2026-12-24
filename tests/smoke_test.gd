@@ -45,8 +45,8 @@ func _run_smoke_tests() -> void:
 	if int(ProjectSettings.get_setting("display/window/size/mode", 0)) != 3:
 		_fail("The game should launch in standard fullscreen mode.")
 		return
-	if game.get_node_or_null("DeveloperPanel") == null or (game.get_node("DeveloperPanel") as Control).visible or not InputMap.has_action("developer_mode"):
-		_fail("The F3 developer panel should exist, start hidden, and have a key binding.")
+	if game.get_node_or_null("HUD/DeveloperPanel") == null or (game.get_node("HUD/DeveloperPanel") as Control).visible or not InputMap.has_action("developer_mode"):
+		_fail("The F3 developer panel should exist inside the HUD, start hidden, and have a key binding.")
 		return
 	var warehouse_floor := game.get_node("Warehouse floor") as StaticBody3D
 	var workshop_floor := game.get_node("Wooden floor") as StaticBody3D
