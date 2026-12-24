@@ -337,7 +337,7 @@ func _run_smoke_tests() -> void:
 	game.set("coins", 65)
 	game.set("shop_reputation", 4)
 	game.call("_purchase_shop_upgrade", "waiting_area")
-	if not bool(game.get("has_waiting_area")) or int(game.get("coins")) != 25:
+	if not bool(game.get("has_waiting_area")) or int(game.get("coins")) != 40:
 		_fail("The waiting area upgrade did not charge the correct price or unlock.")
 		return
 	if not is_equal_approx(float(game.call("_get_customer_wait_time")), 120.0):
@@ -346,6 +346,31 @@ func _run_smoke_tests() -> void:
 	game.call("_purchase_shop_upgrade", "showcase")
 	if not bool(game.get("has_showcase")) or int(game.get("coins")) != 0:
 		_fail("The showcase upgrade did not charge the correct price or unlock.")
+		return
+
+	# The second queued cat wants a simple scarf; the showcase adds two coins.
+	game.get("crafted_toys").append({"color": "f16699", "name": "Мини-шарфик", "quality": "Простое", "recipe_id": "warm_scarf"})
+	game.call("_spawn_crafted_toy", "f16699", "Простое", "Мини-шарфик", "warm_scarf")
+	game.call("_spawn_customer")
+	var showcase_buyer := game.get("active_customer") as Node
+	if showcase_buyer == null or str(showcase_buyer.get("preferred_recipe_id")) != "warm_scarf":
+		_fail("The next customer did not receive the queued scarf order.")
+		return
+	var showcase_sale := str(game.call("sell_toy_to_customer", showcase_buyer))
+	if not showcase_sale.contains("14 монет") or int(game.get("coins")) != 14:
+		_fail("The showcase did not add its two-coin bonus to a completed sale.")
+		return
+	game.call("_save_game")
+	game.set("has_waiting_area", false)
+	game.set("has_showcase", false)
+	game.set("bad_reviews", 0)
+	game.set("shop_rating_total", 0)
+	var upgrade_save_loaded: bool = bool(game.call("_load_game"))
+	if not upgrade_save_loaded or not bool(game.get("has_waiting_area")) or not bool(game.get("has_showcase")):
+		_fail("Shop upgrades did not persist through save/load.")
+		return
+	if int(game.get("bad_reviews")) != 1 or int(game.get("shop_rating_total")) != 11 or int(game.get("shop_rating_count")) != 3:
+		_fail("Customer ratings and bad reviews did not persist through save/load.")
 		return
 	if get_nodes_in_group("yarn_pile").size() != 140:
 		_fail("Remaining yarn balls did not restore correctly.")

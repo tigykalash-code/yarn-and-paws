@@ -1451,7 +1451,7 @@ func _toggle_shop_upgrades() -> void:
 		inventory_panel.visible = false
 		pause_panel.visible = false
 		get_tree().paused = true
-		player.process_mode = Node.PROCESS_MODE_ALWAYS
+		player.process_mode = Node.PROCESS_MODE_PAUSABLE
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	else:
 		get_tree().paused = false
@@ -1994,7 +1994,6 @@ func _spawn_customer(restore_timer: bool = false) -> void:
 	speech.outline_modulate = Color(0.22, 0.13, 0.16)
 	customer.add_child(speech)
 
-	add_child(customer)
 	var timer_label := Label3D.new()
 	timer_label.name = "CustomerTimer"
 	timer_label.text = _format_customer_time(customer_time_left)
