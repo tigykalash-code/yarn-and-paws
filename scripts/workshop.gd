@@ -24,6 +24,14 @@ var craft_meter: ProgressBar
 var craft_progress_label: Label
 var craft_status_label: Label
 var craft_button: Button
+var craft_recipe_option: OptionButton
+var selected_craft_recipe: Dictionary = {}
+var craft_loop_target: int = 5
+const CRAFT_RECIPES: Array[Dictionary] = [
+	{"id": "plush_cat", "name": "Вязаный котик", "yarn_cost": 3, "loops": 5, "base_price": 8},
+	{"id": "star_charm", "name": "Звёздочка-брелок", "yarn_cost": 2, "loops": 4, "base_price": 6},
+	{"id": "warm_scarf", "name": "Мини-шарфик", "yarn_cost": 4, "loops": 6, "base_price": 12}
+]
 var main_menu_panel: Control
 var continue_button: Button
 var menu_notice_label: Label
@@ -736,8 +744,8 @@ func _build_hud() -> void:
 	craft_panel = _make_panel(
 		canvas,
 		"ВЯЖЕМ КОТИКА",
-		"Для игрушки нужно 3 мотка пряжи одного цвета.",
-		Vector2(520, 410)
+		"Выбери изделие и цвет пряжи.",
+		Vector2(560, 500)
 	)
 	var craft_content := craft_panel.get_node("Content") as VBoxContainer
 	craft_status_label = craft_panel.get_node("Content/PanelBody") as Label
@@ -754,6 +762,17 @@ func _build_hud() -> void:
 	craft_yarn_option.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	craft_yarn_option.item_selected.connect(_on_craft_color_selected)
 	craft_content.add_child(craft_yarn_option)
+
+	var recipe_label := Label.new()
+	recipe_label.text = "Выбери изделие:"
+	recipe_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	craft_content.add_child(recipe_label)
+
+	craft_recipe_option = OptionButton.new()
+	craft_recipe_option.custom_minimum_size = Vector2(340, 42)
+	craft_recipe_option.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	craft_recipe_option.item_selected.connect(_on_craft_recipe_selected)
+	craft_content.add_child(craft_recipe_option)
 
 	var timing_hint := Label.new()
 	timing_hint.text = "Нажимай «Сделать петлю», когда шкала будет в зелёной зоне (70–86%)."
@@ -780,7 +799,7 @@ func _build_hud() -> void:
 	craft_content.add_child(craft_meter)
 
 	craft_progress_label = Label.new()
-	craft_progress_label.text = "Петель: 0 / 5   •   Точные попадания: 0"
+	craft_progress_label.text = "Петель: 0 / %d   •   Точные попадания: 0" % craft_loop_target
 	craft_progress_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	craft_progress_label.add_theme_font_size_override("font_size", 15)
 	craft_content.add_child(craft_progress_label)
@@ -1346,8 +1365,9 @@ func _on_crafting_requested() -> void:
 	craft_loop_count = 0
 	craft_accuracy_score = 0
 	craft_progress_label.text = "Петель: 0 / 5   •   Точные попадания: 0"
-	craft_status_label.text = "Для игрушки нужно 3 мотка пряжи одного цвета."
+	craft_status_label.text = "Выбери изделие и цвет пряжи, затем вяжи петли в нужный момент."
 	craft_button.text = "Сделать петлю"
+	_refresh_recipe_options()
 	_refresh_crafting_options()
 	get_tree().paused = true
 	player.process_mode = Node.PROCESS_MODE_ALWAYS
@@ -1400,16 +1420,54 @@ func _refresh_crafting_options() -> void:
 	_on_craft_color_selected(selected_index)
 
 
+func _refresh_recipe_options() -> void:
+	if craft_recipe_option == null:
+		return
+	craft_recipe_option.clear()
+	var selected := 0
+	for index in range(CRAFT_RECIPES.size()):
+		var recipe: Dictionary = CRAFT_RECIPES[index]
+		craft_recipe_option.add_item("%s  •  %d мотк.  •  %d петель" % [recipe.name, recipe.yarn_cost, recipe.loops])
+		craft_recipe_option.set_item_metadata(index, recipe.id)
+		if str(recipe.id) == str(selected_craft_recipe.get("id", "plush_cat")):
+			selected = index
+	craft_recipe_option.select(selected)
+	_on_craft_recipe_selected(selected)
+
+
+func _on_craft_recipe_selected(index: int) -> void:
+	if craft_recipe_option == null or index < 0 or index >= craft_recipe_option.item_count:
+		return
+	var recipe_id := str(craft_recipe_option.get_item_metadata(index))
+	for recipe in CRAFT_RECIPES:
+		if str(recipe.id) == recipe_id:
+			selected_craft_recipe = recipe.duplicate(true)
+			craft_loop_target = int(recipe.loops)
+			break
+	craft_loop_count = 0
+	craft_accuracy_score = 0
+	_update_craft_progress_label()
+	_update_craft_availability()
+
+
+func _update_craft_availability() -> void:
+	if selected_craft_recipe.is_empty() or selected_craft_color.is_empty():
+		craft_button.disabled = true
+		return
+	var required := int(selected_craft_recipe.get("yarn_cost", 3))
+	var available := _get_yarn_count(selected_craft_color)
+	craft_button.disabled = available < required
+	if available < required:
+		craft_status_label.text = "Для «%s» нужно %d мотка. Сейчас есть: %d." % [str(selected_craft_recipe.name), required, available]
+	else:
+		craft_status_label.text = "Материалы готовы для «%s»! Поймай зелёную зону." % str(selected_craft_recipe.name)
+
+
 func _on_craft_color_selected(index: int) -> void:
 	if index < 0 or index >= craft_yarn_option.item_count:
 		return
 	selected_craft_color = str(craft_yarn_option.get_item_metadata(index))
-	var available := _get_yarn_count(selected_craft_color)
-	craft_button.disabled = available < 3
-	if available < 3:
-		craft_status_label.text = "Нужно 3 мотка выбранного цвета. Сейчас есть: %d." % available
-	else:
-		craft_status_label.text = "Пряжа готова! Поймай зелёную зону пять раз."
+	_update_craft_availability()
 	
 
 func _get_yarn_count(color_key: String) -> int:
@@ -1453,9 +1511,9 @@ func _update_craft_progress_label() -> void:
 
 
 func _craft_stitch() -> void:
-	if selected_craft_color.is_empty() or _get_yarn_count(selected_craft_color) < 3:
+	if selected_craft_color.is_empty() or _get_yarn_count(selected_craft_color) < int(selected_craft_recipe.get("yarn_cost", 3)):
 		craft_button.disabled = true
-		craft_status_label.text = "Не хватает пряжи: нужно 3 мотка одного цвета."
+		craft_status_label.text = "Не хватает пряжи для выбранного изделия."
 		return
 
 	if craft_loop_count == 0:
@@ -1473,12 +1531,13 @@ func _craft_stitch() -> void:
 	craft_loop_count += 1
 	_update_craft_progress_label()
 
-	if craft_loop_count >= 5:
+	if craft_loop_count >= craft_loop_target:
 		_finish_crafted_toy()
 
 
 func _finish_crafted_toy() -> void:
-	if not _remove_yarn(selected_craft_color, 3):
+	var yarn_cost := int(selected_craft_recipe.get("yarn_cost", 3))
+	if not _remove_yarn(selected_craft_color, yarn_cost):
 		craft_status_label.text = "Не хватает пряжи, чтобы закончить игрушку."
 		craft_loop_count = 0
 		craft_accuracy_score = 0
@@ -1491,12 +1550,13 @@ func _finish_crafted_toy() -> void:
 		quality = "Хорошее"
 
 	var toy_data: Dictionary = {
-		"name": "Вязаный котик",
+		"name": str(selected_craft_recipe.get("name", "Вязаный котик")),
+		"recipe_id": str(selected_craft_recipe.get("id", "plush_cat")),
 		"color": selected_craft_color,
 		"quality": quality
 	}
 	crafted_toys.append(toy_data)
-	_spawn_crafted_toy(selected_craft_color, quality)
+	_spawn_crafted_toy(selected_craft_color, quality, str(toy_data.name))
 	var final_accuracy := craft_accuracy_score
 	craft_loop_count = 0
 	craft_accuracy_score = 0
@@ -1519,14 +1579,19 @@ func _update_economy_ui() -> void:
 	]
 
 
-func _get_toy_price(quality: String) -> int:
+func _get_toy_price(quality: String, toy_name: String = "Вязаный котик") -> int:
+	var base_price := 8
+	for recipe in CRAFT_RECIPES:
+		if str(recipe.name) == toy_name:
+			base_price = int(recipe.base_price)
+			break
 	match quality:
 		"Отличное":
-			return 18
+			return base_price + 10
 		"Хорошее":
-			return 12
+			return base_price + 4
 		_:
-			return 8
+			return base_price
 
 
 func _spawn_customer() -> void:
@@ -1636,6 +1701,7 @@ func _spawn_customer() -> void:
 	customer.add_child(scarf)
 
 	var tail := MeshInstance3D.new()
+	tail.name = "CatTail"
 	var tail_mesh := CapsuleMesh.new()
 	tail_mesh.radius = 0.095
 	tail_mesh.height = 0.55
@@ -1684,7 +1750,7 @@ func sell_toy_to_customer(customer: Node) -> String:
 	var toy: Dictionary = crafted_toys.pop_front()
 	var quality := str(toy.get("quality", "Простое"))
 	var toy_name := str(toy.get("name", "Вязаный котик"))
-	var price := _get_toy_price(quality)
+	var price := _get_toy_price(quality, toy_name)
 
 	var toy_visuals := get_tree().get_nodes_in_group("crafted_toys")
 	if not toy_visuals.is_empty():
@@ -1707,7 +1773,7 @@ func sell_toy_to_customer(customer: Node) -> String:
 		price
 	]
 
-func _spawn_crafted_toy(color_key: String, quality: String) -> void:
+func _spawn_crafted_toy(color_key: String, quality: String, toy_name: String = "Вязаный котик") -> void:
 	var toy_root := Node3D.new()
 	toy_root.name = "CraftedCat_%03d" % crafted_toys.size()
 	toy_root.position = Vector3(1.15, 1.16, -0.95)
@@ -1773,7 +1839,7 @@ func _spawn_crafted_toy(color_key: String, quality: String) -> void:
 	toy_root.add_child(nose)
 
 	var quality_label := Label3D.new()
-	quality_label.text = quality
+	quality_label.text = "%s\n%s" % [toy_name, quality]
 	quality_label.position = Vector3(0.0, 1.0, 0.0)
 	quality_label.font_size = 26
 	quality_label.outline_size = 5
@@ -1788,7 +1854,7 @@ func _restore_crafted_toys() -> void:
 		node.remove_from_group("crafted_toys")
 		node.queue_free()
 	for toy in crafted_toys:
-		_spawn_crafted_toy(str(toy.get("color", "e88da8")), str(toy.get("quality", "Простое")))
+		_spawn_crafted_toy(str(toy.get("color", "e88da8")), str(toy.get("quality", "Простое")), str(toy.get("name", "Вязаный котик")))
 
 func _on_prompt_changed(text: String) -> void:
 	prompt_label.text = text
