@@ -290,7 +290,7 @@ func _run_smoke_tests() -> void:
 		_fail("The starter backpack must stop collecting after exactly three yarn balls.")
 		return
 	game.call("_select_inventory_yarn", 0)
-	if not (game.get("inventory_drop_button") as Button).disabled:
+	if (game.get("inventory_drop_button") as Button).disabled:
 		_fail("Selecting a yarn stack did not enable the single drop button.")
 		return
 	game.call("_drop_selected_inventory_yarn")
