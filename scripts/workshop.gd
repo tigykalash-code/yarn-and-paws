@@ -41,6 +41,8 @@ var customer_spawn_cooldown: float = 0.0
 var coins: int = 0
 var customers_served: int = 0
 var shop_reputation: int = 0
+var recent_orders: Array[Dictionary] = []
+var order_history_label: Label
 var crafting_open: bool = false
 var selected_craft_color: String = ""
 var craft_loop_count: int = 0
@@ -653,7 +655,7 @@ func _build_hud() -> void:
 	economy_label.offset_left = -280
 	economy_label.offset_right = -22
 	economy_label.offset_top = 18
-	economy_label.offset_bottom = 76
+	economy_label.offset_bottom = 104
 	economy_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	economy_label.add_theme_font_size_override("font_size", 17)
 	economy_label.add_theme_color_override("font_color", Color(1.0, 0.93, 0.82))
@@ -661,7 +663,24 @@ func _build_hud() -> void:
 	economy_label.add_theme_constant_override("shadow_offset_x", 2)
 	economy_label.add_theme_constant_override("shadow_offset_y", 2)
 	canvas.add_child(economy_label)
+	order_history_label = Label.new()
+	order_history_label.name = "OrderHistoryLabel"
+	order_history_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	order_history_label.offset_left = -340
+	order_history_label.offset_right = -22
+	order_history_label.offset_top = 112
+	order_history_label.offset_bottom = 270
+	order_history_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	order_history_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	order_history_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	order_history_label.add_theme_font_size_override("font_size", 14)
+	order_history_label.add_theme_color_override("font_color", Color(1.0, 0.91, 0.79))
+	order_history_label.add_theme_color_override("font_shadow_color", Color(0.15, 0.1, 0.1, 0.8))
+	order_history_label.add_theme_constant_override("shadow_offset_x", 2)
+	order_history_label.add_theme_constant_override("shadow_offset_y", 2)
+	canvas.add_child(order_history_label)
 	_update_economy_ui()
+	_update_order_history_ui()
 
 	var crosshair := Label.new()
 	crosshair.text = "+"
@@ -1572,6 +1591,24 @@ func _finish_crafted_toy() -> void:
 
 
 
+func _update_order_history_ui() -> void:
+	if order_history_label == null:
+		return
+	if recent_orders.is_empty():
+		order_history_label.text = "ПОСЛЕДНИЕ ЗАКАЗЫ\nПока заказов нет"
+		return
+	var lines: Array[String] = ["ПОСЛЕДНИЕ ЗАКАЗЫ"]
+	for index in range(mini(recent_orders.size(), 5)):
+		var order: Dictionary = recent_orders[index]
+		lines.append("%s: %s — %s (+%d)" % [
+			str(order.get("customer", "Котик")),
+			str(order.get("item", "Изделие")),
+			str(order.get("quality", "Простое")),
+			int(order.get("price", 0))
+		])
+	order_history_label.text = "\n".join(lines)
+
+
 func _update_economy_ui() -> void:
 	if economy_label == null:
 		return
@@ -1615,8 +1652,10 @@ func _spawn_customer() -> void:
 	var fur_color := fur_colors[customer_index]
 	var recipe_index := customers_served % CRAFT_RECIPES.size()
 	var preferred_recipe: Dictionary = CRAFT_RECIPES[recipe_index]
-	var quality_requirements: Array[String] = ["Отличное", "Хорошее", "Простое"]
+	var quality_requirements: Array[String] = ["Отличное", "Хорошее", "Простое", "Отличное", "Хорошее", "Отличное"]
 	var required_quality := quality_requirements[customers_served % quality_requirements.size()]
+	var customer_personalities: Array[String] = ["Мечтатель", "Коллекционер", "Практик", "Перфекционист", "Весельчак", "Модница"]
+	var personality_name := customer_personalities[customer_index]
 
 	var customer := StaticBody3D.new()
 	customer.name = "Customer_%02d" % (customers_served + 1)
@@ -1625,7 +1664,7 @@ func _spawn_customer() -> void:
 	customer.set_script(CUSTOMER_CAT_SCRIPT)
 	customer.add_to_group("customers")
 	customer.add_to_group("interactable")
-	customer.call("configure", self, customer_names[customer_index], fur_color, str(preferred_recipe.id), str(preferred_recipe.name), required_quality)
+	customer.call("configure", self, customer_names[customer_index], fur_color, str(preferred_recipe.id), str(preferred_recipe.name), required_quality, personality_name)
 
 	var collision := CollisionShape3D.new()
 	collision.name = "CollisionShape3D"
@@ -1731,9 +1770,9 @@ func _spawn_customer() -> void:
 
 	var speech := Label3D.new()
 	speech.name = "CustomerOrder"
-	speech.text = "Заказ: %s\nКачество: не ниже «%s»" % [str(preferred_recipe.name), required_quality]
-	speech.position = Vector3(0.0, 2.08, 0.0)
-	speech.font_size = 18
+	speech.text = "Заказ: %s\nКачество: не ниже «%s»\nХарактер: %s" % [str(preferred_recipe.name), required_quality, personality_name]
+	speech.position = Vector3(0.0, 2.22, 0.0)
+	speech.font_size = 16
 	speech.outline_size = 5
 	speech.modulate = Color(1.0, 0.86, 0.69)
 	speech.outline_modulate = Color(0.22, 0.13, 0.16)
@@ -1786,11 +1825,27 @@ func sell_toy_to_customer(customer: Node) -> String:
 
 	crafted_toys.pop_front()
 	var toy_name := str(toy.get("name", requested_name))
+	var personality_name := str(customer.get("personality_name"))
 	var quality_bonus := 0
 	var reaction := "Спасибо! Это именно то, что я заказывал."
+	match personality_name:
+		"Мечтатель":
+			reaction = "Какое чудесное изделие! Я буду его беречь."
+		"Коллекционер":
+			reaction = "Отличное пополнение моей коллекции!"
+		"Практик":
+			reaction = "Качественная вещь — прослужит долго."
+		"Перфекционист":
+			reaction = "Аккуратные петли, всё безупречно!"
+		"Весельчак":
+			reaction = "Ура! Это поднимает настроение!"
+		"Модница":
+			reaction = "Очень стильная вещица!"
 	if _quality_rank(quality) > _quality_rank(required_quality):
 		quality_bonus = 2
-		reaction = "Ух ты! Качество даже лучше, чем я просил!"
+		if personality_name == "Коллекционер" and quality == "Отличное":
+			quality_bonus += 2
+		reaction += " Качество даже лучше, чем я просил!"
 	var price := _get_toy_price(quality, toy_name) + quality_bonus
 
 	var toy_visuals := get_tree().get_nodes_in_group("crafted_toys")
@@ -1800,6 +1855,18 @@ func sell_toy_to_customer(customer: Node) -> String:
 		sold_visual.queue_free()
 
 	var buyer_name := str(customer.get("customer_name"))
+	recent_orders.push_front({
+		"customer": buyer_name,
+		"personality": personality_name,
+		"item": toy_name,
+		"recipe_id": toy_recipe,
+		"quality": quality,
+		"required_quality": required_quality,
+		"price": price,
+		"tip": quality_bonus
+	})
+	while recent_orders.size() > 5:
+		recent_orders.pop_back()
 	coins += price
 	customers_served += 1
 	shop_reputation += 1
@@ -1809,6 +1876,7 @@ func sell_toy_to_customer(customer: Node) -> String:
 	customer.queue_free()
 	customer_spawn_cooldown = 12.0
 	_update_economy_ui()
+	_update_order_history_ui()
 	_save_game()
 	if quality_bonus > 0:
 		return "%s: %s «%s» качества «%s» продано за %d монет, включая %d монеты чаевых!" % [
@@ -2045,6 +2113,8 @@ func _start_new_game() -> void:
 	coins = 0
 	customers_served = 0
 	shop_reputation = 0
+	recent_orders.clear()
+	_update_order_history_ui()
 	customer_spawn_cooldown = 0.0
 	_clear_active_customer()
 	_update_inventory_ui()
@@ -2128,6 +2198,7 @@ func _save_game() -> void:
 		"coins": coins,
 		"customers_served": customers_served,
 		"shop_reputation": shop_reputation,
+		"recent_orders": recent_orders.duplicate(true),
 		"remaining_yarn": remaining_yarn,
 		"player_position": _vector_to_array(player.global_position),
 		"player_yaw": player.rotation.y,
@@ -2160,8 +2231,17 @@ func _load_game() -> bool:
 	var data: Dictionary = parsed
 	coins = maxi(0, int(data.get("coins", 0)))
 	customers_served = maxi(0, int(data.get("customers_served", 0)))
-	shop_reputation = maxi(0, int(data.get("shop_reputation", 0)) )
+	shop_reputation = maxi(0, int(data.get("shop_reputation", 0)))
+	recent_orders.clear()
+	var saved_orders: Variant = data.get("recent_orders", [])
+	if saved_orders is Array:
+		for raw_order in saved_orders:
+			if raw_order is Dictionary:
+				recent_orders.append(raw_order.duplicate(true))
+	while recent_orders.size() > 5:
+		recent_orders.pop_back()
 	_update_economy_ui()
+	_update_order_history_ui()
 	yarn_inventory.clear()
 	var saved_inventory: Variant = data.get("inventory", [])
 	if saved_inventory is Array:
