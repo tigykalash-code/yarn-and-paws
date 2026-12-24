@@ -104,6 +104,13 @@ func _run_smoke_tests() -> void:
 	if not bool(game.get("crafting_open")):
 		_fail("Crafting panel did not open.")
 		return
+	var recipe_picker: OptionButton = game.get("craft_recipe_option")
+	if recipe_picker == null or recipe_picker.item_count != 3:
+		_fail("Crafting station does not offer all three recipes.")
+		return
+	if str(game.get("selected_craft_recipe").get("id", "")) != "plush_cat":
+		_fail("The classic plush cat recipe is not selected by default.")
+		return
 	game.set("craft_meter_phase", 0.0)
 	var meter: ProgressBar = game.get("craft_meter")
 	meter.value = 0.2
