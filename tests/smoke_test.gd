@@ -98,6 +98,20 @@ func _run_smoke_tests() -> void:
 	if str(first_customer.get("preferred_recipe_name")) != "Вязаный котик" or str(first_customer.get("required_quality")) != "Отличное" or str(first_customer.get("personality_name")) != "Мечтатель":
 		_fail("The first customer order does not clearly specify the exact item and required quality.")
 		return
+	if int(first_customer.get("visit_number")) != 1:
+		_fail("The first customer visit counter is incorrect.")
+		return
+	if game.get("pending_order_queue").size() != 3:
+		_fail("The shop did not prepare a three-order customer queue.")
+		return
+	var queue_label := game.get("order_queue_label") as Label
+	if queue_label == null or not queue_label.text.contains("Плюш") or not queue_label.text.contains("Мини-шарфик"):
+		_fail("The order queue HUD does not show the upcoming customer requests.")
+		return
+	var returning_order: Dictionary = game.call("_make_customer_order", 6)
+	if str(returning_order.get("customer_name")) != "Луна" or int(returning_order.get("visit_number")) != 2 or str(returning_order.get("recipe_id")) != "star_charm":
+		_fail("Returning customers do not receive a new visit and a changed request.")
+		return
 	var order_label := first_customer.get_node_or_null("CustomerOrder") as Label3D
 	if order_label == null or not order_label.text.contains("Вязаный котик") or not order_label.text.contains("Отличное") or not order_label.text.contains("Мечтатель"):
 		_fail("The customer speech bubble does not show the full item and quality requirement.")
@@ -194,6 +208,9 @@ func _run_smoke_tests() -> void:
 	if not loaded_ok:
 		_fail("Save file could not be loaded.")
 		return
+	if game.get("pending_order_queue").size() != 3 or str(game.get("pending_order_queue")[0].get("customer_name")) != "Луна":
+		_fail("The customer order queue did not persist through save/load.")
+		return
 	if int(game.get("yarn_total")) != 2:
 		_fail("Remaining yarn count did not restore correctly.")
 		return
@@ -229,6 +246,13 @@ func _run_smoke_tests() -> void:
 	if int(game.get("coins")) != 18 or int(game.get("customers_served")) != 1:
 		_fail("Coins or customers served did not update after the sale.")
 		return
+	if game.get("pending_order_queue").size() != 3:
+		_fail("The customer queue was not replenished after a completed sale.")
+		return
+	var next_order: Dictionary = game.get("pending_order_queue")[0]
+	if str(next_order.get("customer_name")) != "Плюш" or str(next_order.get("recipe_id")) != "star_charm":
+		_fail("The next queued customer does not have the expected order.")
+		return
 	if int(game.get("shop_reputation")) != 1:
 		_fail("Shop reputation did not increase after a fulfilled order.")
 		return
@@ -251,6 +275,10 @@ func _run_smoke_tests() -> void:
 		return
 	if game.get("recent_orders").size() != 1:
 		_fail("Recent order history did not persist in the save.")
+		return
+	var restored_buyer := game.get("active_customer") as Node
+	if restored_buyer == null or str(restored_buyer.get("customer_name")) != "Плюш" or str(restored_buyer.get("preferred_recipe_id")) != "star_charm":
+		_fail("The current buyer was not restored from the saved queue.")
 		return
 	if player.global_position.distance_to(Vector3(3.0, 0.04, 12.0)) > 0.05:
 		_fail("Player position did not restore correctly.")

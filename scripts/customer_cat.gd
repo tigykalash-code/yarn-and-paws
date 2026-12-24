@@ -7,13 +7,14 @@ var preferred_recipe_id: String = "plush_cat"
 var preferred_recipe_name: String = "Вязаный котик"
 var required_quality: String = "Отличное"
 var personality_name: String = "Мечтатель"
+var visit_number: int = 1
 var idle_time: float = 0.0
 var wander_target: Vector3 = Vector3(-1.45, 0.0, 16.0)
 var wander_pause: float = 0.0
 var walk_speed: float = 0.72
 
 
-func configure(owner: Node, display_name: String, color: Color, recipe_id: String = "plush_cat", recipe_name: String = "Вязаный котик", quality: String = "Отличное", personality: String = "Мечтатель") -> void:
+func configure(owner: Node, display_name: String, color: Color, recipe_id: String = "plush_cat", recipe_name: String = "Вязаный котик", quality: String = "Отличное", personality: String = "Мечтатель", visit: int = 1) -> void:
 	shop_owner = owner
 	customer_name = display_name
 	fur_color = color
@@ -21,11 +22,13 @@ func configure(owner: Node, display_name: String, color: Color, recipe_id: Strin
 	preferred_recipe_name = recipe_name
 	required_quality = quality
 	personality_name = personality
+	visit_number = maxi(1, visit)
 	wander_target = Vector3(randf_range(-7.0, 7.0), 0.0, randf_range(15.0, 36.0))
 
 
 func get_order_description() -> String:
-	return "%s — качество не ниже «%s» (%s)" % [preferred_recipe_name, required_quality, personality_name]
+	var return_note := ", повторный визит" if visit_number > 1 else ""
+	return "%s — качество не ниже «%s» (%s%s)" % [preferred_recipe_name, required_quality, personality_name, return_note]
 
 
 func get_interaction_text() -> String:
