@@ -427,20 +427,29 @@ func _run_smoke_tests() -> void:
 		_fail("The shop did not prepare a three-order customer queue.")
 		return
 	if game.get_node_or_null("CrochetLamp") == null or (game.get_node("CrochetLamp") as Node3D).visible:
-		_fail("The new crochet lamp should exist on the bench and remain unlit until purchased.")
+		_fail("The floor lamp should be placed in the workshop and remain off until purchased.")
 		return
 	var initial_ceiling_glow := game.get_node("WorkshopCeilingLamp/WorkshopCeilingGlow") as OmniLight3D
 	if initial_ceiling_glow == null or not game.get_node("WorkshopCeilingLamp").visible:
 		_fail("The ceiling fixture above the workbench should be present independently of upgrades.")
 		return
-	for lamp_part in ["LampBase", "LampBaseTrim", "LampPivotMount", "LampLowerArm", "LampUpperArm", "LampBaseJoint", "LampHeadJoint", "LampHeadNeck", "LampPivotCover", "LampShade", "LampShadeCap", "LampShadeRim", "LampShadeInterior", "LampBulb", "LampSwitch", "LampPowerCable", "WorkLight"]:
-		if game.get_node("CrochetLamp").get_node_or_null(lamp_part) == null:
-			_fail("The redesigned desk lamp is missing a model component: " + lamp_part)
+	var floor_lamp := game.get_node("CrochetLamp") as Node3D
+	if absf(floor_lamp.position.y) > 0.01 or floor_lamp.position.x > -2.0:
+		_fail("The floor lamp must stand on the workshop floor beside the workbench.")
+		return
+	for lamp_part in ["LampBase", "LampBaseTrim", "LampStem", "LampStemCollar", "LampShade", "LampShadeCap", "LampBulb", "WorkLight"]:
+		if floor_lamp.get_node_or_null(lamp_part) == null:
+			_fail("The simple floor lamp is missing a model component: " + lamp_part)
 			return
-	var lamp_base_mesh := (game.get_node("CrochetLamp/LampBase") as MeshInstance3D).mesh as CylinderMesh
-	var lamp_shade_mesh := (game.get_node("CrochetLamp/LampShade") as MeshInstance3D).mesh as CylinderMesh
-	if lamp_base_mesh == null or lamp_base_mesh.bottom_radius < 0.23 or lamp_shade_mesh == null or lamp_shade_mesh.bottom_radius <= lamp_shade_mesh.top_radius:
-		_fail("The new desk lamp needs a weighted foot and a flared downward-facing shade.")
+	var lamp_base_mesh := (floor_lamp.get_node("LampBase") as MeshInstance3D).mesh as CylinderMesh
+	var lamp_stem := floor_lamp.get_node("LampStem") as MeshInstance3D
+	var lamp_stem_mesh := lamp_stem.mesh as CylinderMesh
+	var lamp_shade_mesh := (floor_lamp.get_node("LampShade") as MeshInstance3D).mesh as CylinderMesh
+	if lamp_base_mesh == null or lamp_base_mesh.bottom_radius < 0.23 or lamp_stem_mesh == null or lamp_stem_mesh.height < 1.6 or lamp_shade_mesh == null or lamp_shade_mesh.bottom_radius <= lamp_shade_mesh.top_radius:
+		_fail("The floor lamp needs a stable round base, a full-height straight pole, and a flared shade.")
+		return
+	if floor_lamp.get_node_or_null("LampLowerArm") != null or floor_lamp.get_node_or_null("LampUpperArm") != null:
+		_fail("The old articulated desk-lamp arms should not remain on the floor lamp.")
 		return
 	var returning_order: Dictionary = game.call("_make_customer_order", 6)
 	if str(returning_order.get("customer_name")) != "Луна" or int(returning_order.get("visit_number")) != 2 or str(returning_order.get("recipe_id")) != "plush_cat":
@@ -790,8 +799,8 @@ func _run_smoke_tests() -> void:
 		return
 	var waiting_visual := game.get_node_or_null("WaitingAreaUpgradeVisual") as Node3D
 	var waiting_swing := game.get_node_or_null("WaitingAreaUpgradeVisual/WaitingSwing") as Node3D
-	if waiting_visual == null or not waiting_visual.visible or absf(waiting_visual.position.z - 10.2) > 0.01 or absf(waiting_visual.rotation.y - PI) > 0.01 or waiting_swing == null or absf(waiting_swing.rotation.y) > 0.01 or waiting_swing.get_node_or_null("WaitingSwingRope") == null:
-		_fail("The waiting area and swing were not restored to their previous arrangement.")
+	if waiting_visual == null or not waiting_visual.visible or absf(waiting_visual.position.z - 9.5) > 0.01 or absf(waiting_visual.rotation.y - PI) > 0.01 or waiting_swing == null or absf(waiting_swing.rotation.y) > 0.01 or waiting_swing.get_node_or_null("WaitingSwingRope") == null:
+		_fail("The waiting area was not moved a little closer to the workshop wall in the garden.")
 		return
 	if not is_equal_approx(float(game.call("_get_customer_wait_time")), 90.0):
 		_fail("The waiting area upgrade did not extend the customer timer to 90 seconds.")
@@ -857,7 +866,7 @@ func _run_smoke_tests() -> void:
 	game.call("_purchase_shop_upgrade", "crochet_lamp")
 	var work_lamp := game.get_node("CrochetLamp") as Node3D
 	if not bool(game.get("has_crochet_lamp")) or int(game.get("coins")) != 0 or int(game.get("shop_reputation")) != 0 or not work_lamp.visible or not (work_lamp.get_node_or_null("WorkLight") is SpotLight3D):
-		_fail("The repaired crochet lamp did not charge correctly or illuminate the workbench with a focused spot light.")
+		_fail("The floor lamp did not unlock or illuminate the workbench with its warm spotlight.")
 		return
 	if (work_lamp.get_node("LampShade") as MeshInstance3D).position.y <= (work_lamp.get_node("LampBulb") as MeshInstance3D).position.y:
 		_fail("The work lamp shade and bulb should be aligned above the light source.")

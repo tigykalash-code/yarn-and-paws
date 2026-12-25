@@ -380,7 +380,7 @@ func _add_upgrade_visual_box(parent: Node3D, part_name: String, part_position: V
 func _build_upgrade_visuals() -> void:
 	var waiting := Node3D.new()
 	waiting.name = "WaitingAreaUpgradeVisual"
-	waiting.position = Vector3(-5.6, 0.0, 10.2)
+	waiting.position = Vector3(-5.6, 0.0, 9.5)
 	waiting.rotation.y = PI
 	add_child(waiting)
 	for side in [-1.0, 1.0]:
@@ -560,48 +560,40 @@ func _build_toy_display_table() -> void:
 
 
 func _build_crochet_lamp() -> void:
-	# Compact enamel-and-brass architect lamp, with a broad downward reflector.
+	# A simple floor lamp beside the crochet workbench.
 	var lamp := Node3D.new()
 	lamp.name = "CrochetLamp"
-	lamp.position = Vector3(-1.30, 1.14, -1.02)
+	lamp.position = Vector3(-2.45, 0.0, -1.18)
 	add_child(lamp)
 
-	var enamel := StandardMaterial3D.new()
-	enamel.albedo_color = Color(0.31, 0.48, 0.48)
-	enamel.metallic = 0.38
-	enamel.roughness = 0.32
-	var brass := StandardMaterial3D.new()
-	brass.albedo_color = Color(0.78, 0.56, 0.30)
-	brass.metallic = 0.72
-	brass.roughness = 0.28
+	var pole_material := StandardMaterial3D.new()
+	pole_material.albedo_color = Color(0.25, 0.39, 0.39)
+	pole_material.metallic = 0.48
+	pole_material.roughness = 0.34
+	var brass_material := StandardMaterial3D.new()
+	brass_material.albedo_color = Color(0.78, 0.56, 0.30)
+	brass_material.metallic = 0.72
+	brass_material.roughness = 0.28
 	var shade_material := StandardMaterial3D.new()
-	shade_material.albedo_color = Color(0.96, 0.79, 0.53)
-	shade_material.roughness = 0.56
-	var dark_material := StandardMaterial3D.new()
-	dark_material.albedo_color = Color(0.13, 0.17, 0.18)
-	dark_material.roughness = 0.78
-	var inner_material := StandardMaterial3D.new()
-	inner_material.albedo_color = Color(1.0, 0.86, 0.60)
-	inner_material.emission_enabled = true
-	inner_material.emission = Color(1.0, 0.66, 0.30)
-	inner_material.emission_energy_multiplier = 0.95
+	shade_material.albedo_color = Color(0.96, 0.82, 0.62)
+	shade_material.roughness = 0.68
 	var bulb_material := StandardMaterial3D.new()
 	bulb_material.albedo_color = Color(1.0, 0.97, 0.84)
 	bulb_material.emission_enabled = true
 	bulb_material.emission = Color(1.0, 0.79, 0.45)
 	bulb_material.emission_energy_multiplier = 2.0
 
-	# Flat weighted foot with a brass rim.
+	# Wide, stable base resting directly on the workshop floor.
 	var base := MeshInstance3D.new()
 	base.name = "LampBase"
 	var base_mesh := CylinderMesh.new()
 	base_mesh.top_radius = 0.19
 	base_mesh.bottom_radius = 0.235
-	base_mesh.height = 0.075
+	base_mesh.height = 0.08
 	base_mesh.radial_segments = 40
 	base.mesh = base_mesh
 	base.position = Vector3(0.0, 0.045, 0.0)
-	base.material_override = enamel
+	base.material_override = pole_material
 	lamp.add_child(base)
 
 	var base_trim := MeshInstance3D.new()
@@ -612,151 +604,79 @@ func _build_crochet_lamp() -> void:
 	trim_mesh.ring_segments = 32
 	trim_mesh.rings = 10
 	base_trim.mesh = trim_mesh
-	base_trim.position = Vector3(0.0, 0.026, 0.0)
-	base_trim.material_override = brass
+	base_trim.position = Vector3(0.0, 0.035, 0.0)
+	base_trim.material_override = brass_material
 	lamp.add_child(base_trim)
 
-	var pivot_mount := MeshInstance3D.new()
-	pivot_mount.name = "LampPivotMount"
-	var mount_mesh := CylinderMesh.new()
-	mount_mesh.top_radius = 0.105
-	mount_mesh.bottom_radius = 0.125
-	mount_mesh.height = 0.065
-	mount_mesh.radial_segments = 28
-	pivot_mount.mesh = mount_mesh
-	pivot_mount.position = Vector3(-0.08, 0.11, 0.0)
-	pivot_mount.material_override = brass
-	lamp.add_child(pivot_mount)
+	# One straight metal pole keeps the silhouette clean and unmistakably floor-standing.
+	var stem := MeshInstance3D.new()
+	stem.name = "LampStem"
+	var stem_mesh := CylinderMesh.new()
+	stem_mesh.top_radius = 0.034
+	stem_mesh.bottom_radius = 0.045
+	stem_mesh.height = 1.72
+	stem_mesh.radial_segments = 24
+	stem.mesh = stem_mesh
+	stem.position = Vector3(0.0, 0.92, 0.0)
+	stem.material_override = pole_material
+	lamp.add_child(stem)
 
-	# Two sturdy arms, with visible round hinges rather than a floating shade.
-	var lower_pivot := Vector3(-0.10, 0.72, 0.0)
-	var upper_pivot := Vector3(0.66, 1.18, 0.0)
-	_add_lamp_arm(lamp, "LampLowerArm", Vector3(-0.08, 0.13, 0.0), lower_pivot, 0.042, enamel)
-	_add_lamp_arm(lamp, "LampUpperArm", lower_pivot, upper_pivot, 0.045, enamel)
-	_add_lamp_arm(lamp, "LampHeadNeck", upper_pivot, upper_pivot + Vector3(0.27, -0.10, 0.0), 0.036, brass)
+	var stem_collar := MeshInstance3D.new()
+	stem_collar.name = "LampStemCollar"
+	var collar_mesh := CylinderMesh.new()
+	collar_mesh.top_radius = 0.065
+	collar_mesh.bottom_radius = 0.065
+	collar_mesh.height = 0.07
+	collar_mesh.radial_segments = 24
+	stem_collar.mesh = collar_mesh
+	stem_collar.position = Vector3(0.0, 1.78, 0.0)
+	stem_collar.material_override = brass_material
+	lamp.add_child(stem_collar)
 
-	for joint_data in [
-		{"name": "LampBaseJoint", "position": lower_pivot, "radius": 0.092},
-		{"name": "LampHeadJoint", "position": upper_pivot, "radius": 0.086}
-	]:
-		var joint := MeshInstance3D.new()
-		joint.name = str(joint_data.name)
-		var joint_mesh := SphereMesh.new()
-		joint_mesh.radius = float(joint_data.radius)
-		joint.mesh = joint_mesh
-		joint.position = joint_data.position
-		joint.material_override = brass
-		lamp.add_child(joint)
-
-	var pivot_cover := MeshInstance3D.new()
-	pivot_cover.name = "LampPivotCover"
-	var cover_mesh := CylinderMesh.new()
-	cover_mesh.top_radius = 0.064
-	cover_mesh.bottom_radius = 0.064
-	cover_mesh.height = 0.035
-	cover_mesh.radial_segments = 28
-	pivot_cover.mesh = cover_mesh
-	pivot_cover.position = lower_pivot + Vector3(0.0, 0.0, 0.075)
-	pivot_cover.rotation.x = PI * 0.5
-	pivot_cover.material_override = enamel
-	lamp.add_child(pivot_cover)
-
-	# A short support bracket joins the arm to the flared reflector.
-	var shade_position := Vector3(0.98, 1.00, 0.0)
+	# Small flared shade and warm bulb at the top of the stand.
 	var shade := MeshInstance3D.new()
 	shade.name = "LampShade"
 	var shade_mesh := CylinderMesh.new()
-	shade_mesh.top_radius = 0.072
+	shade_mesh.top_radius = 0.105
 	shade_mesh.bottom_radius = 0.235
-	shade_mesh.height = 0.27
+	shade_mesh.height = 0.34
 	shade_mesh.radial_segments = 40
 	shade.mesh = shade_mesh
-	shade.position = shade_position
-	shade.rotation.z = deg_to_rad(14.0)
+	shade.position = Vector3(0.0, 1.96, 0.0)
 	shade.material_override = shade_material
 	lamp.add_child(shade)
 
 	var shade_cap := MeshInstance3D.new()
 	shade_cap.name = "LampShadeCap"
-	var cap_mesh := CylinderMesh.new()
-	cap_mesh.top_radius = 0.082
-	cap_mesh.bottom_radius = 0.082
-	cap_mesh.height = 0.05
-	cap_mesh.radial_segments = 28
+	var cap_mesh := SphereMesh.new()
+	cap_mesh.radius = 0.065
+	cap_mesh.height = 0.10
 	shade_cap.mesh = cap_mesh
-	shade_cap.position = shade_position + Vector3(0.0, 0.13, 0.0)
-	shade_cap.material_override = brass
+	shade_cap.position = Vector3(0.0, 2.14, 0.0)
+	shade_cap.material_override = brass_material
 	lamp.add_child(shade_cap)
-
-	var shade_rim := MeshInstance3D.new()
-	shade_rim.name = "LampShadeRim"
-	var rim_mesh := TorusMesh.new()
-	rim_mesh.inner_radius = 0.207
-	rim_mesh.outer_radius = 0.232
-	rim_mesh.ring_segments = 32
-	rim_mesh.rings = 10
-	shade_rim.mesh = rim_mesh
-	shade_rim.position = shade_position + Vector3(0.0, -0.122, 0.0)
-	shade_rim.rotation.z = deg_to_rad(14.0)
-	shade_rim.material_override = brass
-	lamp.add_child(shade_rim)
-
-	var inner_disc := MeshInstance3D.new()
-	inner_disc.name = "LampShadeInterior"
-	var disc_mesh := CylinderMesh.new()
-	disc_mesh.top_radius = 0.17
-	disc_mesh.bottom_radius = 0.198
-	disc_mesh.height = 0.02
-	disc_mesh.radial_segments = 32
-	inner_disc.mesh = disc_mesh
-	inner_disc.position = shade_position + Vector3(0.0, -0.105, 0.0)
-	inner_disc.rotation.z = deg_to_rad(14.0)
-	inner_disc.material_override = inner_material
-	lamp.add_child(inner_disc)
 
 	var bulb := MeshInstance3D.new()
 	bulb.name = "LampBulb"
 	var bulb_mesh := SphereMesh.new()
-	bulb_mesh.radius = 0.056
-	bulb_mesh.height = 0.078
+	bulb_mesh.radius = 0.058
+	bulb_mesh.height = 0.082
 	bulb.mesh = bulb_mesh
-	bulb.position = shade_position + Vector3(0.0, -0.135, 0.0)
+	bulb.position = Vector3(0.0, 1.78, 0.0)
 	bulb.material_override = bulb_material
 	lamp.add_child(bulb)
 
 	var light := SpotLight3D.new()
 	light.name = "WorkLight"
-	light.position = shade_position + Vector3(0.0, -0.19, 0.0)
-	light.rotation = Vector3(deg_to_rad(-90.0), 0.0, deg_to_rad(14.0))
+	light.position = Vector3(0.0, 1.76, 0.0)
+	light.rotation.x = deg_to_rad(-90.0)
 	light.light_color = Color(1.0, 0.82, 0.56)
-	light.light_energy = 2.1
-	light.spot_range = 4.0
-	light.spot_angle = 48.0
+	light.light_energy = 2.4
+	light.spot_range = 4.5
+	light.spot_angle = 54.0
 	light.spot_attenuation = 1.08
 	light.shadow_enabled = true
 	lamp.add_child(light)
-
-	var switch := MeshInstance3D.new()
-	switch.name = "LampSwitch"
-	var switch_mesh := SphereMesh.new()
-	switch_mesh.radius = 0.04
-	switch_mesh.height = 0.032
-	switch.mesh = switch_mesh
-	switch.position = Vector3(-0.13, 0.10, 0.13)
-	switch.scale = Vector3(1.0, 0.55, 1.0)
-	switch.material_override = brass
-	lamp.add_child(switch)
-
-	var cable := MeshInstance3D.new()
-	cable.name = "LampPowerCable"
-	var cable_mesh := CapsuleMesh.new()
-	cable_mesh.radius = 0.012
-	cable_mesh.height = 0.34
-	cable.mesh = cable_mesh
-	cable.position = Vector3(0.25, 0.035, -0.02)
-	cable.rotation.z = PI * 0.5
-	cable.material_override = dark_material
-	lamp.add_child(cable)
 
 	lamp.visible = false
 
@@ -814,22 +734,6 @@ func _build_workshop_ceiling_lamp() -> void:
 	glow.light_energy = 0.85
 	glow.omni_range = 5.8
 	fixture.add_child(glow)
-
-
-func _add_lamp_arm(parent: Node3D, part_name: String, start: Vector3, finish: Vector3, radius: float, material: Material) -> void:
-	var direction := finish - start
-	var arm := MeshInstance3D.new()
-	arm.name = part_name
-	var arm_mesh := CylinderMesh.new()
-	arm_mesh.top_radius = radius * 0.82
-	arm_mesh.bottom_radius = radius
-	arm_mesh.height = direction.length()
-	arm_mesh.radial_segments = 16
-	arm.mesh = arm_mesh
-	arm.position = (start + finish) * 0.5
-	arm.rotation.z = atan2(-direction.x, direction.y)
-	arm.material_override = material
-	parent.add_child(arm)
 
 
 func _build_crochet_hook() -> void:
