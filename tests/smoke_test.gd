@@ -46,9 +46,8 @@ func _run_smoke_tests() -> void:
 		min_z = minf(min_z, relative_z)
 		max_z = maxf(max_z, relative_z)
 	var ball_radius := float(yarn_pile.get("ball_radius"))
-	var ball_volume_ratio := 0.0
 	if highest_yarn_y < 4.4 or highest_yarn_y > 4.9 or max_x > 5.1 or min_x < -5.1 or max_z > 4.1 or min_z < -4.1 or not is_equal_approx(ball_radius, 0.37):
-		_fail("The new yarn heap should be half-size and each yarn ball should have twice the volume.")
+		_fail("The yarn heap should contain identical full-size balls and have an irregular walkable profile.")
 		return
 	var rendered_instances := 0
 	var yarn_surface_material: ShaderMaterial
@@ -372,8 +371,9 @@ func _run_smoke_tests() -> void:
 	if str(initial_save_state.get("format", "")) != "pile_yarn_v4" or initial_save_state.get("slot_occupants", []).size() != 619:
 		_fail("The yarn pile did not save its current ball-to-slot layout.")
 		return
+	var first_slot_for_ball_zero := int(yarn_pile.call("_find_slot_for_ball", 0))
 	var first_slot_for_ball_one := int(yarn_pile.call("_find_slot_for_ball", 1))
-	if first_slot_for_ball_one < 0:
+	if first_slot_for_ball_zero < 0 or first_slot_for_ball_one < 0:
 		_fail("The initial yarn slot mapping is incomplete.")
 		return
 
@@ -487,7 +487,7 @@ func _run_smoke_tests() -> void:
 	print("SMOKE_STAGE: before_yarn_collection")
 	for yarn_index in range(3):
 		var collect_result := str(yarn_pile.call("collect_yarn_index", yarn_index))
-		if yarn_index == 0 and int(yarn_pile.call("_find_slot_for_ball", 1)) != int(yarn_pile.call("_find_slot_for_ball", 0)):
+		if yarn_index == 0 and int(yarn_pile.call("_find_slot_for_ball", 1)) != first_slot_for_ball_zero:
 			_fail("Picking one yarn ball did not move a neighbouring ball into the freed slot.")
 			return
 		if not collect_result.contains("добавлен"):
@@ -649,6 +649,7 @@ func _run_smoke_tests() -> void:
 
 	warehouse_door.call("restore_open")
 	street_door.call("restore_open")
+	var saved_yarn_slot_layout: Array = (get_nodes_in_group("yarn_pile")[0] as Area3D).get("slot_occupants").duplicate()
 	game.call("_save_game")
 
 	player.global_position = Vector3.ZERO
@@ -677,7 +678,7 @@ func _run_smoke_tests() -> void:
 		_fail("Remaining yarn count did not restore correctly.")
 		return
 	var restored_pile := get_nodes_in_group("yarn_pile")[0] as Area3D
-	if restored_pile == null or int(restored_pile.call("get_remaining_count")) != 616:
+	if restored_pile == null or int(restored_pile.call("get_remaining_count")) != 616 or restored_pile.get("slot_occupants") != saved_yarn_slot_layout:
 		_fail("The yarn mound did not preserve the three collected balls and compacted layout through save/load.")
 		return
 	if game.get("crafted_toys").size() != 1:
