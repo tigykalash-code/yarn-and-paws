@@ -4,8 +4,14 @@ render_mode diffuse_toon, specular_toon;
 uniform vec4 yarn_tint : source_color = vec4(1.0);
 uniform bool use_instance_color = false;
 
+varying float yarn_instance_visibility;
+
+void vertex() {
+	yarn_instance_visibility = INSTANCE_CUSTOM.a;
+}
+
 void fragment() {
-	if (use_instance_color && COLOR.a < 0.5) {
+	if (use_instance_color && yarn_instance_visibility < 0.5) {
 		discard;
 	}
 	vec2 uv = UV;
