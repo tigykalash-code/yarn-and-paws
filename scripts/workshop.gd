@@ -211,7 +211,7 @@ func _build_workshop() -> void:
 	_add_street_door()
 	_add_box(self, "Street door frame left", Vector3(-1.82, 1.65, 7.0), Vector3(0.18, 3.35, 0.38), Color(0.36, 0.22, 0.18))
 	_add_box(self, "Street door frame right", Vector3(1.82, 1.65, 7.0), Vector3(0.18, 3.35, 0.38), Color(0.36, 0.22, 0.18))
-	_add_box(self, "Street door frame top", Vector3(0, 3.32, 7.0), Vector3(3.35, 0.18, 0.38), Color(0.36, 0.22, 0.18))
+	_add_box(self, "Street door frame top", Vector3(0, 3.46, 7.0), Vector3(3.9, 0.48, 0.38), Color(0.36, 0.22, 0.18))
 
 	# Opening to the warehouse.
 	_add_box(self, "Back wall left", Vector3(-5.45, 2.25, -7), Vector3(7.1, 4.5, 0.35), Color(0.94, 0.84, 0.75))
@@ -220,7 +220,7 @@ func _build_workshop() -> void:
 	_add_warehouse_door()
 	_add_box(self, "Door frame left", Vector3(-1.82, 1.65, -7.35), Vector3(0.18, 3.35, 0.38), Color(0.36, 0.22, 0.18))
 	_add_box(self, "Door frame right", Vector3(1.82, 1.65, -7.35), Vector3(0.18, 3.35, 0.38), Color(0.36, 0.22, 0.18))
-	_add_box(self, "Door frame top", Vector3(0, 3.32, -7.35), Vector3(3.35, 0.18, 0.38), Color(0.36, 0.22, 0.18))
+	_add_box(self, "Door frame top", Vector3(0, 3.46, -7.35), Vector3(3.9, 0.48, 0.38), Color(0.36, 0.22, 0.18))
 
 	var sign := Label3D.new()
 	sign.name = "WarehouseDoorSign"
@@ -520,6 +520,8 @@ func _build_warehouse() -> void:
 	_add_box(self, "Warehouse front wall left", Vector3(-6.225, 3.7, -7.35), Vector3(8.55, 7.4, 0.35), Color(0.66, 0.65, 0.61))
 	_add_box(self, "Warehouse front wall right", Vector3(6.225, 3.7, -7.35), Vector3(8.55, 7.4, 0.35), Color(0.66, 0.65, 0.61))
 	_add_box(self, "Warehouse front lintel", Vector3(0, 6.95, -7.35), Vector3(3.9, 0.9, 0.35), Color(0.66, 0.65, 0.61))
+	# Solid wall strip connects the door lintel to the upper window sill.
+	_add_box(self, "WarehouseDoorWallInfill", Vector3(0, 4.125, -7.35), Vector3(3.9, 0.85, 0.35), Color(0.66, 0.65, 0.61))
 	# Upper wall infill with a window above the hangar door.
 	_add_box(self, "Warehouse upper window side left", Vector3(-1.60, 5.55, -7.35), Vector3(0.70, 2.0, 0.35), Color(0.66, 0.65, 0.61))
 	_add_box(self, "Warehouse upper window side right", Vector3(1.60, 5.55, -7.35), Vector3(0.70, 2.0, 0.35), Color(0.66, 0.65, 0.61))
