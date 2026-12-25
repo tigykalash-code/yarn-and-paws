@@ -146,6 +146,12 @@ func _process(delta: float) -> void:
 	var blend := 1.0 - exp(-delta * 8.0)
 	for raw_ball_id in active_shifts.keys():
 		var ball_id := int(raw_ball_id)
+		# A ball can be collected while it is sliding into a vacancy.
+		# Its old animation must never make the collected instance visible again.
+		if collected_indices.has(ball_id):
+			active_shifts.erase(ball_id)
+			_hide_instance(ball_id)
+			continue
 		var next_position := current_ball_positions[ball_id].lerp(target_ball_positions[ball_id], blend)
 		if next_position.distance_squared_to(target_ball_positions[ball_id]) < 0.0009:
 			next_position = target_ball_positions[ball_id]
@@ -156,6 +162,10 @@ func _process(delta: float) -> void:
 
 func _set_instance_position(ball_id: int, position: Vector3) -> void:
 	if yarn_multimesh == null or ball_id < 0 or ball_id >= ball_positions.size():
+		return
+	# Keep collected instances hidden even if a stale animation tries to update them.
+	if collected_indices.has(ball_id):
+		_hide_instance(ball_id)
 		return
 	yarn_multimesh.set_instance_transform(ball_id, Transform3D(Basis.IDENTITY, position))
 	if ball_id < ball_collision_shapes.size():
@@ -263,6 +273,9 @@ func _collect_ball_id(ball_id: int) -> String:
 	if slot_index < 0:
 		return "Этот моток уже подобран."
 	collected_indices[ball_id] = true
+	# Stop this ball's compaction animation before hiding it. Otherwise the
+	# next _process() frame can move the already-collected ball back on screen.
+	active_shifts.erase(ball_id)
 	slot_occupants[slot_index] = -1
 	_hide_instance(ball_id)
 	_compact_vacancy(slot_index)

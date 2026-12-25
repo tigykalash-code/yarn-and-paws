@@ -507,22 +507,41 @@ func _run_smoke_tests() -> void:
 		_fail("The customer speech bubble does not show the full item and quality requirement.")
 		return
 	print("SMOKE_STAGE: before_yarn_collection")
-	for yarn_index in [1, 0, 2]:
-		var collect_result := str(yarn_pile.call("collect_yarn_index", yarn_index))
-		if yarn_index == 1:
-			var removed_collision := ball_collision_shapes[1] as CollisionShape3D
-			if not removed_collision.disabled:
-				_fail("Picking a yarn ball did not remove its collision from the pile.")
-				return
-			if int(yarn_pile.call("_find_slot_for_ball", 2)) != first_slot_for_ball_one:
-				_fail("Picking one yarn ball did not move its neighbouring ball into the freed slot.")
-				return
-			if (yarn_pile.get("target_ball_positions") as Array)[2] != (yarn_pile.get("ball_positions") as Array)[first_slot_for_ball_one]:
-				_fail("The moved yarn ball did not target the newly opened slot.")
-				return
-		if not collect_result.contains("добавлен"):
-			_fail("The optimized yarn pile did not allow individual yarn pickup.")
-			return
+	var first_collect_result := str(yarn_pile.call("collect_yarn_index", 1))
+	if not first_collect_result.contains("добавлен"):
+		_fail("The optimized yarn pile did not allow individual yarn pickup.")
+		return
+	var removed_collision := ball_collision_shapes[1] as CollisionShape3D
+	if not removed_collision.disabled:
+		_fail("Picking a yarn ball did not remove its collision from the pile.")
+		return
+	if int(yarn_pile.call("_find_slot_for_ball", 2)) != first_slot_for_ball_one:
+		_fail("Picking one yarn ball did not move its neighbouring ball into the freed slot.")
+		return
+	if (yarn_pile.get("target_ball_positions") as Array)[2] != (yarn_pile.get("ball_positions") as Array)[first_slot_for_ball_one]:
+		_fail("The moved yarn ball did not target the newly opened slot.")
+		return
+	if not (yarn_pile.get("active_shifts") as Dictionary).has(2):
+		_fail("The neighbouring yarn ball did not enter its expected compaction animation.")
+		return
+
+	# Reproduce the reported bug: pick up a ball while its compaction animation is active,
+	# then advance frames and make sure its visual instance and collision stay removed.
+	yarn_pile.call("_process", 0.08)
+	var moving_ball_pickup := str(yarn_pile.call("collect_yarn_index", 2))
+	if not moving_ball_pickup.contains("добавлен"):
+		_fail("A yarn ball could not be collected while it was moving into a vacancy.")
+		return
+	yarn_pile.call("_process", 0.25)
+	var active_yarn_visual := yarn_pile.get_node("YarnPileVisual") as MultiMeshInstance3D
+	var removed_transform := active_yarn_visual.multimesh.get_instance_transform(2)
+	if not bool(yarn_pile.call("is_collected", 2)) or not (ball_collision_shapes[2] as CollisionShape3D).disabled or (yarn_pile.get("active_shifts") as Dictionary).has(2) or removed_transform.origin.y > -99.0:
+		_fail("A collected yarn ball reappeared or regained collision after its compaction animation advanced.")
+		return
+	var third_collect_result := str(yarn_pile.call("collect_yarn_index", 0))
+	if not third_collect_result.contains("добавлен"):
+		_fail("The yarn pile stopped accepting other visible balls after a moving ball was collected.")
+		return
 	if int(game.get("yarn_total")) != 3 or bool(game.call("_can_collect_yarn")):
 		_fail("The starter backpack must stop collecting after exactly three yarn balls.")
 		return
