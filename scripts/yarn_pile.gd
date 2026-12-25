@@ -31,9 +31,9 @@ func configure(owner: Node, positions: Array[Vector3], colors: Array[Color], res
 	var hit_shape := CollisionShape3D.new()
 	hit_shape.name = "YarnPileInteractionShape"
 	var hit_box := BoxShape3D.new()
-	hit_box.size = Vector3(10.8, 5.7, 8.8)
+	hit_box.size = Vector3(10.8, 8.4, 8.8)
 	hit_shape.shape = hit_box
-	hit_shape.position = Vector3(0.0, 2.5, -20.2)
+	hit_shape.position = Vector3(0.0, 3.0, -20.2)
 	add_child(hit_shape)
 
 	var yarn_mesh := SphereMesh.new()
@@ -226,11 +226,14 @@ func _find_slot_for_ball(ball_id: int) -> int:
 
 func _compact_vacancy(start_slot: int) -> void:
 	var vacancy := start_slot
+	var visited_slots: Dictionary = {start_slot: true}
 	for step in range(MAX_COMPACTION_STEPS):
 		var vacancy_position := ball_positions[vacancy]
 		var best_slot := -1
 		var best_score := INF
 		for candidate_slot in range(slot_occupants.size()):
+			if visited_slots.has(candidate_slot):
+				continue
 			var candidate_id := slot_occupants[candidate_slot]
 			if candidate_id < 0:
 				continue
@@ -254,6 +257,7 @@ func _compact_vacancy(start_slot: int) -> void:
 		target_ball_positions[moving_ball_id] = ball_positions[vacancy]
 		active_shifts[moving_ball_id] = true
 		vacancy = best_slot
+		visited_slots[vacancy] = true
 
 
 func get_interaction_text() -> String:

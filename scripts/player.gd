@@ -27,6 +27,7 @@ var tool_tween: Tween
 
 func _ready() -> void:
 	interaction_ray.collide_with_areas = true
+	interaction_ray.hit_from_inside = true
 	interaction_ray.collision_mask = 3
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	var capsule := collision_shape.shape as CapsuleShape3D
