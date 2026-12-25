@@ -377,6 +377,9 @@ func _run_smoke_tests() -> void:
 		_fail("New Game did not create exactly one active MultiMesh yarn pile.")
 		return
 	yarn_pile = active_piles[0] as Area3D
+	# New Game replaces the original yarn pile, so all visual assertions below
+	# must inspect the MultiMesh belonging to the new active pile.
+	yarn_multimesh = yarn_pile.get("yarn_multimesh") as MultiMesh
 	var ball_collision_body := yarn_pile.get_node_or_null("YarnPileBallCollisions") as StaticBody3D
 	var ball_collision_shapes: Array = yarn_pile.get("ball_collision_shapes")
 	var initial_save_state: Dictionary = yarn_pile.call("get_save_record")
