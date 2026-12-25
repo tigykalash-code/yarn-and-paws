@@ -455,7 +455,7 @@ func _run_smoke_tests() -> void:
 		_fail("The ceiling fixture above the workbench should be present independently of upgrades.")
 		return
 	var floor_lamp := game.get_node("CrochetLamp") as Node3D
-	if absf(floor_lamp.position.y) > 0.01 or absf(floor_lamp.position.x + 2.15) > 0.01 or floor_lamp.position.z != -1.18:
+	if absf(floor_lamp.position.y) > 0.01 or absf(floor_lamp.position.x + 2.15) > 0.01 or absf(floor_lamp.position.z + 1.18) > 0.01:
 		_fail("The floor lamp must stand on the floor, closer to the crochet workbench.")
 		return
 	for lamp_part in ["LampBase", "LampBaseTrim", "LampStem", "LampStemCollar", "LampShade", "LampShadeCap", "LampBulb", "WorkLight"]:
