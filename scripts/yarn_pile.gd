@@ -1,6 +1,7 @@
 extends Area3D
 
 const YARN_BALL_SCRIPT: Script = preload("res://scripts/yarn_ball.gd")
+const YARN_APPEARANCE_SCRIPT: Script = preload("res://scripts/yarn_appearance.gd")
 const MAX_ACTIVE_PHYSICS_BALLS: int = 36
 const WAKE_RADIUS: float = 5.4
 var wake_cooldown: float = 0.0
@@ -34,12 +35,9 @@ func configure(owner: Node, positions: Array[Vector3], colors: Array[Color], res
 	var yarn_mesh := SphereMesh.new()
 	yarn_mesh.radius = ball_radius
 	yarn_mesh.height = ball_radius * 2.0
-	yarn_mesh.radial_segments = 10
-	yarn_mesh.rings = 7
-	var yarn_material := StandardMaterial3D.new()
-	yarn_material.albedo_color = Color.WHITE
-	yarn_material.vertex_color_use_as_albedo = true
-	yarn_material.roughness = 0.98
+	yarn_mesh.radial_segments = 14
+	yarn_mesh.rings = 10
+	var yarn_material: Material = YARN_APPEARANCE_SCRIPT.create_material(Color.WHITE, true)
 	yarn_multimesh = _make_multimesh(yarn_mesh, yarn_material)
 	var band_mesh := TorusMesh.new()
 	band_mesh.inner_radius = 0.064
@@ -89,7 +87,8 @@ func _make_multimesh(source_mesh: Mesh, material: Material) -> MultiMesh:
 	if not OS.has_environment("YARN_AND_PAWS_SMOKE_TEST"):
 		for index in range(ball_positions.size()):
 			var color := ball_colors[index]
-			multi.set_instance_transform(index, Transform3D(Basis.from_euler(_get_instance_rotation(index)), ball_positions[index]))
+			var instance_basis := Basis.from_euler(_get_instance_rotation(index)).scaled(YARN_APPEARANCE_SCRIPT.get_shape_scale(index))
+			multi.set_instance_transform(index, Transform3D(instance_basis, ball_positions[index]))
 			multi.set_instance_color(index, color if source_mesh is SphereMesh else color.darkened(0.15))
 	var visual := MultiMeshInstance3D.new()
 	visual.multimesh = multi
@@ -105,7 +104,8 @@ func _get_instance_rotation(index: int) -> Vector3:
 func _show_instance(index: int) -> void:
 	if index < 0 or index >= ball_positions.size():
 		return
-	var instance_transform := Transform3D(Basis.from_euler(_get_instance_rotation(index)), ball_positions[index])
+	var instance_basis := Basis.from_euler(_get_instance_rotation(index)).scaled(YARN_APPEARANCE_SCRIPT.get_shape_scale(index))
+	var instance_transform := Transform3D(instance_basis, ball_positions[index])
 	yarn_multimesh.set_instance_transform(index, instance_transform)
 	band_multimesh.set_instance_transform(index, instance_transform)
 
@@ -241,20 +241,21 @@ func _spawn_physics_ball(index: int, impulse: Vector3 = Vector3.ZERO, saved_stat
 	physics_material.bounce = 0.06
 	ball.physics_material_override = physics_material
 	var collision := CollisionShape3D.new()
+	var shape_scale: Vector3 = YARN_APPEARANCE_SCRIPT.get_shape_scale(index)
 	var sphere_shape := SphereShape3D.new()
-	sphere_shape.radius = ball_radius
+	sphere_shape.radius = ball_radius * maxf(shape_scale.x, maxf(shape_scale.y, shape_scale.z))
 	collision.shape = sphere_shape
 	ball.add_child(collision)
 	var sphere_mesh := SphereMesh.new()
 	sphere_mesh.radius = ball_radius
 	sphere_mesh.height = ball_radius * 2.0
-	sphere_mesh.radial_segments = 10
-	sphere_mesh.rings = 7
+	sphere_mesh.radial_segments = 14
+	sphere_mesh.rings = 10
 	var visual := MeshInstance3D.new()
+	visual.name = "YarnSurface"
 	visual.mesh = sphere_mesh
-	var yarn_material := StandardMaterial3D.new()
-	yarn_material.albedo_color = ball_colors[index]
-	yarn_material.roughness = 0.98
+	visual.scale = shape_scale
+	var yarn_material: Material = YARN_APPEARANCE_SCRIPT.create_material(ball_colors[index])
 	visual.material_override = yarn_material
 	ball.add_child(visual)
 	var band := MeshInstance3D.new()
@@ -264,6 +265,7 @@ func _spawn_physics_ball(index: int, impulse: Vector3 = Vector3.ZERO, saved_stat
 	band_mesh.ring_segments = 8
 	band_mesh.rings = 6
 	band.mesh = band_mesh
+	band.scale = shape_scale
 	band.rotation = Vector3(deg_to_rad(35.0 + float(index % 5) * 9.0), deg_to_rad(float(index % 13) * 27.0), deg_to_rad(float(index % 7) * 18.0))
 	var band_material := StandardMaterial3D.new()
 	band_material.albedo_color = ball_colors[index].darkened(0.15)
