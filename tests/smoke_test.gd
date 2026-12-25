@@ -42,8 +42,9 @@ func _run_smoke_tests() -> void:
 		highest_yarn_y = maxf(highest_yarn_y, point.y)
 		min_x = minf(min_x, point.x)
 		max_x = maxf(max_x, point.x)
-		min_z = minf(min_z, point.z)
-		max_z = maxf(max_z, point.z)
+		var relative_z := point.z + 20.2
+		min_z = minf(min_z, relative_z)
+		max_z = maxf(max_z, relative_z)
 	var ball_radius := float(yarn_pile.get("ball_radius"))
 	var ball_volume_ratio := pow(ball_radius / 0.085, 3.0)
 	if highest_yarn_y < 3.4 or highest_yarn_y > 3.6 or max_x > 2.5 or min_x < -2.5 or max_z > 1.95 or min_z < -1.95 or not is_equal_approx(ball_radius, 0.1071) or absf(ball_volume_ratio - 2.0) > 0.015:
