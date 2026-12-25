@@ -511,7 +511,6 @@ func _build_upgrade_visuals() -> void:
 	_add_upgrade_visual_box(level_three, "WorkshopRugInset", Vector3(0.2, 0.052, -1.0), Vector3(5.45, 0.018, 2.55), Color(0.90, 0.72, 0.61))
 
 
-func _build_toy_display_table() -> void:
 func _build_garden_showcase_window() -> void:
 	# A clear, non-colliding pane lets garden cats look straight into the showcase.
 	var glass := MeshInstance3D.new()
@@ -536,6 +535,7 @@ func _build_garden_showcase_window() -> void:
 		_add_upgrade_visual_box(self, "GardenShowcaseWindowFrame", Vector3(5.0, 0.755, face_z), Vector3(4.0, 0.13, 0.10), frame_color)
 
 
+func _build_toy_display_table() -> void:
 	# To the left of the garden door when viewed from the knitting workbench.
 	var table_center := Vector3(5.0, 1.0, 5.4)
 	_add_box(self, "FinishedToyDisplayTable", table_center, Vector3(3.6, 0.20, 2.6), Color(0.70, 0.48, 0.32))
@@ -678,7 +678,6 @@ func _build_crochet_lamp() -> void:
 	lamp.visible = false
 
 
-func _add_lamp_arm
 func _build_workshop_ceiling_lamp() -> void:
 	var fixture := Node3D.new()
 	fixture.name = "WorkshopCeilingLamp"
