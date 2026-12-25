@@ -185,6 +185,8 @@ func _hide_instance(ball_id: int) -> void:
 	# Custom per-instance RGBA data is preserved separately from RGB instance colors.
 	# The shader discards this ball when its custom alpha is zero.
 	yarn_multimesh.set_instance_custom_data(ball_id, Color(0.0, 0.0, 0.0, 0.0))
+	if OS.has_environment("YARN_AND_PAWS_SMOKE_TEST"):
+		print("CUSTOM_ALPHA_DEBUG: id=", ball_id, " enabled=", yarn_multimesh.use_custom_data, " value=", yarn_multimesh.get_instance_custom_data(ball_id))
 	if ball_id < ball_collision_shapes.size():
 		var collision := ball_collision_shapes[ball_id]
 		if collision != null and is_instance_valid(collision):
