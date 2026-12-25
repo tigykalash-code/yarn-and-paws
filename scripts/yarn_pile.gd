@@ -178,7 +178,9 @@ func _set_instance_position(ball_id: int, position: Vector3) -> void:
 func _hide_instance(ball_id: int) -> void:
 	if yarn_multimesh == null or ball_id < 0 or ball_id >= ball_positions.size():
 		return
-	yarn_multimesh.set_instance_transform(ball_id, Transform3D(Basis().scaled(Vector3.ZERO), Vector3(0.0, -100.0, 0.0)))
+	# A zero-scale MultiMesh transform can be normalized back to identity by Godot.
+	# Keep the normal sphere basis and move the hidden ball safely below the pile instead.
+	yarn_multimesh.set_instance_transform(ball_id, Transform3D(Basis.IDENTITY, Vector3(0.0, -100.0, 0.0)))
 	if ball_id < ball_collision_shapes.size():
 		var collision := ball_collision_shapes[ball_id]
 		if collision != null and is_instance_valid(collision):
