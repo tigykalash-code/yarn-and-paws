@@ -4,8 +4,6 @@ render_mode diffuse_burley, specular_schlick_ggx;
 uniform vec4 yarn_tint : source_color = vec4(1.0);
 uniform bool use_instance_color = false;
 
-const float TAU = 6.28318530718;
-
 void fragment() {
 	vec2 uv = UV;
 
