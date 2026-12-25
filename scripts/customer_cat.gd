@@ -12,7 +12,7 @@ var idle_time: float = 0.0
 var wander_target: Vector3 = Vector3(-1.45, 0.0, 16.0)
 var wander_pause: float = 0.0
 var walk_speed: float = 0.72
-var showcase_visit_cooldown: float = 15.0
+var showcase_visit_cooldown: float = 12.0
 var walking_to_showcase: bool = false
 
 
@@ -26,7 +26,7 @@ func configure(owner: Node, display_name: String, color: Color, recipe_id: Strin
 	personality_name = personality
 	visit_number = maxi(1, visit)
 	wander_target = Vector3(randf_range(-7.0, 7.0), 0.0, randf_range(15.0, 36.0))
-	showcase_visit_cooldown = randf_range(12.0, 22.0)
+	showcase_visit_cooldown = randf_range(9.0, 16.0)
 	walking_to_showcase = false
 
 
@@ -52,12 +52,12 @@ func interact() -> String:
 func _choose_wander_target() -> void:
 	if walking_to_showcase:
 		walking_to_showcase = false
-		showcase_visit_cooldown = randf_range(24.0, 42.0)
+		showcase_visit_cooldown = randf_range(22.0, 36.0)
 		wander_pause = randf_range(4.0, 7.0)
 		return
 	var showcase_available := shop_owner != null and is_instance_valid(shop_owner) and bool(shop_owner.get("has_showcase"))
-	if showcase_available and showcase_visit_cooldown <= 0.0 and randf() < 0.34:
-		wander_target = Vector3(randf_range(4.25, 5.75), 0.0, 7.9)
+	if showcase_available and showcase_visit_cooldown <= 0.0 and randf() < 0.48:
+		wander_target = Vector3(randf_range(4.65, 5.35), 0.0, 7.82)
 		walking_to_showcase = true
 		wander_pause = 0.0
 		return
