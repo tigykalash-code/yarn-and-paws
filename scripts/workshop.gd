@@ -82,9 +82,10 @@ var craft_button: Button
 var craft_recipe_option: OptionButton
 var selected_craft_recipe: Dictionary = {}
 var craft_loop_target: int = 10
-const YARN_PILE_BALL_COUNT: int = 619
+const YARN_PILE_BALL_COUNT: int = 872
 const YARN_PILE_MULTIPLIER: int = 30
 const YARN_PILE_VISIBLE_COUNT: int = YARN_PILE_BALL_COUNT
+const LEGACY_YARN_PILE_VISIBLE_COUNT: int = 619
 const PREVIOUS_YARN_PILE_VISIBLE_COUNT: int = 23550
 const PREVIOUS_COMPACT_YARN_PILE_VISIBLE_COUNT: int = 1470
 const YARN_LAYER_WIDTHS: Array[int] = [15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 1, 1]
@@ -100,7 +101,9 @@ const CRAFT_RECIPES: Array[Dictionary] = [
 	{"id": "flower_brooch", "name": "Цветок-брошь", "yarn_cost": 2, "loops": 10, "base_price": 10, "unlock_level": 1},
 	{"id": "paw_cushion", "name": "Подушечка-лапка", "yarn_cost": 5, "loops": 10, "base_price": 20, "unlock_level": 2},
 	{"id": "rainbow_beanie", "name": "Радужная шапочка", "yarn_cost": 4, "loops": 10, "base_price": 18, "unlock_level": 3},
-	{"id": "yarn_basket", "name": "Корзинка для пряжи", "yarn_cost": 6, "loops": 10, "base_price": 24, "unlock_level": 3}
+	{"id": "yarn_basket", "name": "Корзинка для пряжи", "yarn_cost": 6, "loops": 10, "base_price": 24, "unlock_level": 3},
+	{"id": "cozy_bear", "name": "Плюшевый мишка", "yarn_cost": 5, "loops": 10, "base_price": 25, "unlock_level": 4},
+	{"id": "heart_cushion", "name": "Подушка-сердечко", "yarn_cost": 4, "loops": 10, "base_price": 22, "unlock_level": 4}
 ]
 const ORDER_QUEUE_CAPACITY: int = 3
 const CUSTOMER_WAIT_TIME: float = 60.0
@@ -112,8 +115,8 @@ const INVENTORY_UPGRADE_REPUTATION_COSTS: Array[int] = [2, 3, 4, 5, 6, 7, 8, 9, 
 const HOOK_UPGRADE_NAMES: Array[String] = ["Железный", "Золотой", "Алмазный", "Зачарованный"]
 const HOOK_UPGRADE_COSTS: Array[int] = [75, 135, 220, 340]
 const HOOK_UPGRADE_REPUTATION_COSTS: Array[int] = [6, 11, 18, 27]
-const WORKSHOP_UPGRADE_COSTS: Array[int] = [85, 150, 245]
-const WORKSHOP_UPGRADE_REPUTATION_COSTS: Array[int] = [5, 10, 17]
+const WORKSHOP_UPGRADE_COSTS: Array[int] = [85, 150, 245, 390]
+const WORKSHOP_UPGRADE_REPUTATION_COSTS: Array[int] = [5, 10, 17, 26]
 var main_menu_panel: Control
 var continue_button: Button
 var menu_notice_label: Label
@@ -521,6 +524,33 @@ func _build_upgrade_visuals() -> void:
 	add_child(level_three)
 	_add_upgrade_visual_box(level_three, "WorkshopPremiumRug", Vector3(0.2, 0.025, -1.0), Vector3(5.8, 0.045, 2.9), Color(0.73, 0.48, 0.49))
 	_add_upgrade_visual_box(level_three, "WorkshopRugInset", Vector3(0.2, 0.052, -1.0), Vector3(5.45, 0.018, 2.55), Color(0.90, 0.72, 0.61))
+
+	var level_four := Node3D.new()
+	level_four.name = "WorkshopLevel4Visual"
+	add_child(level_four)
+	_add_upgrade_visual_box(level_four, "WorkshopMasterPatternBoard", Vector3(-5.65, 2.62, -6.72), Vector3(2.95, 1.75, 0.12), Color(0.39, 0.25, 0.19))
+	_add_upgrade_visual_box(level_four, "WorkshopMasterPatternInset", Vector3(-5.65, 2.62, -6.63), Vector3(2.72, 1.52, 0.035), Color(0.83, 0.72, 0.56))
+	for swatch_index in range(4):
+		var swatch := MeshInstance3D.new()
+		swatch.name = "WorkshopMasterStitchSwatch"
+		var swatch_mesh := BoxMesh.new()
+		swatch_mesh.size = Vector3(0.44, 0.56, 0.045)
+		swatch.mesh = swatch_mesh
+		swatch.position = Vector3(-6.58 + float(swatch_index) * 0.62, 2.55, -6.57)
+		var swatch_material := StandardMaterial3D.new()
+		swatch_material.albedo_color = [Color(0.89, 0.43, 0.52), Color(0.95, 0.72, 0.39), Color(0.45, 0.69, 0.68), Color(0.66, 0.55, 0.79)][swatch_index]
+		swatch_material.roughness = 1.0
+		swatch.material_override = swatch_material
+		level_four.add_child(swatch)
+	var master_label := Label3D.new()
+	master_label.name = "WorkshopMasterLabel"
+	master_label.text = "МАСТЕРСКАЯ МАСТЕРА"
+	master_label.position = Vector3(-5.65, 3.78, -6.62)
+	master_label.font_size = 22
+	master_label.outline_size = 4
+	master_label.modulate = Color(1.0, 0.87, 0.64)
+	master_label.outline_modulate = Color(0.22, 0.13, 0.10)
+	level_four.add_child(master_label)
 
 
 func _build_garden_showcase_window() -> void:
@@ -1122,10 +1152,12 @@ func _spawn_yarn_mountain(collected_indices: Array = [], active_physics_balls: A
 	]
 	var positions: Array[Vector3] = []
 	var yarn_colors: Array[Color] = []
+	var occupied_columns: Dictionary = {}
+	var peak_candidates: Array[Dictionary] = []
 	var mountain_center := Vector3(0.0, 0.0, -20.2)
 
-	# A broad, irregular heap built from identical overlapping yarn balls.
-	# The three soft peaks keep the silhouette lumpy rather than conical.
+	# Keep the original 619 positions first. Existing saves refer to these ball IDs.
+	# The three main humps stay in place while the heap gains a broad irregular base.
 	var row_index := 0
 	var z := -4.0
 	while z <= 4.001:
@@ -1141,11 +1173,68 @@ func _spawn_yarn_mountain(collected_indices: Array = [], active_physics_balls: A
 				var rear_peak := 3.1 * exp(-pow(x / 2.4, 2.0) - pow((z - 1.9) / 1.32, 2.0))
 				var local_height := broad_base + maxf(left_peak, maxf(right_peak, rear_peak))
 				var layer_count := clampi(int(floor((local_height - 0.74) / 0.54)) + 1, 1, 9)
+				occupied_columns["%.3f:%.3f" % [x, z]] = true
+				peak_candidates.append({"position": Vector2(x, z), "layers": layer_count})
 				for layer in range(layer_count):
 					positions.append(mountain_center + Vector3(x, 0.37 + float(layer) * 0.54, z))
 			x += 0.62
 		z += 0.537
 		row_index += 1
+
+	# Add an uneven outer skirt instead of scaling the pile into a cone.
+	# Its lattice follows the original row spacing, avoiding duplicate ball slots.
+	for expanded_row in range(-4, 21):
+		var expanded_z := -4.0 + float(expanded_row) * 0.537
+		var row_offset := 0.31 if posmod(expanded_row, 2) == 1 else 0.0
+		var expanded_row_xs: Array[float] = []
+		var left_x := -5.62 + row_offset
+		while left_x >= -7.501:
+			expanded_row_xs.append(left_x)
+			left_x -= 0.62
+		var right_x := -5.0 + row_offset
+		while right_x <= 7.501:
+			expanded_row_xs.append(right_x)
+			right_x += 0.62
+		for expanded_x in expanded_row_xs:
+			var column_key := "%.3f:%.3f" % [expanded_x, expanded_z]
+			if occupied_columns.has(column_key):
+				continue
+			var normalized_x := expanded_x / 7.5
+			var normalized_z := expanded_z / 6.0
+			var uneven_edge := 1.0 + 0.06 * sin(expanded_x * 1.7 + expanded_z * 0.8) + 0.04 * sin(expanded_z * 2.3 - expanded_x * 0.9)
+			if normalized_x * normalized_x + normalized_z * normalized_z > uneven_edge:
+				continue
+			var broad_base := 1.35 * exp(-pow(expanded_x / 7.0, 2.0) - pow(expanded_z / 5.6, 2.0))
+			var left_peak := 4.5 * exp(-pow((expanded_x + 1.7) / 2.5, 2.0) - pow((expanded_z + 0.55) / 2.15, 2.0))
+			var right_peak := 4.2 * exp(-pow((expanded_x - 1.9) / 2.3, 2.0) - pow((expanded_z - 0.8) / 1.9, 2.0))
+			var rear_peak := 3.5 * exp(-pow(expanded_x / 2.6, 2.0) - pow((expanded_z - 2.15) / 1.5, 2.0))
+			var local_height := broad_base + maxf(left_peak, maxf(right_peak, rear_peak))
+			var layer_count := clampi(int(floor((local_height - 0.74) / 0.54)) + 1, 1, 2)
+			for layer in range(layer_count):
+				positions.append(mountain_center + Vector3(expanded_x, 0.37 + float(layer) * 0.54, expanded_z))
+			occupied_columns[column_key] = true
+
+	# Add one extra ball above each main hump for a fuller rounded silhouette.
+	var peak_targets: Array[Vector2] = [Vector2(-1.5, -0.5), Vector2(1.6, 0.7), Vector2(0.0, 1.9)]
+	var used_cap_columns: Dictionary = {}
+	for peak_target in peak_targets:
+		var best_candidate: Dictionary = {}
+		var best_distance := INF
+		for candidate in peak_candidates:
+			var candidate_position: Vector2 = candidate.get("position", Vector2.ZERO)
+			var candidate_layers := int(candidate.get("layers", 0))
+			var candidate_key := "%.3f:%.3f" % [candidate_position.x, candidate_position.y]
+			if candidate_layers < 7 or used_cap_columns.has(candidate_key):
+				continue
+			var distance_squared := candidate_position.distance_squared_to(peak_target)
+			if distance_squared < best_distance:
+				best_distance = distance_squared
+				best_candidate = candidate
+		if not best_candidate.is_empty():
+			var cap_position: Vector2 = best_candidate.get("position", Vector2.ZERO)
+			var cap_layers := int(best_candidate.get("layers", 0))
+			used_cap_columns["%.3f:%.3f" % [cap_position.x, cap_position.y]] = true
+			positions.append(mountain_center + Vector3(cap_position.x, 0.37 + float(cap_layers) * 0.54, cap_position.y))
 
 	for index in range(positions.size()):
 		yarn_colors.append(colors[rng.randi_range(0, colors.size() - 1)])
@@ -2192,12 +2281,12 @@ func _developer_grant(coins_amount: int, reputation_amount: int) -> void:
 
 
 func _developer_unlock_all_recipes() -> void:
-	workshop_level = 3
+	workshop_level = 4
 	_refresh_recipe_options()
 	_update_shop_upgrades_ui()
 	_save_game()
 	if developer_panel_body != null:
-		developer_panel_body.text = "Все 8 схем вязания открыты. Прогресс мастерской: уровень 3."
+		developer_panel_body.text = "Все 10 схем вязания открыты. Прогресс мастерской: уровень 4."
 
 
 func _developer_refill_yarn() -> void:
@@ -2623,7 +2712,7 @@ func _update_shop_upgrades_ui() -> void:
 		crochet_lamp_button.text = "Рабочая лампа ✓" if has_crochet_lamp else "Рабочая лампа"
 		crochet_lamp_button.disabled = false
 	if workshop_upgrade_button != null:
-		workshop_upgrade_button.text = "Мастерская: уровень %d / 3" % workshop_level
+		workshop_upgrade_button.text = "Мастерская: уровень %d / 4" % workshop_level
 		workshop_upgrade_button.disabled = false
 	if inventory_upgrade_button != null:
 		inventory_upgrade_button.text = "Рюкзак: %d / 16 ячеек" % _get_inventory_slot_capacity()
@@ -2637,7 +2726,7 @@ func _update_shop_upgrades_ui() -> void:
 	var showcase_visual := get_node_or_null("ShowcaseUpgradeVisual") as Node3D
 	if showcase_visual != null:
 		showcase_visual.visible = has_showcase
-	for level in range(1, 4):
+	for level in range(1, 5):
 		var level_visual := get_node_or_null("WorkshopLevel%dVisual" % level) as Node3D
 		if level_visual != null:
 			level_visual.visible = workshop_level >= level
@@ -2657,10 +2746,10 @@ func _get_upgrade_offer(upgrade_id: String) -> Dictionary:
 		"crochet_lamp":
 			return {"title": "Рабочая лампа", "description": "Настольная лампа освещает вязание и помогает точнее попадать в зелёную зону.", "cost": 85, "reputation": 8, "button": "Купить", "maxed": has_crochet_lamp}
 		"workshop":
-			if workshop_level >= 3:
-				return {"title": "Мастерская полностью улучшена", "description": "Открыты все 8 схем вязания. Больше уровней мастерской пока нет.", "cost": 0, "reputation": 0, "button": "Максимальный уровень", "maxed": true}
-			var workshop_names: Array[String] = ["Набор игрушек: зайчик и цветок", "Мягкая мастерская: подушечка-лапка", "Цветная мастерская: шапочка и корзинка"]
-			var visual_names: Array[String] = ["панель инструментов и держатели для мотков", "табурет и шкафчик для материалов", "новый коврик и подвесной светильник"]
+			if workshop_level >= WORKSHOP_UPGRADE_COSTS.size():
+				return {"title": "Мастерская мастера", "description": "Открыты все 10 схем вязания. Все улучшения мастерской уже приобретены.", "cost": 0, "reputation": 0, "button": "Максимальный уровень", "maxed": true}
+			var workshop_names: Array[String] = ["Набор игрушек: зайчик и цветок", "Мягкая мастерская: подушечка-лапка", "Цветная мастерская: шапочка и корзинка", "Коллекция мастера: плюшевый мишка и подушка-сердечко"]
+			var visual_names: Array[String] = ["панель инструментов и держатели для мотков", "табурет и шкафчик для материалов", "новый коврик и настольное оформление", "галерея схем и полка мастера"]
 			return {"title": "Улучшить мастерскую: уровень %d" % (workshop_level + 1), "description": "Обнови мастерскую: появятся %s. Также откроются новые схемы: %s." % [visual_names[workshop_level], workshop_names[workshop_level]], "cost": WORKSHOP_UPGRADE_COSTS[workshop_level], "reputation": WORKSHOP_UPGRADE_REPUTATION_COSTS[workshop_level], "button": "Улучшить", "maxed": false}
 		"inventory":
 			if inventory_upgrade_level >= MAX_INVENTORY_UPGRADE_LEVEL:
@@ -2792,7 +2881,7 @@ func _purchase_shop_upgrade(upgrade_id: String) -> void:
 		_update_inventory_ui()
 		_show_message("Рюкзак увеличен до %d ячеек — теперь можно носить %d клубков." % [_get_inventory_slot_capacity(), _get_inventory_capacity()])
 	elif target_id == "workshop":
-		if workshop_level >= 3:
+		if workshop_level >= WORKSHOP_UPGRADE_COSTS.size():
 			return
 		var cost := WORKSHOP_UPGRADE_COSTS[workshop_level]
 		var rep_cost := WORKSHOP_UPGRADE_REPUTATION_COSTS[workshop_level]
@@ -3221,15 +3310,15 @@ func _clear_active_customer() -> void:
 func _map_previous_dense_yarn_index(old_index: int) -> int:
 	if old_index < 0:
 		return -1
-	var mapped_index := int(floor(float(old_index) * float(YARN_PILE_VISIBLE_COUNT) / float(PREVIOUS_YARN_PILE_VISIBLE_COUNT)))
-	return clampi(mapped_index, 0, YARN_PILE_VISIBLE_COUNT - 1)
+	var mapped_index := int(floor(float(old_index) * float(LEGACY_YARN_PILE_VISIBLE_COUNT) / float(PREVIOUS_YARN_PILE_VISIBLE_COUNT)))
+	return clampi(mapped_index, 0, LEGACY_YARN_PILE_VISIBLE_COUNT - 1)
 
 
 func _map_previous_compact_yarn_index(old_index: int) -> int:
 	if old_index < 0:
 		return -1
-	var mapped_index := int(floor(float(old_index) * float(YARN_PILE_VISIBLE_COUNT) / float(PREVIOUS_COMPACT_YARN_PILE_VISIBLE_COUNT)))
-	return clampi(mapped_index, 0, YARN_PILE_VISIBLE_COUNT - 1)
+	var mapped_index := int(floor(float(old_index) * float(LEGACY_YARN_PILE_VISIBLE_COUNT) / float(PREVIOUS_COMPACT_YARN_PILE_VISIBLE_COUNT)))
+	return clampi(mapped_index, 0, LEGACY_YARN_PILE_VISIBLE_COUNT - 1)
 
 
 func _map_legacy_yarn_index(old_index: int) -> int:
@@ -3708,6 +3797,83 @@ func _spawn_crafted_toy(color_key: String, quality: String, toy_name: String = "
 		handle_mesh.inner_radius = 0.20
 		handle_mesh.outer_radius = 0.24
 		_add_toy_part(toy_root, "YarnBasketHandle", handle_mesh, Vector3(0.0, 0.48, 0.0), yarn_material, Vector3(1.0, 1.0, 0.8), Vector3(deg_to_rad(90.0), 0.0, 0.0))
+	elif recipe_id == "cozy_bear":
+		# A soft teddy bear with a round belly, ears, muzzle and tiny paws.
+		var bear_soft_material := StandardMaterial3D.new()
+		bear_soft_material.albedo_color = yarn_color.lightened(0.20)
+		bear_soft_material.roughness = 1.0
+		var muzzle_material := StandardMaterial3D.new()
+		muzzle_material.albedo_color = Color(0.92, 0.77, 0.64)
+		muzzle_material.roughness = 1.0
+		var bear_body := SphereMesh.new()
+		bear_body.radius = 0.27
+		bear_body.height = 0.54
+		_add_toy_part(toy_root, "BearBody", bear_body, Vector3(0.0, 0.34, 0.03), yarn_material)
+		var bear_head := SphereMesh.new()
+		bear_head.radius = 0.24
+		bear_head.height = 0.46
+		_add_toy_part(toy_root, "BearHead", bear_head, Vector3(0.0, 0.76, -0.06), bear_soft_material)
+		for side in [-1.0, 1.0]:
+			var bear_ear := SphereMesh.new()
+			bear_ear.radius = 0.095
+			bear_ear.height = 0.15
+			_add_toy_part(toy_root, "BearEar", bear_ear, Vector3(side * 0.17, 0.96, -0.04), bear_soft_material)
+			var bear_inner_ear := SphereMesh.new()
+			bear_inner_ear.radius = 0.045
+			bear_inner_ear.height = 0.07
+			_add_toy_part(toy_root, "BearInnerEar", bear_inner_ear, Vector3(side * 0.17, 0.97, -0.123), muzzle_material)
+			var bear_eye := SphereMesh.new()
+			bear_eye.radius = 0.025
+			bear_eye.height = 0.05
+			_add_toy_part(toy_root, "BearEye", bear_eye, Vector3(side * 0.085, 0.79, -0.285), dark_material)
+			var bear_arm := CapsuleMesh.new()
+			bear_arm.radius = 0.065
+			bear_arm.height = 0.30
+			_add_toy_part(toy_root, "BearArm", bear_arm, Vector3(side * 0.28, 0.40, -0.04), yarn_material, Vector3.ONE, Vector3(0.0, 0.0, side * deg_to_rad(32.0)))
+			var bear_foot := SphereMesh.new()
+			bear_foot.radius = 0.105
+			bear_foot.height = 0.14
+			_add_toy_part(toy_root, "BearFoot", bear_foot, Vector3(side * 0.15, 0.12, -0.04), bear_soft_material)
+		var bear_muzzle := SphereMesh.new()
+		bear_muzzle.radius = 0.09
+		bear_muzzle.height = 0.10
+		_add_toy_part(toy_root, "BearMuzzle", bear_muzzle, Vector3(0.0, 0.70, -0.27), muzzle_material)
+		var bear_nose := SphereMesh.new()
+		bear_nose.radius = 0.035
+		bear_nose.height = 0.045
+		_add_toy_part(toy_root, "BearNose", bear_nose, Vector3(0.0, 0.72, -0.36), dark_material)
+		var bear_belly := SphereMesh.new()
+		bear_belly.radius = 0.14
+		bear_belly.height = 0.08
+		_add_toy_part(toy_root, "BearBellyPatch", bear_belly, Vector3(0.0, 0.36, -0.235), muzzle_material, Vector3(1.0, 1.0, 0.45))
+	elif recipe_id == "heart_cushion":
+		# A heart-shaped soft cushion made from rounded lobes and a pointed base.
+		var heart_soft_material := StandardMaterial3D.new()
+		heart_soft_material.albedo_color = yarn_color.lightened(0.20)
+		heart_soft_material.roughness = 1.0
+		var heart_body := SphereMesh.new()
+		heart_body.radius = 0.30
+		heart_body.height = 0.20
+		_add_toy_part(toy_root, "HeartCushionBody", heart_body, Vector3(0.0, 0.24, 0.0), yarn_material, Vector3(1.08, 0.82, 0.72))
+		for side in [-1.0, 1.0]:
+			var heart_lobe := SphereMesh.new()
+			heart_lobe.radius = 0.18
+			heart_lobe.height = 0.17
+			_add_toy_part(toy_root, "HeartCushionLobe", heart_lobe, Vector3(side * 0.16, 0.34, -0.025), heart_soft_material, Vector3(1.0, 0.92, 0.75))
+		var heart_tip := MeshInstance3D.new()
+		heart_tip.name = "HeartCushionTip"
+		var heart_tip_mesh := ConeMesh.new()
+		heart_tip_mesh.top_radius = 0.17
+		heart_tip_mesh.bottom_radius = 0.025
+		heart_tip_mesh.height = 0.30
+		heart_tip.mesh = heart_tip_mesh
+		heart_tip.position = Vector3(0.0, 0.15, 0.0)
+		heart_tip.material_override = heart_soft_material
+		toy_root.add_child(heart_tip)
+		var heart_stitch := TorusMesh.new()
+		heart_stitch.inner_radius = 0.20
+		heart_stitch.outer_radius = 0.225
+		_add_toy_part(toy_root, "HeartCushionStitch", heart_stitch, Vector3(0.0, 0.25, -0.095), dark_material, Vector3(1.0, 0.72, 0.55), Vector3(deg_to_rad(90.0), 0.0, 0.0))
 	else:
 		# Seated knitted kitten with a rounded torso, cheeks, paws, curled tail and embroidered details.
 		var soft_yarn := StandardMaterial3D.new()
@@ -4341,7 +4507,7 @@ func _load_game() -> bool:
 	has_precision_hook = hook_upgrade_level >= 1
 	has_gold_hook = hook_upgrade_level >= 2
 	inventory_upgrade_level = clampi(int(data.get("inventory_upgrade_level", 0)), 0, MAX_INVENTORY_UPGRADE_LEVEL)
-	workshop_level = clampi(int(data.get("workshop_level", 0)), 0, 3)
+	workshop_level = clampi(int(data.get("workshop_level", 0)), 0, WORKSHOP_UPGRADE_COSTS.size())
 	toy_visual_serial = maxi(int(data.get("toy_visual_serial", 0)), 0)
 	customer_time_left = clampf(float(data.get("customer_time_left", _get_customer_wait_time())), 0.0, _get_customer_wait_time())
 	recent_orders.clear()

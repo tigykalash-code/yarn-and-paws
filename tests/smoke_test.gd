@@ -29,8 +29,8 @@ func _run_smoke_tests() -> void:
 		_fail("The optimized yarn pile Area3D is missing.")
 		return
 	var yarn_positions: Array = yarn_pile.get("ball_positions")
-	if yarn_positions.size() != 619:
-		_fail("Expected 619 identical yarn balls in the irregular layered heap, found %d." % yarn_positions.size())
+	if yarn_positions.size() != 872:
+		_fail("Expected 872 identical yarn balls in the expanded irregular heap, found %d." % yarn_positions.size())
 		return
 	var highest_yarn_y := -100.0
 	var min_x := 100.0
@@ -46,7 +46,7 @@ func _run_smoke_tests() -> void:
 		min_z = minf(min_z, relative_z)
 		max_z = maxf(max_z, relative_z)
 	var ball_radius := float(yarn_pile.get("ball_radius"))
-	if highest_yarn_y < 4.4 or highest_yarn_y > 4.9 or max_x > 5.1 or min_x < -5.1 or max_z > 4.1 or min_z < -4.1 or not is_equal_approx(ball_radius, 0.37):
+	if highest_yarn_y < 5.0 or highest_yarn_y > 5.4 or max_x > 7.6 or min_x < -7.6 or max_z > 5.8 or min_z < -5.8 or not is_equal_approx(ball_radius, 0.37):
 		_fail("The yarn heap should contain identical full-size balls and have an irregular walkable profile.")
 		return
 	var rendered_instances := 0
@@ -68,8 +68,8 @@ func _run_smoke_tests() -> void:
 			return
 	if first_yarn_basis != Basis.IDENTITY:
 		_fail("The yarn balls must keep the same unscaled sphere shape.")
-	if rendered_instances != 619:
-		_fail("The new yarn mountain should render exactly 619 uniformly shaped yarn balls.")
+	if rendered_instances != 872:
+		_fail("The new yarn mountain should render exactly 872 uniformly shaped yarn balls.")
 		return
 	if yarn_surface_material == null or yarn_surface_material.shader == null or not bool(yarn_surface_material.get_shader_parameter("use_instance_color")):
 		_fail("The yarn mountain is missing its reusable cartoon yarn shader or per-instance color tint.")
@@ -383,7 +383,7 @@ func _run_smoke_tests() -> void:
 	var ball_collision_body := yarn_pile.get_node_or_null("YarnPileBallCollisions") as StaticBody3D
 	var ball_collision_shapes: Array = yarn_pile.get("ball_collision_shapes")
 	var initial_save_state: Dictionary = yarn_pile.call("get_save_record")
-	if ball_collision_body == null or ball_collision_body.collision_layer != 4 or ball_collision_shapes.size() != 619:
+	if ball_collision_body == null or ball_collision_body.collision_layer != 4 or ball_collision_shapes.size() != 872:
 		_fail("Each visible yarn ball must have an individual walking collision.")
 		return
 	for ball_id in range(ball_collision_shapes.size()):
@@ -397,7 +397,7 @@ func _run_smoke_tests() -> void:
 	if get_nodes_in_group("yarn_physics_balls").size() != 0:
 		_fail("Yarn balls should not use active rigid-body simulation in the new pile design.")
 		return
-	if str(initial_save_state.get("format", "")) != "pile_yarn_v4" or initial_save_state.get("slot_occupants", []).size() != 619:
+	if str(initial_save_state.get("format", "")) != "pile_yarn_v4" or initial_save_state.get("slot_occupants", []).size() != 872:
 		_fail("The yarn pile did not save its current ball-to-slot layout.")
 		return
 	var first_slot_for_ball_one := int(yarn_pile.call("_find_slot_for_ball", 1))
@@ -417,7 +417,7 @@ func _run_smoke_tests() -> void:
 		_fail("Developer mode did not grant test money and reputation.")
 		return
 	game.call("_developer_unlock_all_recipes")
-	if int(game.get("workshop_level")) != 3 or (game.get("craft_recipe_option") as OptionButton).item_count != 8:
+	if int(game.get("workshop_level")) != 4 or (game.get("craft_recipe_option") as OptionButton).item_count != 10:
 		_fail("Developer mode did not unlock the full recipe list for testing.")
 		return
 	game.set("workshop_level", 0)
@@ -738,7 +738,7 @@ func _run_smoke_tests() -> void:
 		return
 	var restored_pile := get_nodes_in_group("yarn_pile")[0] as Area3D
 	var restored_collisions: Array = restored_pile.get("ball_collision_shapes") if restored_pile != null else []
-	if restored_pile == null or int(restored_pile.call("get_remaining_count")) != 616 or restored_pile.get("slot_occupants") != saved_yarn_slot_layout or restored_collisions.size() != 619:
+	if restored_pile == null or int(restored_pile.call("get_remaining_count")) != 869 or restored_pile.get("slot_occupants") != saved_yarn_slot_layout or restored_collisions.size() != 872:
 		_fail("The yarn mound did not preserve the three collected balls and compacted layout through save/load.")
 		return
 	if game.get("crafted_toys").size() != 1:
@@ -975,7 +975,8 @@ func _run_smoke_tests() -> void:
 	for progression in [
 		{"level": 1, "coins": 85, "reputation": 5, "recipes": 5},
 		{"level": 2, "coins": 150, "reputation": 10, "recipes": 6},
-		{"level": 3, "coins": 245, "reputation": 17, "recipes": 8}
+		{"level": 3, "coins": 245, "reputation": 17, "recipes": 8},
+		{"level": 4, "coins": 390, "reputation": 26, "recipes": 10}
 	]:
 		game.set("coins", int(progression.coins))
 		game.set("shop_reputation", int(progression.reputation))
@@ -1004,6 +1005,11 @@ func _run_smoke_tests() -> void:
 		if int(progression.level) == 3 and (stage_visual.get_node_or_null("WorkshopPendantLight") != null or stage_visual.get_node_or_null("WorkshopPendantGlow") != null):
 			_fail("The third workshop upgrade should no longer add a hanging light.")
 			return
+		if int(progression.level) == 4:
+			var master_label := stage_visual.get_node_or_null("WorkshopMasterLabel") as Label3D
+			if master_label == null or master_label.text != "МАСТЕРСКАЯ МАСТЕРА" or stage_visual.get_node_or_null("WorkshopMasterPatternBoard") == null or stage_visual.get_node_or_null("WorkshopMasterStitchSwatch") == null:
+				_fail("The fourth workshop upgrade did not add the master pattern gallery.")
+				return
 
 	# Newly unlocked patterns have distinct models.
 	var new_pattern_parts := {
@@ -1011,7 +1017,9 @@ func _run_smoke_tests() -> void:
 		"flower_brooch": "FlowerPetal",
 		"paw_cushion": "PawCushionBody",
 		"rainbow_beanie": "BeanieStripe",
-		"yarn_basket": "YarnBasketHandle"
+		"yarn_basket": "YarnBasketHandle",
+		"cozy_bear": "BearBody",
+		"heart_cushion": "HeartCushionBody"
 	}
 	for recipe_id in new_pattern_parts:
 		game.call("_spawn_crafted_toy", "f16699", "Простое", recipe_id, recipe_id)
@@ -1090,7 +1098,7 @@ func _run_smoke_tests() -> void:
 	if int(game.get("bad_reviews")) != 1 or int(game.get("shop_rating_total")) != 10 or int(game.get("shop_rating_count")) != 3:
 		_fail("Customer ratings and bad reviews did not persist through save/load.")
 		return
-	if get_nodes_in_group("yarn_pile").size() != 1 or int((get_nodes_in_group("yarn_pile")[0] as Area3D).get("ball_positions").size()) != 619:
+	if get_nodes_in_group("yarn_pile").size() != 1 or int((get_nodes_in_group("yarn_pile")[0] as Area3D).get("ball_positions").size()) != 872:
 		_fail("The 619-ball irregular yarn mound did not restore correctly.")
 		return
 
@@ -1111,7 +1119,7 @@ func _run_smoke_tests() -> void:
 	if FileAccess.file_exists("user://yarn_and_paws_save.json"):
 		DirAccess.remove_absolute(save_path)
 	print("SMOKE_STAGE: complete")
-	print("Yarn & Paws smoke tests passed: 619 identical yarn balls, individual spherical walk collisions, cleared-space collision removal, visual compaction, legacy save migration, pickup/save of yarn, crafting, sales, upgrades, doors, and save/load.")
+	print("Yarn & Paws smoke tests passed: 872 identical yarn balls, individual spherical walk collisions, cleared-space collision removal, visual compaction, legacy save migration, pickup/save of yarn, crafting, sales, upgrades, doors, and save/load.")
 	quit(0)
 
 

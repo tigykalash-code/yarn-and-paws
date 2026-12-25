@@ -33,7 +33,7 @@ func configure(owner: Node, positions: Array[Vector3], colors: Array[Color], res
 	var hit_shape := CollisionShape3D.new()
 	hit_shape.name = "YarnPileInteractionShape"
 	var hit_box := BoxShape3D.new()
-	hit_box.size = Vector3(10.8, 8.4, 8.8)
+	hit_box.size = Vector3(15.8, 8.4, 12.2)
 	hit_shape.shape = hit_box
 	hit_shape.position = Vector3(0.0, 3.0, -20.2)
 	add_child(hit_shape)
@@ -77,7 +77,7 @@ func _apply_restore_state(restore_indices: Array, restore_slots: Array) -> void:
 			collected_indices[index] = true
 
 	_pack_remaining_balls()
-	if restore_slots.size() == ball_positions.size():
+	if not restore_slots.is_empty() and restore_slots.size() <= ball_positions.size():
 		var restored_slots: Array[int] = []
 		var seen_ids: Dictionary = {}
 		var valid_slots := true
@@ -89,7 +89,14 @@ func _apply_restore_state(restore_indices: Array, restore_slots: Array) -> void:
 				else:
 					seen_ids[ball_id] = true
 			restored_slots.append(ball_id)
-		if valid_slots and seen_ids.size() == get_remaining_count():
+		# Old saves stop at ID 618. Append newly added balls after their saved slots.
+		for ball_id in range(restore_slots.size(), ball_positions.size()):
+			if collected_indices.has(ball_id):
+				restored_slots.append(-1)
+			else:
+				restored_slots.append(ball_id)
+				seen_ids[ball_id] = true
+		if valid_slots and restored_slots.size() == ball_positions.size() and seen_ids.size() == get_remaining_count():
 			slot_occupants = restored_slots
 
 	current_ball_positions.resize(ball_positions.size())
