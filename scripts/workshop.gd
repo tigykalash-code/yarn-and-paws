@@ -4494,9 +4494,11 @@ func _restore_yarn_pile(saved_records: Array) -> void:
 			for column in range(YARN_LAYER_WIDTHS[layer]):
 				var old_id := "yarn_%02d_%02d_%02d" % [layer, row, column]
 				if not remaining_ids.has(old_id):
-					var compact_index := _map_previous_dense_yarn_index(base_index * YARN_PILE_MULTIPLIER)
-					if compact_index >= 0:
-						collected_indices.append(compact_index)
+					for sub_index in range(YARN_PILE_MULTIPLIER):
+						var old_dense_index := base_index * YARN_PILE_MULTIPLIER + sub_index
+						var compact_index := _map_previous_dense_yarn_index(old_dense_index)
+						if compact_index >= 0:
+							collected_indices.append(compact_index)
 				base_index += 1
 	if saved_records.is_empty():
 		for index in range(YARN_PILE_VISIBLE_COUNT):

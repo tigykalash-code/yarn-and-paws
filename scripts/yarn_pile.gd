@@ -148,8 +148,8 @@ func _rebuild_walkable_surface() -> void:
 	min_z -= 0.20
 	max_z += 0.20
 
-	const COLUMNS: int = 51
-	const ROWS: int = 41
+	const COLUMNS: int = 43
+	const ROWS: int = 35
 	var vertices := PackedVector3Array()
 	var indices := PackedInt32Array()
 	for row in range(ROWS):
@@ -304,7 +304,7 @@ func _collect_ball_id(ball_id: int) -> String:
 	slot_occupants[slot_index] = -1
 	_hide_instance(ball_id)
 	_compact_vacancy(slot_index)
-	_rebuild_walkable_surface()
+	# Keep the original mound envelope as a stable walking surface while the visible balls compact.
 	shop_owner.call("_on_yarn_collected", ball_colors[ball_id])
 	shop_owner.call_deferred("_save_game")
 	return "Моток пряжи добавлен в инвентарь! Соседние клубки сдвинулись на его место."
@@ -336,7 +336,6 @@ func restore_state(restore_indices: Array, _legacy_physics_balls: Array, restore
 		old_ball.remove_from_group("yarn_physics_balls")
 		old_ball.queue_free()
 	_apply_restore_state(restore_indices, restore_slots)
-	_rebuild_walkable_surface()
 
 
 func get_save_record() -> Dictionary:
