@@ -82,9 +82,10 @@ var craft_button: Button
 var craft_recipe_option: OptionButton
 var selected_craft_recipe: Dictionary = {}
 var craft_loop_target: int = 10
-const YARN_PILE_BALL_COUNT: int = 785
+const YARN_PILE_BALL_COUNT: int = 49
 const YARN_PILE_MULTIPLIER: int = 30
 const YARN_PILE_VISIBLE_COUNT: int = YARN_PILE_BALL_COUNT * YARN_PILE_MULTIPLIER
+const PREVIOUS_YARN_PILE_VISIBLE_COUNT: int = 23550
 const YARN_LAYER_WIDTHS: Array[int] = [15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 1, 1]
 const YARN_LAYER_DEPTHS: Array[int] = [9, 9, 8, 8, 7, 7, 6, 5, 4, 4, 3, 2, 1, 1, 1, 1, 1]
 const MAX_DISPLAY_TOYS: int = 12
@@ -1115,36 +1116,38 @@ func _spawn_yarn_mountain(collected_indices: Array = [], active_physics_balls: A
 	var mountain_center := Vector3(0.0, 0.0, -20.2)
 
 	if OS.has_environment("YARN_AND_PAWS_SMOKE_TEST"):
-		# Keep the full save/index layout but skip expensive random layout work in CI.
+		# Lightweight, spatially representative small heap for headless CI.
 		positions.resize(YARN_PILE_VISIBLE_COUNT)
 		yarn_colors.resize(YARN_PILE_VISIBLE_COUNT)
 		for index in range(YARN_PILE_VISIBLE_COUNT):
+			var anchor_index := int(index / YARN_PILE_MULTIPLIER)
 			var local_index := index % YARN_PILE_MULTIPLIER
-			var micro_x := (float(local_index % 5) - 2.0) * 0.045
-			var micro_z := (float(int(local_index / 5)) - 2.5) * 0.035
-			var micro_y := float(local_index % 3) * 0.025
-			positions[index] = mountain_center + Vector3(micro_x, 0.16 + micro_y, micro_z)
+			var angle := float(anchor_index) * 2.399963
+			var spread := 1.58 * sqrt(float(anchor_index) / float(maxi(1, YARN_PILE_BALL_COUNT - 1)))
+			var micro_x := cos(angle) * spread + (float(local_index % 5) - 2.0) * 0.035
+			var micro_z := sin(angle) * spread * 0.72 + (float(int(local_index / 5)) - 2.5) * 0.028
+			var micro_y := 0.12 + float(local_index % 3) * 0.035 + float(anchor_index % 4) * 0.025
+			positions[index] = mountain_center + Vector3(micro_x, micro_y, micro_z)
 			yarn_colors[index] = colors[index % colors.size()]
-		positions[YARN_PILE_VISIBLE_COUNT - 1] = mountain_center + Vector3(1.25, 6.95, 0.42)
+		positions[YARN_PILE_VISIBLE_COUNT - 1] = mountain_center + Vector3(0.62, 3.45, 0.21)
 		yarn_colors[YARN_PILE_VISIBLE_COUNT - 1] = colors[0]
 	else:
-		# Build a compact, continuous heap. Randomness is used only for small local
-		# offsets; anchor points are distributed throughout the mound, not in clumps.
+		# New uneven mound with two small overlapping peaks and a low saddle.
+		# Width, depth and height are each approximately half the previous heap.
 		var anchors: Array[Vector3] = []
 		var attempts := 0
 		while anchors.size() < YARN_PILE_BALL_COUNT and attempts < 60000:
 			attempts += 1
-			var x := rng.randf_range(-4.0, 4.0)
-			var z := rng.randf_range(-2.95, 2.95)
-			var broad_mass := 0.72 * exp(-pow(x / 3.55, 2.0) - pow(z / 2.80, 2.0))
-			var peak_left := 5.30 * exp(-pow((x + 1.75) / 1.65, 2.0) - pow((z + 0.75) / 1.30, 2.0))
-			var peak_right := 4.75 * exp(-pow((x - 1.55) / 1.55, 2.0) - pow((z - 0.60) / 1.20, 2.0))
-			var peak_rear := 3.65 * exp(-pow((x + 0.55) / 1.55, 2.0) - pow((z - 1.75) / 0.95, 2.0))
-			var shallow_saddle := 0.18 * exp(-pow((x - 0.1) / 0.62, 2.0) - pow((z + 0.05) / 0.72, 2.0))
-			var surface_height := maxf(0.48, broad_mass + maxf(peak_left, maxf(peak_right, peak_rear)) - shallow_saddle)
-			var y := rng.randf_range(0.16, surface_height)
+			var x := rng.randf_range(-2.0, 2.0)
+			var z := rng.randf_range(-1.475, 1.475)
+			var broad_mass := 0.36 * exp(-pow(x / 1.775, 2.0) - pow(z / 1.40, 2.0))
+			var peak_left := 2.65 * exp(-pow((x + 0.875) / 0.825, 2.0) - pow((z + 0.375) / 0.65, 2.0))
+			var peak_right := 2.375 * exp(-pow((x - 0.775) / 0.775, 2.0) - pow((z - 0.30) / 0.60, 2.0))
+			var peak_rear := 1.825 * exp(-pow((x + 0.275) / 0.775, 2.0) - pow((z - 0.875) / 0.475, 2.0))
+			var shallow_saddle := 0.09 * exp(-pow((x - 0.05) / 0.31, 2.0) - pow((z + 0.025) / 0.36, 2.0))
+			var surface_height := maxf(0.24, broad_mass + maxf(peak_left, maxf(peak_right, peak_rear)) - shallow_saddle)
+			var y := rng.randf_range(0.12, surface_height)
 			var candidate := Vector3(x, y, z)
-			# A minimum spacing prevents random anchor clumps and large empty pockets.
 			var too_close := false
 			for existing in anchors:
 				if existing.distance_squared_to(candidate) < 0.1156:
@@ -1153,21 +1156,19 @@ func _spawn_yarn_mountain(collected_indices: Array = [], active_physics_balls: A
 			if not too_close:
 				anchors.append(candidate)
 
-		# A deterministic fallback fills any remaining points if the rejection sampler
-		# reaches its attempt limit on a future change to the heap dimensions.
+		# Deterministic fallback is kept inside the new compact footprint.
 		if anchors.size() < YARN_PILE_BALL_COUNT:
 			for fallback_index in range(YARN_PILE_BALL_COUNT - anchors.size()):
 				var angle := float(fallback_index) * 2.399963
-				var radius := 3.65 * sqrt(float(fallback_index % 97) / 97.0)
+				var radius := 1.80 * sqrt(float(fallback_index + 1) / float(YARN_PILE_BALL_COUNT))
 				var fallback_x := cos(angle) * radius
 				var fallback_z := sin(angle) * radius * 0.72
-				var fallback_y := 0.18 + fmod(float(fallback_index) * 0.618, 1.0) * 2.1
+				var fallback_y := 0.12 + fmod(float(fallback_index) * 0.618, 1.0) * 1.05
 				anchors.append(Vector3(fallback_x, fallback_y, fallback_z))
 
 		for anchor_index in range(YARN_PILE_BALL_COUNT):
 			var anchor := anchors[anchor_index]
 			for sub_index in range(YARN_PILE_MULTIPLIER):
-				# Uniform volume sampling keeps each 30-ball bundle compact and filled.
 				var direction := Vector3(
 					rng.randf_range(-1.0, 1.0),
 					rng.randf_range(-1.0, 1.0),
@@ -1175,14 +1176,14 @@ func _spawn_yarn_mountain(collected_indices: Array = [], active_physics_balls: A
 				)
 				if direction.length_squared() > 1.0:
 					direction = direction.normalized()
-				var local_offset := direction * pow(rng.randf(), 0.3333) * 0.245
+				var local_offset := direction * pow(rng.randf(), 0.3333) * 0.31
 				var ball_position := mountain_center + anchor + local_offset
-				ball_position.y = maxf(ball_position.y, mountain_center.y + 0.09)
+				ball_position.y = maxf(ball_position.y, mountain_center.y + 0.11)
 				positions.append(ball_position)
 				yarn_colors.append(colors[rng.randi_range(0, colors.size() - 1)])
 
-		# Keep one yarn ball visible at the upper crest of the irregular heap.
-		positions[0] = mountain_center + Vector3(1.25, 6.72, 0.42)
+		# A slightly offset crest creates a fresh, irregular silhouette.
+		positions[0] = mountain_center + Vector3(0.62, 3.36, 0.21)
 		yarn_colors[0] = colors[0]
 
 	var pile := Area3D.new()
@@ -1203,13 +1204,13 @@ func _spawn_yarn_mountain(collected_indices: Array = [], active_physics_balls: A
 	var hull_shape := ConvexPolygonShape3D.new()
 	var hull_points := PackedVector3Array()
 	var hull_rings: Array[Dictionary] = [
-		{"y": 0.0, "rx": 4.00, "rz": 2.98, "cx": 0.0, "cz": 0.0},
-		{"y": 0.8, "rx": 4.18, "rz": 3.12, "cx": 0.10, "cz": 0.06},
-		{"y": 2.0, "rx": 3.78, "rz": 2.82, "cx": 0.20, "cz": -0.08},
-		{"y": 3.4, "rx": 3.04, "rz": 2.38, "cx": -0.25, "cz": 0.16},
-		{"y": 4.8, "rx": 2.08, "rz": 1.65, "cx": -0.72, "cz": 0.66},
-		{"y": 5.9, "rx": 1.12, "rz": 1.00, "cx": 0.70, "cz": -0.42},
-		{"y": 6.78, "rx": 0.24, "rz": 0.28, "cx": 1.20, "cz": 0.32}
+		{"y": 0.0, "rx": 2.00, "rz": 1.49, "cx": 0.0, "cz": 0.0},
+		{"y": 0.40, "rx": 2.09, "rz": 1.56, "cx": 0.05, "cz": 0.03},
+		{"y": 1.00, "rx": 1.89, "rz": 1.41, "cx": 0.10, "cz": -0.04},
+		{"y": 1.70, "rx": 1.52, "rz": 1.19, "cx": -0.125, "cz": 0.08},
+		{"y": 2.40, "rx": 1.04, "rz": 0.825, "cx": -0.36, "cz": 0.33},
+		{"y": 2.95, "rx": 0.56, "rz": 0.50, "cx": 0.35, "cz": -0.21},
+		{"y": 3.39, "rx": 0.12, "rz": 0.14, "cx": 0.60, "cz": 0.16}
 	]
 	for ring_index in range(hull_rings.size()):
 		var ring: Dictionary = hull_rings[ring_index]
@@ -3286,8 +3287,16 @@ func _clear_active_customer() -> void:
 	active_customer = null
 
 
+func _map_previous_dense_yarn_index(old_index: int) -> int:
+	if old_index < 0:
+		return -1
+	var mapped_index := int(floor(float(old_index) * float(YARN_PILE_VISIBLE_COUNT) / float(PREVIOUS_YARN_PILE_VISIBLE_COUNT)))
+	return clampi(mapped_index, 0, YARN_PILE_VISIBLE_COUNT - 1)
+
+
 func _map_legacy_yarn_index(old_index: int) -> int:
-	return int(old_index / 6) * YARN_PILE_MULTIPLIER + old_index % 6
+	var previous_index := int(old_index / 6) * 30 + old_index % 6
+	return _map_previous_dense_yarn_index(previous_index)
 
 
 func _quality_rank(quality: String) -> int:
@@ -4509,24 +4518,32 @@ func _restore_yarn_pile(saved_records: Array) -> void:
 	if saved_records.size() == 1 and saved_records[0] is Dictionary:
 		var saved_record: Dictionary = saved_records[0]
 		var saved_format := str(saved_record.get("format", ""))
-		if saved_format == "multimesh_yarn_v1" or saved_format == "multimesh_yarn_v2":
+		if saved_format == "multimesh_yarn_v1" or saved_format == "multimesh_yarn_v2" or saved_format == "multimesh_yarn_v3":
 			var saved_indices: Variant = saved_record.get("collected_indices", [])
 			if saved_indices is Array:
 				for raw_index in saved_indices:
 					var old_index := int(raw_index)
+					var mapped_index := old_index
 					if saved_format == "multimesh_yarn_v1":
-						collected_indices.append(_map_legacy_yarn_index(old_index))
-					else:
-						collected_indices.append(old_index)
+						mapped_index = _map_legacy_yarn_index(old_index)
+					elif saved_format == "multimesh_yarn_v2":
+						mapped_index = _map_previous_dense_yarn_index(old_index)
+					if mapped_index >= 0 and mapped_index < YARN_PILE_VISIBLE_COUNT:
+						collected_indices.append(mapped_index)
 			var saved_active_balls: Variant = saved_record.get("active_balls", [])
 			if saved_active_balls is Array:
 				for raw_ball in saved_active_balls:
 					if raw_ball is Dictionary:
 						var remapped_ball: Dictionary = raw_ball.duplicate(true)
+						var old_ball_index := int(remapped_ball.get("index", -1))
+						var mapped_ball_index := old_ball_index
 						if saved_format == "multimesh_yarn_v1":
-							var old_ball_index := int(remapped_ball.get("index", -1))
-							remapped_ball["index"] = _map_legacy_yarn_index(old_ball_index)
-						active_physics_balls.append(remapped_ball)
+							mapped_ball_index = _map_legacy_yarn_index(old_ball_index)
+						elif saved_format == "multimesh_yarn_v2":
+							mapped_ball_index = _map_previous_dense_yarn_index(old_ball_index)
+						if mapped_ball_index >= 0 and mapped_ball_index < YARN_PILE_VISIBLE_COUNT:
+							remapped_ball["index"] = mapped_ball_index
+							active_physics_balls.append(remapped_ball)
 			var existing_piles := get_tree().get_nodes_in_group("yarn_pile")
 			if existing_piles.size() == 1:
 				var existing_pile := existing_piles[0] as Area3D
@@ -4548,7 +4565,10 @@ func _restore_yarn_pile(saved_records: Array) -> void:
 				var old_id := "yarn_%02d_%02d_%02d" % [layer, row, column]
 				if not remaining_ids.has(old_id):
 					for sub_index in range(YARN_PILE_MULTIPLIER):
-						collected_indices.append(base_index * YARN_PILE_MULTIPLIER + sub_index)
+						var old_dense_index := base_index * YARN_PILE_MULTIPLIER + sub_index
+						var compact_index := _map_previous_dense_yarn_index(old_dense_index)
+						if compact_index >= 0:
+							collected_indices.append(compact_index)
 				base_index += 1
 	if saved_records.is_empty():
 		for index in range(YARN_PILE_VISIBLE_COUNT):

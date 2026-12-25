@@ -29,14 +29,25 @@ func _run_smoke_tests() -> void:
 		_fail("The optimized yarn pile Area3D is missing.")
 		return
 	var yarn_positions: Array = yarn_pile.get("ball_positions")
-	if yarn_positions.size() != 23550:
-		_fail("Expected 23,550 visible yarn instances, found %d." % yarn_positions.size())
+	if yarn_positions.size() != 1470:
+		_fail("Expected 1,470 visible yarn instances in the new compact heap, found %d." % yarn_positions.size())
 		return
 	var highest_yarn_y := -100.0
+	var min_x := 100.0
+	var max_x := -100.0
+	var min_z := 100.0
+	var max_z := -100.0
 	for yarn_position in yarn_positions:
-		highest_yarn_y = maxf(highest_yarn_y, (yarn_position as Vector3).y)
-	if highest_yarn_y < 6.8 or not is_equal_approx(float(yarn_pile.get("ball_radius")), 0.085):
-		_fail("The dense yarn pile should reach the upper part of the hangar and use small balls.")
+		var point := yarn_position as Vector3
+		highest_yarn_y = maxf(highest_yarn_y, point.y)
+		min_x = minf(min_x, point.x)
+		max_x = maxf(max_x, point.x)
+		min_z = minf(min_z, point.z)
+		max_z = maxf(max_z, point.z)
+	var ball_radius := float(yarn_pile.get("ball_radius"))
+	var ball_volume_ratio := pow(ball_radius / 0.085, 3.0)
+	if highest_yarn_y < 3.4 or highest_yarn_y > 3.6 or max_x > 2.5 or min_x < -2.5 or max_z > 1.95 or min_z < -1.95 or not is_equal_approx(ball_radius, 0.1071) or absf(ball_volume_ratio - 2.0) > 0.015:
+		_fail("The new yarn heap should be half-size and each yarn ball should have twice the volume.")
 		return
 	var rendered_instances := 0
 	var yarn_surface_material: ShaderMaterial
@@ -45,8 +56,8 @@ func _run_smoke_tests() -> void:
 			rendered_instances += (pile_child.multimesh as MultiMesh).instance_count
 			if (pile_child.multimesh as MultiMesh).mesh is SphereMesh:
 				yarn_surface_material = pile_child.material_override as ShaderMaterial
-	if rendered_instances != 23550:
-		_fail("The yarn mountain should use one 23,550-instance low-poly MultiMesh, without separate winding meshes.")
+	if rendered_instances != 1470:
+		_fail("The new yarn mountain should use one 1,470-instance low-poly MultiMesh, without separate winding meshes.")
 		return
 	if yarn_surface_material == null or yarn_surface_material.shader == null or not bool(yarn_surface_material.get_shader_parameter("use_instance_color")):
 		_fail("The yarn mountain is missing its reusable cartoon yarn shader or per-instance color tint.")
@@ -333,11 +344,15 @@ func _run_smoke_tests() -> void:
 	game.call("_start_new_game")
 	print("SMOKE_STAGE: new_game_started")
 	# New Game replaces the initial cluster; all pickup/save checks use the active pile.
+	if int(game.call("_map_previous_dense_yarn_index", 23549)) != 1469:
+		_fail("The newest old-format yarn index did not map to the last new mountain ball.")
+		return
 	for legacy_index: int in [0, 5, 6, 11]:
 		var migrated_index: int = int(game.call("_map_legacy_yarn_index", legacy_index))
-		var expected_index: int = int(legacy_index / 6) * 30 + legacy_index % 6
+		var previous_index: int = int(legacy_index / 6) * 30 + legacy_index % 6
+		var expected_index: int = int(floor(float(previous_index) * 1470.0 / 23550.0))
 		if migrated_index != expected_index:
-			_fail("Legacy sixfold yarn collection indices were not mapped into the new dense mountain.")
+			_fail("Legacy sixfold yarn collection indices were not compacted into the new mountain.")
 			return
 	var active_piles := get_nodes_in_group("yarn_pile")
 	if active_piles.size() != 1:
@@ -1007,8 +1022,8 @@ func _run_smoke_tests() -> void:
 	if int(game.get("bad_reviews")) != 1 or int(game.get("shop_rating_total")) != 10 or int(game.get("shop_rating_count")) != 3:
 		_fail("Customer ratings and bad reviews did not persist through save/load.")
 		return
-	if get_nodes_in_group("yarn_pile").size() != 1 or int((get_nodes_in_group("yarn_pile")[0] as Area3D).get("ball_positions").size()) != 23550:
-		_fail("The optimized thirtyfold yarn pile did not restore correctly.")
+	if get_nodes_in_group("yarn_pile").size() != 1 or int((get_nodes_in_group("yarn_pile")[0] as Area3D).get("ball_positions").size()) != 1470:
+		_fail("The compact 1,470-ball yarn pile did not restore correctly.")
 		return
 
 	# Check the remaining developer tools without leaving test data behind.
@@ -1028,7 +1043,7 @@ func _run_smoke_tests() -> void:
 	if FileAccess.file_exists("user://yarn_and_paws_save.json"):
 		DirAccess.remove_absolute(save_path)
 	print("SMOKE_STAGE: complete")
-	print("Yarn & Paws smoke tests passed: 23,550-instance toon yarn heap, pickup/save of yarn, three-ball starter limit, held-toy-only sales, separate display slots, lower timers, zero-star reviews, recipe and upgrade progression, doors, and save/load.")
+	print("Yarn & Paws smoke tests passed: compact 1,470-instance cartoon yarn heap, double-volume yarn balls, legacy save migration, pickup/save of yarn, crafting, sales, upgrades, doors, and save/load.")
 	quit(0)
 
 

@@ -3,7 +3,7 @@ extends Area3D
 const YARN_BALL_SCRIPT: Script = preload("res://scripts/yarn_ball.gd")
 const YARN_APPEARANCE_SCRIPT: Script = preload("res://scripts/yarn_appearance.gd")
 const MAX_ACTIVE_PHYSICS_BALLS: int = 36
-const WAKE_RADIUS: float = 5.4
+const WAKE_RADIUS: float = 2.7
 var wake_cooldown: float = 0.0
 
 var shop_owner: Node
@@ -12,7 +12,7 @@ var ball_colors: Array[Color] = []
 var collected_indices: Dictionary = {}
 var active_physics_balls: Dictionary = {}
 var yarn_multimesh: MultiMesh
-var ball_radius: float = 0.085
+var ball_radius: float = 0.1071
 
 
 func configure(owner: Node, positions: Array[Vector3], colors: Array[Color], restore_indices: Array = [], restore_physics_balls: Array = []) -> void:
@@ -26,16 +26,16 @@ func configure(owner: Node, positions: Array[Vector3], colors: Array[Color], res
 	var hit_shape := CollisionShape3D.new()
 	hit_shape.name = "YarnPileInteractionShape"
 	var hit_box := BoxShape3D.new()
-	hit_box.size = Vector3(8.2, 7.8, 5.8)
+	hit_box.size = Vector3(4.3, 4.0, 3.25)
 	hit_shape.shape = hit_box
-	hit_shape.position = Vector3(0.0, 3.55, -20.2)
+	hit_shape.position = Vector3(0.0, 1.82, -20.2)
 	add_child(hit_shape)
 	body_entered.connect(_on_body_entered)
 	var yarn_mesh := SphereMesh.new()
 	yarn_mesh.radius = ball_radius
 	yarn_mesh.height = ball_radius * 2.0
-	yarn_mesh.radial_segments = 14
-	yarn_mesh.rings = 10
+	yarn_mesh.radial_segments = 16
+	yarn_mesh.rings = 12
 	var yarn_material: Material = YARN_APPEARANCE_SCRIPT.create_material(Color.WHITE, true)
 	yarn_multimesh = _make_multimesh(yarn_mesh, yarn_material)
 	for raw_index in restore_indices:
@@ -57,8 +57,8 @@ func _physics_process(delta: float) -> void:
 	if player_node == null or not is_instance_valid(player_node):
 		return
 	wake_cooldown = maxf(0.0, wake_cooldown - delta)
-	var pile_center := to_global(Vector3(0.0, 2.7, -20.2))
-	if player_node.global_position.distance_squared_to(pile_center) > 8.0 * 8.0:
+	var pile_center := to_global(Vector3(0.0, 1.65, -20.2))
+	if player_node.global_position.distance_squared_to(pile_center) > 4.5 * 4.5:
 		return
 	if wake_cooldown <= 0.0 and active_physics_balls.size() < MAX_ACTIVE_PHYSICS_BALLS:
 		_wake_nearby_balls(player_node.global_position)
@@ -224,7 +224,7 @@ func _spawn_physics_ball(index: int, impulse: Vector3 = Vector3.ZERO, saved_stat
 	ball.set("shop_owner", shop_owner)
 	ball.set("pile_owner", self)
 	ball.set("pile_index", index)
-	ball.mass = 0.14
+	ball.mass = 0.28
 	ball.linear_damp = 0.68
 	ball.angular_damp = 0.82
 	ball.collision_layer = 1
@@ -242,8 +242,8 @@ func _spawn_physics_ball(index: int, impulse: Vector3 = Vector3.ZERO, saved_stat
 	var sphere_mesh := SphereMesh.new()
 	sphere_mesh.radius = ball_radius
 	sphere_mesh.height = ball_radius * 2.0
-	sphere_mesh.radial_segments = 12
-	sphere_mesh.rings = 8
+	sphere_mesh.radial_segments = 16
+	sphere_mesh.rings = 12
 	var visual := MeshInstance3D.new()
 	visual.name = "YarnSurface"
 	visual.mesh = sphere_mesh
@@ -333,4 +333,4 @@ func get_save_record() -> Dictionary:
 			"linear_velocity": [ball.linear_velocity.x, ball.linear_velocity.y, ball.linear_velocity.z],
 			"angular_velocity": [ball.angular_velocity.x, ball.angular_velocity.y, ball.angular_velocity.z]
 		})
-	return {"format": "multimesh_yarn_v2", "collected_indices": saved_indices, "active_balls": saved_active_balls}
+	return {"format": "multimesh_yarn_v3", "collected_indices": saved_indices, "active_balls": saved_active_balls}
