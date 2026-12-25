@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode diffuse_burley, specular_schlick_ggx;
+render_mode diffuse_toon, specular_toon;
 
 uniform vec4 yarn_tint : source_color = vec4(1.0);
 uniform bool use_instance_color = false;
@@ -7,32 +7,26 @@ uniform bool use_instance_color = false;
 void fragment() {
 	vec2 uv = UV;
 
-	// Two crossing, slightly wandering strands create the look of hand-wound wool.
-	float strand_a = sin((uv.x * 42.0 + sin(uv.y * TAU * 5.0) * 0.12) * TAU);
-	float strand_b = sin((uv.y * 38.0 - sin(uv.x * TAU * 6.0) * 0.14) * TAU);
-	float ridge_a = 1.0 - smoothstep(0.18, 0.72, abs(strand_a));
-	float ridge_b = 1.0 - smoothstep(0.18, 0.72, abs(strand_b));
-	float crossing = ridge_a * ridge_b;
+	// Broad crossed strands read clearly at a distance and need only a few shader operations.
+	float strand_a = sin((uv.x * 8.0 + uv.y * 2.1) * TAU);
+	float strand_b = sin((uv.x * 2.0 - uv.y * 7.0 + 0.16) * TAU);
+	float groove_a = 1.0 - smoothstep(0.10, 0.42, abs(strand_a));
+	float groove_b = 1.0 - smoothstep(0.10, 0.42, abs(strand_b));
+	float ridge_a = smoothstep(0.18, 0.86, abs(strand_a));
+	float ridge_b = smoothstep(0.18, 0.86, abs(strand_b));
 
-	// Fine irregular fibers keep the surface from looking like plastic or rubber.
-	float fuzz = sin(uv.x * TAU * 187.0 + sin(uv.y * TAU * 131.0) * 1.8);
-	float fiber_value = clamp(
-		0.82 + 0.12 * max(ridge_a, ridge_b) + 0.045 * crossing + 0.012 * fuzz,
-		0.72,
-		1.0
-	);
+	float thread_shading = 0.82
+		+ 0.13 * max(ridge_a, ridge_b)
+		+ 0.035 * min(ridge_a, ridge_b)
+		- 0.13 * max(groove_a, groove_b);
 
 	vec3 base_color = yarn_tint.rgb;
 	if (use_instance_color) {
 		base_color *= COLOR.rgb;
 	}
 
-	ALBEDO = base_color * fiber_value;
-	ROUGHNESS = 0.98;
+	ALBEDO = base_color * thread_shading;
+	ROUGHNESS = 0.88;
 	METALLIC = 0.0;
-	SPECULAR = 0.12;
-
-	vec3 fiber_normal = normalize(vec3((ridge_a - 0.5) * 0.20, (ridge_b - 0.5) * 0.20, 1.0));
-	NORMAL_MAP = fiber_normal * 0.5 + 0.5;
-	NORMAL_MAP_DEPTH = 0.22;
+	SPECULAR = 0.18;
 }
