@@ -1049,48 +1049,63 @@ func _spawn_yarn_mountain(collected_indices: Array = [], active_physics_balls: A
 	var positions: Array[Vector3] = []
 	var yarn_colors: Array[Color] = []
 	var mountain_center := Vector3(0.0, 0.0, -20.2)
-	var micro_offsets: Array[Vector3] = []
-	# Five staggered layers of six balls form a dense pile rather than thin horizontal ribbons.
-	for micro_layer in range(5):
-		var layer_shift := 0.045 if micro_layer % 2 == 1 else 0.0
-		var depth_shift := 0.035 if micro_layer % 2 == 0 else 0.0
-		for micro_index in range(6):
-			var column := micro_index % 3
-			var row := int(micro_index / 3)
-			var micro_x := (float(column) - 1.0) * 0.15 + layer_shift
-			var micro_y := (float(micro_layer) - 2.0) * 0.055
-			var micro_z := (float(row) - 0.5) * 0.17 + depth_shift
-			micro_offsets.append(Vector3(micro_x, micro_y, micro_z))
+
 	if OS.has_environment("YARN_AND_PAWS_SMOKE_TEST"):
-		# The automated test checks counts, pickup, save/load and one topmost point.
-		# Keep the same 23,550 indices but avoid spending time generating full visuals.
+		# Keep the full save/index layout but skip expensive random layout work in CI.
 		positions.resize(YARN_PILE_VISIBLE_COUNT)
 		yarn_colors.resize(YARN_PILE_VISIBLE_COUNT)
-		for index in range(micro_offsets.size()):
-			positions[index] = mountain_center + Vector3(0.0, 0.24, 0.0) + micro_offsets[index]
+		for index in range(YARN_PILE_VISIBLE_COUNT):
+			var local_index := index % YARN_PILE_MULTIPLIER
+			var micro_x := (float(local_index % 5) - 2.0) * 0.045
+			var micro_z := (float(int(local_index / 5)) - 2.5) * 0.035
+			var micro_y := float(local_index % 3) * 0.025
+			positions[index] = mountain_center + Vector3(micro_x, 0.16 + micro_y, micro_z)
 			yarn_colors[index] = colors[index % colors.size()]
-		positions[YARN_PILE_VISIBLE_COUNT - 1] = mountain_center + Vector3(0.0, 7.1, 0.0)
+		positions[YARN_PILE_VISIBLE_COUNT - 1] = mountain_center + Vector3(1.25, 6.95, 0.42)
 		yarn_colors[YARN_PILE_VISIBLE_COUNT - 1] = colors[0]
 	else:
-		# Several overlapping heaps create a large, uneven mound with scattered ridges and gaps.
-		var heap_centres: Array[Vector2] = [Vector2(-2.0, -1.1), Vector2(1.7, -0.9), Vector2(-1.3, 1.25), Vector2(1.8, 1.15), Vector2(0.0, 0.15), Vector2(-0.1, -2.0), Vector2(0.9, 2.15), Vector2(-3.1, 0.1)]
+		# One broad heap with several uneven shoulders, like loose objects that settled naturally.
+		# Every ball gets an independent offset; this removes the repeated 30-ball mini-grid look.
+		var heap_centres: Array[Vector2] = [
+			Vector2(-1.85, -0.85),
+			Vector2(1.55, -0.90),
+			Vector2(-0.75, 1.45),
+			Vector2(2.10, 1.15),
+			Vector2(-2.80, 1.05),
+			Vector2(0.35, -2.0),
+			Vector2(0.25, 0.25)
+		]
 		for clump_index in range(YARN_PILE_BALL_COUNT):
-			var base_position: Vector3
-			if clump_index == 0:
-				base_position = mountain_center + Vector3(0.0, 6.92, 0.0)
-			else:
-				var centre := heap_centres[rng.randi_range(0, heap_centres.size() - 1)]
-				var x := clampf(rng.randfn(centre.x, 1.28), -4.2, 4.2)
-				var z := clampf(rng.randfn(centre.y, 1.0), -3.15, 3.15)
-				var peak_height := 5.7 * exp(-pow((x - centre.x) / 1.75, 2.0) - pow((z - centre.y) / 1.45, 2.0))
-				var scattered_ridges := 1.0 + 1.1 * exp(-pow((x + 1.4) / 2.1, 2.0) - pow((z - 0.2) / 1.7, 2.0))
-				var surface_height := maxf(0.35, scattered_ridges + peak_height + rng.randf_range(-0.65, 0.7))
-				var fill_depth := pow(rng.randf(), 0.74)
-				base_position = mountain_center + Vector3(x, 0.16 + surface_height * fill_depth, z)
-			for micro_offset in micro_offsets:
-				var loose_offset := Vector3(rng.randf_range(-0.10, 0.10), rng.randf_range(-0.07, 0.07), rng.randf_range(-0.10, 0.10))
-				positions.append(base_position + micro_offset + loose_offset)
+			var centre := heap_centres[rng.randi_range(0, heap_centres.size() - 1)]
+			var x := clampf(rng.randfn(centre.x, 1.18), -4.15, 4.15)
+			var z := clampf(rng.randfn(centre.y, 0.92), -3.10, 3.10)
+
+			var broad_mass := 0.72 * exp(-pow(x / 3.55, 2.0) - pow(z / 2.80, 2.0))
+			var peak_left := 5.30 * exp(-pow((x + 1.75) / 1.65, 2.0) - pow((z + 0.75) / 1.30, 2.0))
+			var peak_right := 4.75 * exp(-pow((x - 1.55) / 1.55, 2.0) - pow((z - 0.60) / 1.20, 2.0))
+			var peak_rear := 3.65 * exp(-pow((x + 0.55) / 1.55, 2.0) - pow((z - 1.75) / 0.95, 2.0))
+			var shallow_saddle := 0.42 * exp(-pow((x - 0.1) / 0.62, 2.0) - pow((z + 0.05) / 0.72, 2.0))
+			var surface_height := maxf(0.42, broad_mass + maxf(peak_left, maxf(peak_right, peak_rear)) - shallow_saddle + rng.randf_range(-0.30, 0.38))
+			var fill_depth := pow(rng.randf(), 0.94)
+			var base_position := mountain_center + Vector3(x, 0.14 + surface_height * fill_depth, z)
+
+			for sub_index in range(YARN_PILE_MULTIPLIER):
+				var loose_offset := Vector3(
+					rng.randfn(0.0, 0.105),
+					rng.randfn(0.0, 0.085),
+					rng.randfn(0.0, 0.105)
+				)
+				var offset_length := loose_offset.length()
+				if offset_length > 0.235:
+					loose_offset = loose_offset.normalized() * 0.235
+				loose_offset.y = maxf(loose_offset.y, 0.09 - base_position.y)
+				positions.append(base_position + loose_offset)
 				yarn_colors.append(colors[rng.randi_range(0, colors.size() - 1)])
+
+		# A single slightly exposed top ball makes the silhouette reach close to the hangar roof.
+		positions[0] = mountain_center + Vector3(1.25, 6.95, 0.42)
+		yarn_colors[0] = colors[0]
+
 	var pile := Area3D.new()
 	pile.name = "YarnPileMultiMesh"
 	pile.process_mode = Node.PROCESS_MODE_PAUSABLE
@@ -1099,7 +1114,7 @@ func _spawn_yarn_mountain(collected_indices: Array = [], active_physics_balls: A
 	add_child(pile)
 	pile.call("configure", self, positions, yarn_colors, collected_indices, active_physics_balls)
 
-	# A rounded multi-ring hull follows the loose heap without a sharp pyramid peak.
+	# The hidden collision hull is asymmetrical too, so the player and rolling balls meet a lumpy pile.
 	var hull := StaticBody3D.new()
 	hull.name = "YarnMountainPhysicsHull"
 	hull.position = mountain_center
@@ -1109,20 +1124,23 @@ func _spawn_yarn_mountain(collected_indices: Array = [], active_physics_balls: A
 	var hull_shape := ConvexPolygonShape3D.new()
 	var hull_points := PackedVector3Array()
 	var hull_rings: Array[Dictionary] = [
-		{"y": 0.0, "rx": 3.95, "rz": 2.95},
-		{"y": 0.8, "rx": 4.15, "rz": 3.05},
-		{"y": 2.0, "rx": 3.75, "rz": 2.85},
-		{"y": 3.4, "rx": 3.05, "rz": 2.35},
-		{"y": 4.8, "rx": 2.05, "rz": 1.7},
-		{"y": 5.9, "rx": 1.15, "rz": 1.05},
-		{"y": 6.85, "rx": 0.28, "rz": 0.30}
+		{"y": 0.0, "rx": 4.00, "rz": 2.98, "cx": 0.0, "cz": 0.0},
+		{"y": 0.8, "rx": 4.18, "rz": 3.12, "cx": 0.10, "cz": 0.06},
+		{"y": 2.0, "rx": 3.78, "rz": 2.82, "cx": 0.20, "cz": -0.08},
+		{"y": 3.4, "rx": 3.04, "rz": 2.38, "cx": -0.25, "cz": 0.16},
+		{"y": 4.8, "rx": 2.08, "rz": 1.65, "cx": -0.72, "cz": 0.66},
+		{"y": 5.9, "rx": 1.12, "rz": 1.00, "cx": 0.70, "cz": -0.42},
+		{"y": 6.78, "rx": 0.24, "rz": 0.28, "cx": 1.20, "cz": 0.32}
 	]
 	for ring_index in range(hull_rings.size()):
 		var ring: Dictionary = hull_rings[ring_index]
-		for point_index in range(12):
-			var angle := TAU * float(point_index) / 12.0
-			var wobble := 1.0 + sin(angle * 3.0 + float(ring_index) * 0.8) * 0.045
-			hull_points.append(Vector3(cos(angle) * float(ring.rx) * wobble, float(ring.y), sin(angle) * float(ring.rz) * wobble))
+		for point_index in range(16):
+			var angle := TAU * float(point_index) / 16.0
+			var wobble := 1.0 + sin(angle * 3.0 + float(ring_index) * 0.8) * 0.055 + sin(angle * 5.0 - float(ring_index) * 0.6) * 0.022
+			var ring_x := float(ring.get("cx", 0.0)) + cos(angle) * float(ring.rx) * wobble
+			var ring_z := float(ring.get("cz", 0.0)) + sin(angle) * float(ring.rz) * wobble
+			var ring_y := float(ring.y) + sin(angle * 2.0 + float(ring_index)) * 0.045
+			hull_points.append(Vector3(ring_x, ring_y, ring_z))
 	hull_shape.points = hull_points
 	hull_collision.shape = hull_shape
 	hull.add_child(hull_collision)
@@ -1162,31 +1180,13 @@ func _add_yarn_decoration(ball_position: Vector3, radius: float, color: Color) -
 	var sphere := SphereMesh.new()
 	sphere.radius = radius
 	sphere.height = radius * 2.0
-	sphere.radial_segments = 24
-	sphere.rings = 12
+	sphere.radial_segments = 16
+	sphere.rings = 10
 	ball.mesh = sphere
 	var shape_seed := int(absf(ball_position.x * 157.0 + ball_position.y * 83.0 + ball_position.z * 47.0))
 	ball.scale = YARN_APPEARANCE_SCRIPT.get_shape_scale(shape_seed)
-	var material: Material = YARN_APPEARANCE_SCRIPT.create_material(color)
-	ball.material_override = material
+	ball.material_override = YARN_APPEARANCE_SCRIPT.create_material(color)
 	add_child(ball)
-
-	for index in range(3):
-		var groove := MeshInstance3D.new()
-		var torus := TorusMesh.new()
-		torus.inner_radius = radius * 0.87
-		torus.outer_radius = radius * 0.96
-		torus.ring_segments = 16
-		torus.rings = 8
-		groove.mesh = torus
-		groove.position = ball_position
-		groove.scale = YARN_APPEARANCE_SCRIPT.get_shape_scale(shape_seed)
-		groove.rotation_degrees = Vector3(42.0 + index * 42.0, 15.0 + index * 31.0, 18.0)
-		var groove_material := StandardMaterial3D.new()
-		groove_material.albedo_color = color.darkened(0.07)
-		groove_material.roughness = 1.0
-		groove.material_override = groove_material
-		add_child(groove)
 
 
 func _spawn_player() -> void:
@@ -3996,28 +3996,14 @@ func _create_dropped_yarn(color: Color, ball_position: Vector3, ball_rotation: V
 	var sphere_mesh := SphereMesh.new()
 	sphere_mesh.radius = 0.145
 	sphere_mesh.height = 0.29
-	sphere_mesh.radial_segments = 18
-	sphere_mesh.rings = 12
+	sphere_mesh.radial_segments = 16
+	sphere_mesh.rings = 10
 	var visual := MeshInstance3D.new()
 	visual.name = "YarnSurface"
 	visual.mesh = sphere_mesh
 	visual.scale = shape_scale
-	var yarn_material: Material = YARN_APPEARANCE_SCRIPT.create_material(color)
-	visual.material_override = yarn_material
+	visual.material_override = YARN_APPEARANCE_SCRIPT.create_material(color)
 	ball.add_child(visual)
-	var band := MeshInstance3D.new()
-	var band_mesh := TorusMesh.new()
-	band_mesh.inner_radius = 0.105
-	band_mesh.outer_radius = 0.125
-	band_mesh.ring_segments = 8
-	band_mesh.rings = 6
-	band.mesh = band_mesh
-	band.scale = shape_scale
-	band.rotation = Vector3(deg_to_rad(54.0), deg_to_rad(32.0), deg_to_rad(18.0))
-	var band_material := StandardMaterial3D.new()
-	band_material.albedo_color = color.darkened(0.16)
-	band.material_override = band_material
-	ball.add_child(band)
 	ball.add_to_group("dropped_yarn")
 	add_child(ball)
 	ball.global_position = ball_position
@@ -4518,30 +4504,14 @@ func _create_saved_yarn(ball_id: String, ball_position: Vector3, ball_rotation: 
 	var sphere_mesh := SphereMesh.new()
 	sphere_mesh.radius = 0.37
 	sphere_mesh.height = 0.74
-	sphere_mesh.radial_segments = 24
-	sphere_mesh.rings = 16
+	sphere_mesh.radial_segments = 16
+	sphere_mesh.rings = 10
 	var ball_mesh := MeshInstance3D.new()
 	ball_mesh.name = "YarnSurface"
 	ball_mesh.mesh = sphere_mesh
 	ball_mesh.scale = shape_scale
-	var yarn_material: Material = YARN_APPEARANCE_SCRIPT.create_material(color)
-	ball_mesh.material_override = yarn_material
+	ball_mesh.material_override = YARN_APPEARANCE_SCRIPT.create_material(color)
 	ball.add_child(ball_mesh)
-
-	var band := MeshInstance3D.new()
-	var torus := TorusMesh.new()
-	torus.inner_radius = 0.178
-	torus.outer_radius = 0.202
-	torus.ring_segments = 12
-	torus.rings = 8
-	band.mesh = torus
-	band.scale = shape_scale
-	band.rotation_degrees = Vector3(48.0, 28.0, 16.0)
-	var band_material := StandardMaterial3D.new()
-	band_material.albedo_color = color.darkened(0.12)
-	band_material.roughness = 1.0
-	band.material_override = band_material
-	ball.add_child(band)
 
 	ball.connect("collected", _on_yarn_collected)
 	ball.position = ball_position
