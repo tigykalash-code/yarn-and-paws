@@ -483,7 +483,7 @@ func _build_upgrade_visuals() -> void:
 	_add_upgrade_visual_box(level_three, "WorkshopRugInset", Vector3(0.2, 0.052, -1.0), Vector3(5.45, 0.018, 2.55), Color(0.90, 0.72, 0.61))
 	var pendant := Node3D.new()
 	pendant.name = "WorkshopPendantLight"
-	pendant.position = Vector3(2.65, 3.85, -2.1)
+	pendant.position = Vector3(2.65, 4.50, -2.1)
 	level_three.add_child(pendant)
 	var pendant_cord := MeshInstance3D.new()
 	pendant_cord.name = "PendantStem"
@@ -1320,6 +1320,7 @@ func _build_hud() -> void:
 		slot_box.add_theme_constant_override("separation", 4)
 		slot_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		slot_button.add_child(slot_box)
+		slot_box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 		slot_box.alignment = BoxContainer.ALIGNMENT_CENTER
 		var swatch := YarnBallIcon.new()
