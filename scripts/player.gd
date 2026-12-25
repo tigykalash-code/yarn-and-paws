@@ -132,7 +132,6 @@ func _create_first_person_crochet_hook() -> void:
 	tool_rig.name = "FirstPersonCrochetHook"
 	tool_rig.position = Vector3(0.28, -0.34, -0.62)
 	camera.add_child(tool_rig)
-
 	var sleeve := MeshInstance3D.new()
 	sleeve.name = "Sleeve"
 	var sleeve_mesh := CapsuleMesh.new()
@@ -146,7 +145,6 @@ func _create_first_person_crochet_hook() -> void:
 	sleeve_material.roughness = 0.92
 	sleeve.material_override = sleeve_material
 	tool_rig.add_child(sleeve)
-
 	var hand := MeshInstance3D.new()
 	hand.name = "Hand"
 	var hand_mesh := SphereMesh.new()
@@ -161,74 +159,64 @@ func _create_first_person_crochet_hook() -> void:
 	hand_material.roughness = 0.95
 	hand.material_override = hand_material
 	tool_rig.add_child(hand)
-
 	var hook := MeshInstance3D.new()
 	hook.name = "WoodenCrochetHook"
 	var hook_mesh := CylinderMesh.new()
-	hook_mesh.top_radius = 0.018
+	hook_mesh.top_radius = 0.020
 	hook_mesh.bottom_radius = 0.028
-	hook_mesh.height = 0.48
-	hook_mesh.radial_segments = 10
+	hook_mesh.height = 0.52
+	hook_mesh.radial_segments = 12
 	hook.mesh = hook_mesh
 	hook.position = Vector3(0.22, 0.10, -0.12)
 	hook.rotation.z = deg_to_rad(-32.0)
-	var hook_material := StandardMaterial3D.new()
-	hook_material.albedo_color = Color(0.75, 0.43, 0.22)
-	hook_material.roughness = 0.82
-	hook.material_override = hook_material
 	tool_rig.add_child(hook)
-
 	var hook_tip := MeshInstance3D.new()
 	hook_tip.name = "CrochetHookTip"
 	var tip_mesh := SphereMesh.new()
-	tip_mesh.radius = 0.035
-	tip_mesh.height = 0.07
-	tip_mesh.radial_segments = 12
-	tip_mesh.rings = 8
+	tip_mesh.radius = 0.052
+	tip_mesh.height = 0.104
+	tip_mesh.radial_segments = 16
+	tip_mesh.rings = 10
 	hook_tip.mesh = tip_mesh
 	hook_tip.position = Vector3(0.345, 0.305, -0.12)
-	hook_tip.scale = Vector3(0.75, 1.2, 0.75)
-	hook_tip.material_override = hook_material
 	tool_rig.add_child(hook_tip)
-	var collar := MeshInstance3D.new()
-	collar.name = "CrochetHookCollar"
-	var collar_mesh := TorusMesh.new()
-	collar_mesh.inner_radius = 0.022
-	collar_mesh.outer_radius = 0.034
-	collar_mesh.ring_segments = 8
-	collar_mesh.rings = 6
-	collar.mesh = collar_mesh
-	collar.position = Vector3(0.255, 0.13, -0.12)
-	collar.rotation.x = deg_to_rad(90.0)
-	collar.material_override = hook_material
-	tool_rig.add_child(collar)
-	set_crochet_hook_upgrade(false, false)
+	set_crochet_hook_upgrade(0)
 
-
-func set_crochet_hook_upgrade(has_precision: bool, has_gold: bool) -> void:
+func set_crochet_hook_upgrade(level: int) -> void:
 	var hook := tool_rig.get_node_or_null("WoodenCrochetHook") as MeshInstance3D if tool_rig != null else null
 	var hook_tip := tool_rig.get_node_or_null("CrochetHookTip") as MeshInstance3D if tool_rig != null else null
-	var collar := tool_rig.get_node_or_null("CrochetHookCollar") as MeshInstance3D if tool_rig != null else null
 	var material := StandardMaterial3D.new()
-	if has_gold:
-		material.albedo_color = Color(1.0, 0.72, 0.18)
-		material.metallic = 0.95
-		material.roughness = 0.2
-	elif has_precision:
-		material.albedo_color = Color(0.64, 0.70, 0.77)
-		material.metallic = 0.86
-		material.roughness = 0.26
-	else:
-		material.albedo_color = Color(0.75, 0.43, 0.22)
-		material.metallic = 0.0
-		material.roughness = 0.82
+	match clampi(level, 0, 4):
+		1:
+			material.albedo_color = Color(0.66, 0.72, 0.80)
+			material.metallic = 0.86
+			material.roughness = 0.24
+		2:
+			material.albedo_color = Color(1.0, 0.72, 0.18)
+			material.metallic = 0.94
+			material.roughness = 0.18
+		3:
+			material.albedo_color = Color(0.32, 0.84, 0.97)
+			material.metallic = 0.72
+			material.roughness = 0.16
+			material.emission_enabled = true
+			material.emission = Color(0.12, 0.52, 0.78)
+			material.emission_energy_multiplier = 0.28
+		4:
+			material.albedo_color = Color(0.72, 0.46, 1.0)
+			material.metallic = 0.82
+			material.roughness = 0.12
+			material.emission_enabled = true
+			material.emission = Color(0.40, 0.14, 0.88)
+			material.emission_energy_multiplier = 0.72
+		_:
+			material.albedo_color = Color(0.75, 0.43, 0.22)
+			material.metallic = 0.0
+			material.roughness = 0.82
 	if hook != null:
 		hook.material_override = material
 	if hook_tip != null:
 		hook_tip.material_override = material
-	if collar != null:
-		collar.material_override = material
-
 
 func play_crochet_action() -> void:
 	if tool_rig == null:
