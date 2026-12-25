@@ -29,8 +29,8 @@ func _run_smoke_tests() -> void:
 		_fail("The optimized yarn pile Area3D is missing.")
 		return
 	var yarn_positions: Array = yarn_pile.get("ball_positions")
-	if yarn_positions.size() != 949:
-		_fail("Expected 949 yarn balls arranged as one layered irregular heap, found %d." % yarn_positions.size())
+	if yarn_positions.size() != 1186:
+		_fail("Expected 1186 yarn balls arranged as one layered irregular heap, found %d." % yarn_positions.size())
 		return
 	var highest_yarn_y := -100.0
 	var min_x := 100.0
@@ -63,6 +63,17 @@ func _run_smoke_tests() -> void:
 		if not has_ball_above:
 			_fail("An added yarn ball is lying alone on the floor instead of being part of a stacked pile.")
 			return
+	# All 237 new interstitial balls must sit above the floor and fill the slope.
+	var interstitial_count := 0
+	for yarn_index in range(949, yarn_positions.size()):
+		var interstitial_point: Vector3 = yarn_positions[yarn_index]
+		if interstitial_point.y <= 0.8:
+			_fail("A new smoothing ball was left at floor level instead of filling a raised gap.")
+			return
+		interstitial_count += 1
+	if interstitial_count != 237:
+		_fail("The yarn mound did not create all 237 interstitial smoothing balls.")
+		return
 	var rendered_instances := 0
 	var yarn_surface_material: ShaderMaterial
 	var yarn_multimesh: MultiMesh
@@ -82,8 +93,8 @@ func _run_smoke_tests() -> void:
 			return
 	if first_yarn_basis != Basis.IDENTITY:
 		_fail("The yarn balls must keep the same unscaled sphere shape.")
-	if rendered_instances != 949:
-		_fail("The new yarn mountain should render exactly 949 uniformly shaped yarn balls.")
+	if rendered_instances != 1186:
+		_fail("The new yarn mountain should render exactly 1186 uniformly shaped yarn balls.")
 		return
 	if yarn_surface_material == null or yarn_surface_material.shader == null or not bool(yarn_surface_material.get_shader_parameter("use_instance_color")):
 		_fail("The yarn mountain is missing its reusable cartoon yarn shader or per-instance color tint.")
@@ -327,6 +338,29 @@ func _run_smoke_tests() -> void:
 	if absf(warehouse_sign.rotation.y) > 0.001:
 		_fail("Hangar sign is not facing into the yarn storage room.")
 		return
+	var street_lamp_arms := get_nodes_in_group("street_lamp_arms")
+	if street_lamp_arms.size() != 6:
+		_fail("The garden must contain six street lamp arms.")
+		return
+	var mirrored_lamp_count := 0
+	var normal_lamp_count := 0
+	for lamp_arm in street_lamp_arms:
+		var pole_x := float(lamp_arm.get_meta("lamp_center_x", 0.0))
+		var arm_direction := float(lamp_arm.get_meta("arm_direction", 0.0))
+		var is_mirrored := bool(lamp_arm.get_meta("mirrored", false))
+		if is_mirrored:
+			mirrored_lamp_count += 1
+			if pole_x >= 0.0 or arm_direction != -1.0 or lamp_arm.position.x >= pole_x:
+				_fail("A left-side garden lamp is not mirrored toward the outer left side.")
+				return
+		else:
+			normal_lamp_count += 1
+			if pole_x <= 0.0 or arm_direction != 1.0 or lamp_arm.position.x <= pole_x:
+				_fail("A right-side garden lamp should keep its original orientation.")
+				return
+	if mirrored_lamp_count != 3 or normal_lamp_count != 3:
+		_fail("The three left garden lamps were not mirrored as a matching group.")
+		return
 	if game.get_node_or_null("HUD/EconomyLabel") == null:
 		_fail("Shop economy HUD is missing.")
 		return
@@ -362,8 +396,10 @@ func _run_smoke_tests() -> void:
 	var hangar_header := game.get_node("Warehouse upper window header") as StaticBody3D
 	var lintel_shape := hangar_lintel.get_child(0).shape as BoxShape3D
 	var header_shape := hangar_header.get_child(0).shape as BoxShape3D
-	if hangar_lintel.position.y - lintel_shape.size.y * 0.5 <= hangar_header.position.y + header_shape.size.y * 0.5:
-		_fail("The hangar lintel still intersects the upper window header.")
+	var lintel_bottom := hangar_lintel.position.y - lintel_shape.size.y * 0.5
+	var header_top := hangar_header.position.y + header_shape.size.y * 0.5
+	if header_top < lintel_bottom + 0.01 or header_shape.size.y < 0.45:
+		_fail("The hangar upper window header leaves a bright slit above the frame.")
 		return
 	var hangar_sill := game.get_node("Warehouse upper window sill") as StaticBody3D
 	var sill_shape := hangar_sill.get_child(0).shape as BoxShape3D
@@ -402,7 +438,7 @@ func _run_smoke_tests() -> void:
 	var ball_collision_body := yarn_pile.get_node_or_null("YarnPileBallCollisions") as StaticBody3D
 	var ball_collision_shapes: Array = yarn_pile.get("ball_collision_shapes")
 	var initial_save_state: Dictionary = yarn_pile.call("get_save_record")
-	if ball_collision_body == null or ball_collision_body.collision_layer != 4 or ball_collision_shapes.size() != 949:
+	if ball_collision_body == null or ball_collision_body.collision_layer != 4 or ball_collision_shapes.size() != 1186:
 		_fail("Each visible yarn ball must have an individual walking collision.")
 		return
 	for ball_id in range(ball_collision_shapes.size()):
@@ -416,7 +452,7 @@ func _run_smoke_tests() -> void:
 	if get_nodes_in_group("yarn_physics_balls").size() != 0:
 		_fail("Yarn balls should not use active rigid-body simulation in the new pile design.")
 		return
-	if str(initial_save_state.get("format", "")) != "pile_yarn_v4" or initial_save_state.get("slot_occupants", []).size() != 949:
+	if str(initial_save_state.get("format", "")) != "pile_yarn_v4" or initial_save_state.get("slot_occupants", []).size() != 1186:
 		_fail("The yarn pile did not save its current ball-to-slot layout.")
 		return
 	var first_slot_for_ball_one := int(yarn_pile.call("_find_slot_for_ball", 1))
@@ -764,7 +800,7 @@ func _run_smoke_tests() -> void:
 		return
 	var restored_pile := get_nodes_in_group("yarn_pile")[0] as Area3D
 	var restored_collisions: Array = restored_pile.get("ball_collision_shapes") if restored_pile != null else []
-	if restored_pile == null or int(restored_pile.call("get_remaining_count")) != 946 or restored_pile.get("slot_occupants") != saved_yarn_slot_layout or restored_collisions.size() != 949:
+	if restored_pile == null or int(restored_pile.call("get_remaining_count")) != 1183 or restored_pile.get("slot_occupants") != saved_yarn_slot_layout or restored_collisions.size() != 1186:
 		_fail("The yarn mound did not preserve the three collected balls and compacted layout through save/load.")
 		return
 	if game.get("crafted_toys").size() != 1:
@@ -1124,8 +1160,8 @@ func _run_smoke_tests() -> void:
 	if int(game.get("bad_reviews")) != 1 or int(game.get("shop_rating_total")) != 10 or int(game.get("shop_rating_count")) != 3:
 		_fail("Customer ratings and bad reviews did not persist through save/load.")
 		return
-	if get_nodes_in_group("yarn_pile").size() != 1 or int((get_nodes_in_group("yarn_pile")[0] as Area3D).get("ball_positions").size()) != 949:
-		_fail("The 949-ball layered yarn mountain did not restore correctly.")
+	if get_nodes_in_group("yarn_pile").size() != 1 or int((get_nodes_in_group("yarn_pile")[0] as Area3D).get("ball_positions").size()) != 1186:
+		_fail("The 1186-ball layered yarn mountain did not restore correctly.")
 		return
 
 	# Check the remaining developer tools without leaving test data behind.
@@ -1145,7 +1181,7 @@ func _run_smoke_tests() -> void:
 	if FileAccess.file_exists("user://yarn_and_paws_save.json"):
 		DirAccess.remove_absolute(save_path)
 	print("SMOKE_STAGE: complete")
-	print("Yarn & Paws smoke tests passed: 949 layered yarn balls, individual spherical walk collisions, cleared-space collision removal, visual compaction, legacy save migration, pickup/save of yarn, crafting, sales, upgrades, doors, and save/load.")
+	print("Yarn & Paws smoke tests passed: 1186 layered yarn balls, individual spherical walk collisions, cleared-space collision removal, visual compaction, legacy save migration, pickup/save of yarn, crafting, sales, upgrades, doors, and save/load.")
 	quit(0)
 
 

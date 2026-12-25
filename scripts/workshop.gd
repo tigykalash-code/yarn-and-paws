@@ -82,7 +82,7 @@ var craft_button: Button
 var craft_recipe_option: OptionButton
 var selected_craft_recipe: Dictionary = {}
 var craft_loop_target: int = 10
-const YARN_PILE_BALL_COUNT: int = 949
+const YARN_PILE_BALL_COUNT: int = 1186
 const YARN_PILE_MULTIPLIER: int = 30
 const YARN_PILE_VISIBLE_COUNT: int = YARN_PILE_BALL_COUNT
 const LEGACY_YARN_PILE_VISIBLE_COUNT: int = 619
@@ -890,7 +890,7 @@ func _build_warehouse() -> void:
 	_add_box(self, "Warehouse upper window side left", Vector3(-1.60, 5.55, -7.35), Vector3(0.70, 2.0, 0.35), Color(0.66, 0.65, 0.61))
 	_add_box(self, "Warehouse upper window side right", Vector3(1.60, 5.55, -7.35), Vector3(0.70, 2.0, 0.35), Color(0.66, 0.65, 0.61))
 	_add_box(self, "Warehouse upper window sill", Vector3(0, 4.68, -7.35), Vector3(2.5, 0.26, 0.35), Color(0.57, 0.55, 0.51))
-	_add_box(self, "Warehouse upper window header", Vector3(0, 6.42, -7.35), Vector3(2.5, 0.26, 0.35), Color(0.57, 0.55, 0.51))
+	_add_box(self, "Warehouse upper window header", Vector3(0, 6.42, -7.35), Vector3(2.5, 0.46, 0.35), Color(0.57, 0.55, 0.51))
 	var upper_window := _add_box(self, "WarehouseDoorUpperWindow", Vector3(0, 5.55, -7.35), Vector3(2.5, 1.48, 0.10), Color(0.55, 0.78, 0.85))
 	var upper_glass := upper_window.get_child(1) as MeshInstance3D
 	var upper_glass_material := StandardMaterial3D.new()
@@ -1029,7 +1029,7 @@ func _build_street() -> void:
 		_add_street_tree(Vector3(12.0, 0.0, tree_z + 1.4), Color(0.54, 0.68, 0.46))
 
 	for lamp_z in [13.0, 25.0, 36.0]:
-		_add_street_lamp(Vector3(-5.0, 0.0, lamp_z))
+		_add_street_lamp(Vector3(-5.0, 0.0, lamp_z), true)
 		_add_street_lamp(Vector3(5.0, 0.0, lamp_z + 5.0))
 
 	_add_street_bench(Vector3(-7.2, 0.0, 18.0))
@@ -1090,11 +1090,18 @@ func _add_street_tree(tree_position: Vector3, leaf_color: Color) -> void:
 		add_child(canopy)
 
 
-func _add_street_lamp(lamp_position: Vector3) -> void:
+func _add_street_lamp(lamp_position: Vector3, mirrored: bool = false) -> void:
+	var arm_direction := -1.0 if mirrored else 1.0
 	_add_box(self, "Street lamp post", lamp_position + Vector3(0, 2.0, 0), Vector3(0.16, 4.0, 0.16), Color(0.25, 0.25, 0.27))
-	_add_box(self, "Street lamp arm", lamp_position + Vector3(0.38, 3.85, 0), Vector3(0.9, 0.12, 0.12), Color(0.25, 0.25, 0.27))
+	var arm := _add_box(self, "Street lamp arm", lamp_position + Vector3(arm_direction * 0.38, 3.85, 0), Vector3(0.9, 0.12, 0.12), Color(0.25, 0.25, 0.27))
+	arm.name = "StreetLampArmLeft" if mirrored else "StreetLampArmRight"
+	arm.add_to_group("street_lamp_arms")
+	arm.set_meta("mirrored", mirrored)
+	arm.set_meta("lamp_center_x", lamp_position.x)
+	arm.set_meta("arm_direction", arm_direction)
 	var globe := MeshInstance3D.new()
-	globe.position = lamp_position + Vector3(0.77, 3.72, 0)
+	globe.name = "StreetLampGlobeLeft" if mirrored else "StreetLampGlobeRight"
+	globe.position = lamp_position + Vector3(arm_direction * 0.77, 3.72, 0)
 	var globe_mesh := SphereMesh.new()
 	globe_mesh.radius = 0.3
 	globe_mesh.height = 0.6
@@ -1250,9 +1257,40 @@ func _spawn_yarn_mountain(collected_indices: Array = [], active_physics_balls: A
 		positions.append(mountain_center + Vector3(column_position.x, 0.37 + float(column_layers + 1) * 0.54, column_position.y) + cap_offset)
 		added_core_balls += 1
 
-	assert(added_outer_balls == 159, "The raised outer skirt should contain 159 balls.")
-	assert(added_core_balls == 171, "The upper mound layers should contain 171 balls.")
-	assert(positions.size() == YARN_PILE_VISIBLE_COUNT, "The yarn mountain must match its configured ball count.")
+	# Fill the triangular gaps between neighboring columns with an interleaved layer.
+	# This keeps the silhouette rounded instead of leaving deep holes between yarn balls.
+	var core_layers_by_key: Dictionary = {}
+	for candidate in peak_candidates:
+		var candidate_position: Vector2 = candidate.get("position", Vector2.ZERO)
+		core_layers_by_key["%.3f:%.3f" % [candidate_position.x, candidate_position.y]] = int(candidate.get("layers", 0))
+	var smooth_fill_count := 0
+	var smooth_fill_columns := 0
+	for row_index in range(15):
+		var row_z := -4.0 + float(row_index) * 0.537
+		var row_offset := 0.31 if posmod(row_index, 2) == 1 else 0.0
+		var column_x := -5.0 + row_offset
+		while column_x + 0.62 <= 5.001:
+			var lower_left_key := "%.3f:%.3f" % [column_x, row_z]
+			var lower_right_key := "%.3f:%.3f" % [column_x + 0.62, row_z]
+			var upper_key := "%.3f:%.3f" % [column_x + 0.31, row_z + 0.537]
+			if core_layers_by_key.has(lower_left_key) and core_layers_by_key.has(lower_right_key) and core_layers_by_key.has(upper_key):
+				var left_layers := int(core_layers_by_key[lower_left_key])
+				var right_layers := int(core_layers_by_key[lower_right_key])
+				var upper_layers := int(core_layers_by_key[upper_key])
+				var lowest_support_layers := mini(left_layers, mini(right_layers, upper_layers))
+				var highest_support_layers := maxi(left_layers, maxi(right_layers, upper_layers))
+				# Add only in shallow transitions where all three balls can support the filler.
+				if highest_support_layers - lowest_support_layers <= 1:
+					for fill_layer in range(lowest_support_layers):
+						var fill_position := mountain_center + Vector3(column_x + 0.31, 0.37 + float(fill_layer + 1) * 0.54, row_z + 0.179)
+						positions.append(fill_position)
+						smooth_fill_count += 1
+					smooth_fill_columns += 1 if fill_layer == 0 else 0
+			column_x += 0.62
+
+	assert(smooth_fill_columns == 85, "The interleaved yarn layer should smooth 85 triangular gaps.")
+	assert(smooth_fill_count == 237, "The interleaved yarn layer should add 237 supportable balls.")
+	assert(positions.size() == YARN_PILE_VISIBLE_COUNT, "The smoothed yarn mountain must match its configured ball count.")
 
 	for index in range(positions.size()):
 		yarn_colors.append(colors[rng.randi_range(0, colors.size() - 1)])
