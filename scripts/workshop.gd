@@ -520,9 +520,9 @@ func _build_garden_showcase_window() -> void:
 	var glass := MeshInstance3D.new()
 	glass.name = "GardenShowcaseWindow"
 	var glass_mesh := BoxMesh.new()
-	glass_mesh.size = Vector3(3.78, 2.18, 0.045)
+	glass_mesh.size = Vector3(3.42, 1.86, 0.045)
 	glass.mesh = glass_mesh
-	glass.position = Vector3(5.0, 1.90, 7.0)
+	glass.position = Vector3(5.0, 1.85, 7.0)
 	var glass_material := StandardMaterial3D.new()
 	glass_material.albedo_color = Color(0.66, 0.84, 0.88, 0.22)
 	glass_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -533,10 +533,10 @@ func _build_garden_showcase_window() -> void:
 	add_child(glass)
 	var frame_color := Color(0.38, 0.23, 0.16)
 	for face_z in [6.76, 7.24]:
-		_add_upgrade_visual_box(self, "GardenShowcaseWindowFrame", Vector3(3.0, 1.90, face_z), Vector3(0.13, 2.32, 0.10), frame_color)
-		_add_upgrade_visual_box(self, "GardenShowcaseWindowFrame", Vector3(7.0, 1.90, face_z), Vector3(0.13, 2.32, 0.10), frame_color)
-		_add_upgrade_visual_box(self, "GardenShowcaseWindowFrame", Vector3(5.0, 3.045, face_z), Vector3(4.0, 0.13, 0.10), frame_color)
-		_add_upgrade_visual_box(self, "GardenShowcaseWindowFrame", Vector3(5.0, 0.755, face_z), Vector3(4.0, 0.13, 0.10), frame_color)
+		_add_upgrade_visual_box(self, "GardenShowcaseWindowFrame", Vector3(3.29, 1.85, face_z), Vector3(0.13, 2.0, 0.10), frame_color)
+		_add_upgrade_visual_box(self, "GardenShowcaseWindowFrame", Vector3(6.71, 1.85, face_z), Vector3(0.13, 2.0, 0.10), frame_color)
+		_add_upgrade_visual_box(self, "GardenShowcaseWindowFrame", Vector3(5.0, 2.85, face_z), Vector3(3.54, 0.13, 0.10), frame_color)
+		_add_upgrade_visual_box(self, "GardenShowcaseWindowFrame", Vector3(5.0, 0.85, face_z), Vector3(3.54, 0.13, 0.10), frame_color)
 
 
 func _build_toy_display_table() -> void:
