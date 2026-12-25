@@ -54,7 +54,13 @@ func _run_smoke_tests() -> void:
 		_fail("The hangar entrance wall still protrudes into the workshop.")
 		return
 	var hangar_left_wall := game.get_node("Warehouse front wall left") as StaticBody3D
-	var hangar_left_shape := hangar_left_wall.get_node("CollisionShape3D").shape as BoxShape3D
+	var hangar_left_shape: BoxShape3D
+	for wall_child in hangar_left_wall.get_children():
+		if wall_child is CollisionShape3D and wall_child.shape is BoxShape3D:
+			hangar_left_shape = wall_child.shape as BoxShape3D
+	if hangar_left_shape == null:
+		_fail("The hangar entrance wall is missing its box collision.")
+		return
 	if not is_equal_approx(hangar_left_shape.size.x, 8.55) or not is_equal_approx(absf(hangar_left_wall.position.x), 6.225):
 		_fail("The hangar wall does not leave enough clearance around the door leaf.")
 		return
