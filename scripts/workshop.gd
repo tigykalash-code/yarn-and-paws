@@ -1264,18 +1264,18 @@ func _spawn_yarn_mountain(collected_indices: Array = [], active_physics_balls: A
 	# This keeps the silhouette rounded instead of leaving deep holes between yarn balls.
 	var core_layers_by_key: Dictionary = {}
 	for candidate in peak_candidates:
-		var candidate_position: Vector2 = candidate.get("position", Vector2.ZERO)
-		core_layers_by_key["%.3f:%.3f" % [candidate_position.x, candidate_position.y]] = int(candidate.get("layers", 0))
+		var core_column_position: Vector2 = candidate.get("position", Vector2.ZERO)
+		core_layers_by_key["%.3f:%.3f" % [core_column_position.x, core_column_position.y]] = int(candidate.get("layers", 0))
 	var smooth_fill_count := 0
 	var smooth_fill_columns := 0
-	for row_index in range(15):
-		var row_z := -4.0 + float(row_index) * 0.537
-		var row_offset := 0.31 if posmod(row_index, 2) == 1 else 0.0
-		var column_x := -5.0 + row_offset
-		while column_x + 0.62 <= 5.001:
-			var lower_left_key := "%.3f:%.3f" % [column_x, row_z]
-			var lower_right_key := "%.3f:%.3f" % [column_x + 0.62, row_z]
-			var upper_key := "%.3f:%.3f" % [column_x + 0.31, row_z + 0.537]
+	for fill_row_index in range(15):
+		var fill_row_z := -4.0 + float(fill_row_index) * 0.537
+		var fill_row_offset := 0.31 if posmod(fill_row_index, 2) == 1 else 0.0
+		var fill_column_x := -5.0 + fill_row_offset
+		while fill_column_x + 0.62 <= 5.001:
+			var lower_left_key := "%.3f:%.3f" % [fill_column_x, fill_row_z]
+			var lower_right_key := "%.3f:%.3f" % [fill_column_x + 0.62, fill_row_z]
+			var upper_key := "%.3f:%.3f" % [fill_column_x + 0.31, fill_row_z + 0.537]
 			if core_layers_by_key.has(lower_left_key) and core_layers_by_key.has(lower_right_key) and core_layers_by_key.has(upper_key):
 				var left_layers := int(core_layers_by_key[lower_left_key])
 				var right_layers := int(core_layers_by_key[lower_right_key])
@@ -1285,11 +1285,11 @@ func _spawn_yarn_mountain(collected_indices: Array = [], active_physics_balls: A
 				# Add only in shallow transitions where all three balls can support the filler.
 				if highest_support_layers - lowest_support_layers <= 1:
 					for fill_layer in range(lowest_support_layers):
-						var fill_position := mountain_center + Vector3(column_x + 0.31, 0.37 + float(fill_layer + 1) * 0.54, row_z + 0.179)
+						var fill_position := mountain_center + Vector3(fill_column_x + 0.31, 0.37 + float(fill_layer + 1) * 0.54, fill_row_z + 0.179)
 						positions.append(fill_position)
 						smooth_fill_count += 1
 					smooth_fill_columns += 1 if fill_layer == 0 else 0
-			column_x += 0.62
+			fill_column_x += 0.62
 
 	assert(smooth_fill_columns == 85, "The interleaved yarn layer should smooth 85 triangular gaps.")
 	assert(smooth_fill_count == 237, "The interleaved yarn layer should add 237 supportable balls.")
