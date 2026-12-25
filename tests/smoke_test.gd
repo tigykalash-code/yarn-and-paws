@@ -133,8 +133,23 @@ func _run_smoke_tests() -> void:
 		return
 	var toy_table := game.get_node("FinishedToyDisplayTable") as Node3D
 	var toy_sign := game.get_node("FinishedToyDisplaySign") as Label3D
-	if toy_table.position.x < 3.0 or toy_table.position.z < 3.0 or absf(toy_sign.rotation.y - PI) > 0.01:
+	if toy_table.position.x < 3.0 or absf(toy_table.position.z - 5.4) > 0.01 or absf(toy_sign.rotation.y - PI) > 0.01:
 		_fail("Finished toys table was not moved beside the garden door with its sign mirrored.")
+		return
+	var display_case := game.get_node("ShowcaseUpgradeVisual") as Node3D
+	if absf(display_case.position.z - toy_table.position.z) > 0.01 or game.get_node_or_null("GardenShowcaseWindow") == null:
+		_fail("The showcase is not aligned with the new garden-facing display window.")
+		return
+	var garden_door_sign := game.get_node_or_null("GardenDoorSign") as Label3D
+	if garden_door_sign == null or garden_door_sign.text != "САД":
+		_fail("The new sign above the garden door is missing.")
+		return
+	var ceiling_fixture := game.get_node_or_null("WorkshopCeilingLamp") as Node3D
+	if ceiling_fixture == null or ceiling_fixture.get_node_or_null("WorkshopCeilingGlow") == null:
+		_fail("The fixed ceiling light above the workbench is missing.")
+		return
+	if game.get_node_or_null("WorkshopLevel3Visual/WorkshopPendantLight") != null:
+		_fail("The third workshop upgrade still contains the unwanted pendant light.")
 		return
 	var hud := game.get_node("HUD") as CanvasLayer
 	for hud_child in hud.get_children():
@@ -225,6 +240,15 @@ func _run_smoke_tests() -> void:
 	if absf(garden_sign.rotation.y) > 0.001:
 		_fail("Garden sign is not facing the garden path.")
 		return
+	var ground_mesh := (game.get_node("Street ground").get_child(1) as MeshInstance3D)
+	var garden_ground_material := ground_mesh.material_override as StandardMaterial3D
+	if garden_ground_material.albedo_color.g <= garden_ground_material.albedo_color.r:
+		_fail("The garden ground has not been changed from the pale platform to grass.")
+		return
+	var waiting_sign := game.get_node("WaitingAreaUpgradeVisual/WaitingAreaSign") as Label3D
+	if waiting_sign == null or waiting_sign.text != "ЗОНА ОЖИДАНИЯ":
+		_fail("The waiting-area sign is missing.")
+		return
 	var warehouse_sign := game.get_node_or_null("WarehouseShopSign") as Label3D
 	if warehouse_sign == null or warehouse_sign.text != "МУР-МОТОК":
 		_fail("Hangar shop name sign is missing or has incorrect text.")
@@ -263,6 +287,13 @@ func _run_smoke_tests() -> void:
 		if game.get_node_or_null(window_frame_name) == null:
 			_fail("The hangar window is missing its frame component: " + window_frame_name)
 			return
+	var hangar_lintel := game.get_node("Warehouse front lintel") as StaticBody3D
+	var hangar_header := game.get_node("Warehouse upper window header") as StaticBody3D
+	var lintel_shape := hangar_lintel.get_child(0).shape as BoxShape3D
+	var header_shape := hangar_header.get_child(0).shape as BoxShape3D
+	if hangar_lintel.position.y - lintel_shape.size.y * 0.5 <= hangar_header.position.y + header_shape.size.y * 0.5:
+		_fail("The hangar lintel still intersects the upper window header.")
+		return
 	var hangar_door_top_frame := game.get_node("Door frame top").get_child(0).shape as BoxShape3D
 	if hangar_door_top_frame.size.y < 0.45:
 		_fail("The hangar door top frame does not meet the wall infill above it.")
@@ -372,6 +403,10 @@ func _run_smoke_tests() -> void:
 		return
 	if game.get_node_or_null("CrochetLamp") == null or (game.get_node("CrochetLamp") as Node3D).visible:
 		_fail("The new crochet lamp should exist on the bench and remain unlit until purchased.")
+		return
+	var initial_ceiling_glow := game.get_node("WorkshopCeilingLamp/WorkshopCeilingGlow") as OmniLight3D
+	if initial_ceiling_glow == null or not game.get_node("WorkshopCeilingLamp").visible:
+		_fail("The ceiling fixture above the workbench should be present independently of upgrades.")
 		return
 	for lamp_part in ["LampBase", "LampLowerArm", "LampUpperArm", "LampHeadJoint", "LampShade", "LampShadeRim", "LampShadeInterior", "LampBulb", "LampSwitch", "WorkLight"]:
 		if game.get_node("CrochetLamp").get_node_or_null(lamp_part) == null:
@@ -723,8 +758,9 @@ func _run_smoke_tests() -> void:
 	if not bool(game.get("has_waiting_area")) or int(game.get("coins")) != 40 or int(game.get("shop_reputation")) != 2:
 		_fail("The waiting area upgrade did not charge the correct price or unlock.")
 		return
-	if not (game.get_node_or_null("WaitingAreaUpgradeVisual") as Node3D).visible:
-		_fail("The waiting-area purchase did not build its shelter, bench and flower decorations.")
+	var waiting_visual := game.get_node_or_null("WaitingAreaUpgradeVisual") as Node3D
+	if waiting_visual == null or not waiting_visual.visible or absf(waiting_visual.position.z - 10.2) > 0.01 or absf(waiting_visual.rotation.y - PI) > 0.01 or waiting_visual.get_node_or_null("WaitingSwingRope") == null:
+		_fail("The waiting swing shelter was not turned and moved close to the workshop.")
 		return
 	if not is_equal_approx(float(game.call("_get_customer_wait_time")), 90.0):
 		_fail("The waiting area upgrade did not extend the customer timer to 90 seconds.")
@@ -822,6 +858,14 @@ func _run_smoke_tests() -> void:
 		var stage_visual := game.get_node_or_null("WorkshopLevel%dVisual" % int(progression.level)) as Node3D
 		if stage_visual == null or not stage_visual.visible:
 			_fail("Workshop upgrade level %d did not add its new visible equipment and decoration." % int(progression.level))
+			return
+		if int(progression.level) == 2:
+			var storage_cabinet := game.get_node("WorkshopLevel2Visual/WorkshopStorageCabinet") as MeshInstance3D
+			if storage_cabinet == null or storage_cabinet.position.z > -5.9:
+				_fail("The second-level storage cabinet was not moved toward the hangar wall.")
+				return
+		if int(progression.level) == 3 and (stage_visual.get_node_or_null("WorkshopPendantLight") != null or stage_visual.get_node_or_null("WorkshopPendantGlow") != null):
+			_fail("The third workshop upgrade should no longer add a hanging light.")
 			return
 
 	# Newly unlocked patterns have distinct models.
