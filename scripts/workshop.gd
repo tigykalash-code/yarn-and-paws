@@ -82,7 +82,7 @@ var craft_button: Button
 var craft_recipe_option: OptionButton
 var selected_craft_recipe: Dictionary = {}
 var craft_loop_target: int = 10
-const YARN_PILE_BALL_COUNT: int = 1433
+const YARN_PILE_BALL_COUNT: int = 1611
 const YARN_PILE_MULTIPLIER: int = 30
 const YARN_PILE_VISIBLE_COUNT: int = YARN_PILE_BALL_COUNT
 const LEGACY_YARN_PILE_VISIBLE_COUNT: int = 619
@@ -1223,7 +1223,7 @@ func _spawn_yarn_mountain(collected_indices: Array = [], active_physics_balls: A
 			var local_height := broad_base + maxf(left_peak, maxf(right_peak, rear_peak))
 			# Keep the original 1.5x skirt first so existing saved ball IDs do not move.
 			var original_layer_count := clampi(int(floor((local_height * 1.5 - 0.74) / 0.54)) + 1, 1, 7)
-			var raised_layer_count := clampi(int(floor((local_height * 2.0 - 0.74) / 0.54)) + 1, 1, 7)
+			var raised_layer_count := clampi(int(floor((local_height * 2.4 - 0.74) / 0.54)) + 1, 1, 7)
 			# These first layers are the already-shipped 159 balls; preserve their order.
 			if original_layer_count >= 2:
 				for layer in range(original_layer_count):
@@ -1313,7 +1313,7 @@ func _spawn_yarn_mountain(collected_indices: Array = [], active_physics_balls: A
 			original_edge_caps.append(mountain_center + Vector3(edge_position.x, 0.91, edge_position.y))
 
 	assert(original_edge_caps.size() == 63, "The original low rim should receive 63 upper balls.")
-	assert(outer_edge_extensions.size() == 184, "The raised outer skirt should add 184 higher edge balls.")
+	assert(outer_edge_extensions.size() == 362, "The raised outer skirt should add 362 higher edge balls.")
 	# Append new IDs only after the original 1186 balls: old save slot mappings remain valid.
 	positions.append_array(original_edge_caps)
 	positions.append_array(outer_edge_extensions)
