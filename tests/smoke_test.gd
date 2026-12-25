@@ -518,7 +518,9 @@ func _run_smoke_tests() -> void:
 		_fail("The optimized yarn pile did not allow individual yarn pickup.")
 		return
 	var removed_collision := ball_collision_shapes[1] as CollisionShape3D
-	if not removed_collision.disabled or yarn_multimesh.get_instance_color(1).a > 0.01:
+	var first_pickup_color := yarn_multimesh.get_instance_color(1)
+	print("FIRST_PICKUP_DEBUG: collision_disabled=", removed_collision.disabled, " instance_color=", first_pickup_color, " multimesh_id=", yarn_multimesh.get_instance_id(), " active_pile_multimesh_id=", (yarn_pile.get("yarn_multimesh") as MultiMesh).get_instance_id())
+	if not removed_collision.disabled or first_pickup_color.a > 0.01:
 		_fail("Picking a yarn ball did not hide its visual instance and remove its collision.")
 		return
 	if int(yarn_pile.call("_find_slot_for_ball", 2)) != first_slot_for_ball_one:
