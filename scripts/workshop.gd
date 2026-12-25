@@ -3353,7 +3353,7 @@ func _get_toy_display_position(visual_id: String) -> Vector3:
 	slot_index = clampi(slot_index, 0, MAX_DISPLAY_TOYS - 1)
 	var column := slot_index % 4
 	var row := int(slot_index / 4)
-	return Vector3(3.78 + float(column) * 0.81, 1.12, 4.10 + float(row) * 0.81)
+	return Vector3(3.78 + float(column) * 0.81, 1.12, 5.10 + float(row) * 0.65)
 
 
 func _attach_crafted_toy_to_hand(toy_visual: StaticBody3D) -> void:
