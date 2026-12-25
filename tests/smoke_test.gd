@@ -62,6 +62,12 @@ func _run_smoke_tests() -> void:
 		_fail("The yarn mountain MultiMesh is missing.")
 		return
 	var first_yarn_basis := yarn_multimesh.get_instance_transform(0).basis
+	var multimesh_probe := MultiMesh.new()
+	multimesh_probe.transform_format = MultiMesh.TRANSFORM_3D
+	multimesh_probe.mesh = SphereMesh.new()
+	multimesh_probe.instance_count = 1
+	multimesh_probe.set_instance_transform(0, Transform3D(Basis.IDENTITY, Vector3(0.0, -100.0, 0.0)))
+	print("MULTIMESH_PROBE: instance_count=", multimesh_probe.instance_count, " visible_count=", multimesh_probe.visible_instance_count, " transform=", multimesh_probe.get_instance_transform(0))
 	for yarn_index in range(1, rendered_instances):
 		if not yarn_multimesh.get_instance_transform(yarn_index).basis.is_equal_approx(first_yarn_basis):
 			_fail("Every yarn ball in the mountain must have the same size and orientation.")
@@ -533,6 +539,7 @@ func _run_smoke_tests() -> void:
 		_fail("A yarn ball could not be collected while it was moving into a vacancy.")
 		return
 	yarn_pile.call("_process", 0.25)
+	await process_frame
 	var active_yarn_visual := yarn_pile.get_node("YarnPileVisual") as MultiMeshInstance3D
 	var pile_multi := yarn_pile.get("yarn_multimesh") as MultiMesh
 	var removed_transform := active_yarn_visual.multimesh.get_instance_transform(2)
