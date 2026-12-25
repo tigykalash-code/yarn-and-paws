@@ -29,8 +29,8 @@ func _run_smoke_tests() -> void:
 		_fail("The optimized yarn pile Area3D is missing.")
 		return
 	var yarn_positions: Array = yarn_pile.get("ball_positions")
-	if yarn_positions.size() != 1186:
-		_fail("Expected 1186 yarn balls arranged as one layered irregular heap, found %d." % yarn_positions.size())
+	if yarn_positions.size() != 1433:
+		_fail("Expected 1433 yarn balls arranged as one raised-edged irregular heap, found %d." % yarn_positions.size())
 		return
 	var highest_yarn_y := -100.0
 	var min_x := 100.0
@@ -65,7 +65,7 @@ func _run_smoke_tests() -> void:
 			return
 	# All 237 new interstitial balls must sit above the floor and fill the slope.
 	var interstitial_count := 0
-	for yarn_index in range(949, yarn_positions.size()):
+	for yarn_index in range(949, 1186):
 		var interstitial_point: Vector3 = yarn_positions[yarn_index]
 		if interstitial_point.y <= 0.8:
 			_fail("A new smoothing ball was left at floor level instead of filling a raised gap.")
@@ -73,6 +73,18 @@ func _run_smoke_tests() -> void:
 		interstitial_count += 1
 	if interstitial_count != 237:
 		_fail("The yarn mound did not create all 237 interstitial smoothing balls.")
+		return
+	# New edge balls are appended after the shipped 1186 IDs, preserving old saves.
+	if yarn_positions.size() - 1186 != 247:
+		_fail("The raised perimeter should append 247 balls without changing existing IDs.")
+		return
+	var highest_outer_edge_y := -INF
+	for yarn_index in range(1186, yarn_positions.size()):
+		var edge_point: Vector3 = yarn_positions[yarn_index]
+		if absf(edge_point.x) >= 5.5:
+			highest_outer_edge_y = maxf(highest_outer_edge_y, edge_point.y)
+	if highest_outer_edge_y < 3.0:
+		_fail("The outside edge of the yarn mountain was not raised into a taller shoulder.")
 		return
 	var rendered_instances := 0
 	var yarn_surface_material: ShaderMaterial
@@ -93,8 +105,8 @@ func _run_smoke_tests() -> void:
 			return
 	if first_yarn_basis != Basis.IDENTITY:
 		_fail("The yarn balls must keep the same unscaled sphere shape.")
-	if rendered_instances != 1186:
-		_fail("The new yarn mountain should render exactly 1186 uniformly shaped yarn balls.")
+	if rendered_instances != 1433:
+		_fail("The new yarn mountain should render exactly 1433 uniformly shaped yarn balls.")
 		return
 	if yarn_surface_material == null or yarn_surface_material.shader == null or not bool(yarn_surface_material.get_shader_parameter("use_instance_color")):
 		_fail("The yarn mountain is missing its reusable cartoon yarn shader or per-instance color tint.")
@@ -344,23 +356,33 @@ func _run_smoke_tests() -> void:
 		return
 	var mirrored_lamp_count := 0
 	var normal_lamp_count := 0
+	var left_lamp_zs: Dictionary = {}
+	var right_lamp_zs: Dictionary = {}
 	for lamp_arm in street_lamp_arms:
 		var pole_x := float(lamp_arm.get_meta("lamp_center_x", 0.0))
+		var pole_z := float(lamp_arm.get_meta("lamp_center_z", 0.0))
 		var arm_direction := float(lamp_arm.get_meta("arm_direction", 0.0))
 		var is_mirrored := bool(lamp_arm.get_meta("mirrored", false))
-		if is_mirrored:
-			mirrored_lamp_count += 1
-			if pole_x >= 0.0 or arm_direction != -1.0 or lamp_arm.position.x >= pole_x:
-				_fail("A left-side garden lamp is not mirrored toward the outer left side.")
+		var z_key := "%.3f" % pole_z
+		if pole_x < 0.0:
+			normal_lamp_count += 1
+			left_lamp_zs[z_key] = true
+			if is_mirrored or arm_direction != 1.0 or lamp_arm.position.x <= pole_x:
+				_fail("A left-side garden lamp must point inward toward the walkway.")
 				return
 		else:
-			normal_lamp_count += 1
-			if pole_x <= 0.0 or arm_direction != 1.0 or lamp_arm.position.x <= pole_x:
-				_fail("A right-side garden lamp should keep its original orientation.")
+			mirrored_lamp_count += 1
+			right_lamp_zs[z_key] = true
+			if not is_mirrored or arm_direction != -1.0 or lamp_arm.position.x >= pole_x:
+				_fail("A right-side garden lamp must point inward as the mirror of the left lamp.")
 				return
-	if mirrored_lamp_count != 3 or normal_lamp_count != 3:
-		_fail("The three left garden lamps were not mirrored as a matching group.")
+	if mirrored_lamp_count != 3 or normal_lamp_count != 3 or left_lamp_zs.size() != 3 or right_lamp_zs.size() != 3:
+		_fail("The three lamp pairs are missing or duplicated.")
 		return
+	for z_key in left_lamp_zs:
+		if not right_lamp_zs.has(z_key):
+			_fail("Left and right garden lamps are not positioned symmetrically along the walkway.")
+			return
 	if game.get_node_or_null("HUD/EconomyLabel") == null:
 		_fail("Shop economy HUD is missing.")
 		return
@@ -446,7 +468,7 @@ func _run_smoke_tests() -> void:
 	var ball_collision_body := yarn_pile.get_node_or_null("YarnPileBallCollisions") as StaticBody3D
 	var ball_collision_shapes: Array = yarn_pile.get("ball_collision_shapes")
 	var initial_save_state: Dictionary = yarn_pile.call("get_save_record")
-	if ball_collision_body == null or ball_collision_body.collision_layer != 4 or ball_collision_shapes.size() != 1186:
+	if ball_collision_body == null or ball_collision_body.collision_layer != 4 or ball_collision_shapes.size() != 1433:
 		_fail("Each visible yarn ball must have an individual walking collision.")
 		return
 	for ball_id in range(ball_collision_shapes.size()):
@@ -460,7 +482,7 @@ func _run_smoke_tests() -> void:
 	if get_nodes_in_group("yarn_physics_balls").size() != 0:
 		_fail("Yarn balls should not use active rigid-body simulation in the new pile design.")
 		return
-	if str(initial_save_state.get("format", "")) != "pile_yarn_v4" or initial_save_state.get("slot_occupants", []).size() != 1186:
+	if str(initial_save_state.get("format", "")) != "pile_yarn_v4" or initial_save_state.get("slot_occupants", []).size() != 1433:
 		_fail("The yarn pile did not save its current ball-to-slot layout.")
 		return
 	var first_slot_for_ball_one := int(yarn_pile.call("_find_slot_for_ball", 1))
@@ -808,7 +830,7 @@ func _run_smoke_tests() -> void:
 		return
 	var restored_pile := get_nodes_in_group("yarn_pile")[0] as Area3D
 	var restored_collisions: Array = restored_pile.get("ball_collision_shapes") if restored_pile != null else []
-	if restored_pile == null or int(restored_pile.call("get_remaining_count")) != 1183 or restored_pile.get("slot_occupants") != saved_yarn_slot_layout or restored_collisions.size() != 1186:
+	if restored_pile == null or int(restored_pile.call("get_remaining_count")) != 1430 or restored_pile.get("slot_occupants") != saved_yarn_slot_layout or restored_collisions.size() != 1433:
 		_fail("The yarn mound did not preserve the three collected balls and compacted layout through save/load.")
 		return
 	if game.get("crafted_toys").size() != 1:
@@ -1168,8 +1190,8 @@ func _run_smoke_tests() -> void:
 	if int(game.get("bad_reviews")) != 1 or int(game.get("shop_rating_total")) != 10 or int(game.get("shop_rating_count")) != 3:
 		_fail("Customer ratings and bad reviews did not persist through save/load.")
 		return
-	if get_nodes_in_group("yarn_pile").size() != 1 or int((get_nodes_in_group("yarn_pile")[0] as Area3D).get("ball_positions").size()) != 1186:
-		_fail("The 1186-ball layered yarn mountain did not restore correctly.")
+	if get_nodes_in_group("yarn_pile").size() != 1 or int((get_nodes_in_group("yarn_pile")[0] as Area3D).get("ball_positions").size()) != 1433:
+		_fail("The 1433-ball raised-edged yarn mountain did not restore correctly.")
 		return
 
 	# Check the remaining developer tools without leaving test data behind.
@@ -1189,7 +1211,7 @@ func _run_smoke_tests() -> void:
 	if FileAccess.file_exists("user://yarn_and_paws_save.json"):
 		DirAccess.remove_absolute(save_path)
 	print("SMOKE_STAGE: complete")
-	print("Yarn & Paws smoke tests passed: 1186 layered yarn balls, individual spherical walk collisions, cleared-space collision removal, visual compaction, legacy save migration, pickup/save of yarn, crafting, sales, upgrades, doors, and save/load.")
+	print("Yarn & Paws smoke tests passed: 1433 raised-edged yarn balls, individual spherical walk collisions, cleared-space collision removal, visual compaction, legacy save migration, pickup/save of yarn, crafting, sales, upgrades, doors, and save/load.")
 	quit(0)
 
 

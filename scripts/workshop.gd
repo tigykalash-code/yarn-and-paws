@@ -82,7 +82,7 @@ var craft_button: Button
 var craft_recipe_option: OptionButton
 var selected_craft_recipe: Dictionary = {}
 var craft_loop_target: int = 10
-const YARN_PILE_BALL_COUNT: int = 1186
+const YARN_PILE_BALL_COUNT: int = 1433
 const YARN_PILE_MULTIPLIER: int = 30
 const YARN_PILE_VISIBLE_COUNT: int = YARN_PILE_BALL_COUNT
 const LEGACY_YARN_PILE_VISIBLE_COUNT: int = 619
@@ -1029,8 +1029,9 @@ func _build_street() -> void:
 		_add_street_tree(Vector3(12.0, 0.0, tree_z + 1.4), Color(0.54, 0.68, 0.46))
 
 	for lamp_z in [13.0, 25.0, 36.0]:
-		_add_street_lamp(Vector3(-5.0, 0.0, lamp_z), true)
-		_add_street_lamp(Vector3(5.0, 0.0, lamp_z + 5.0))
+		# Both rows face the central walkway and share matching Z positions.
+		_add_street_lamp(Vector3(-5.0, 0.0, lamp_z), false)
+		_add_street_lamp(Vector3(5.0, 0.0, lamp_z), true)
 
 	_add_street_bench(Vector3(-7.2, 0.0, 18.0))
 	_add_street_bench(Vector3(7.2, 0.0, 30.0))
@@ -1094,13 +1095,15 @@ func _add_street_lamp(lamp_position: Vector3, mirrored: bool = false) -> void:
 	var arm_direction := -1.0 if mirrored else 1.0
 	_add_box(self, "Street lamp post", lamp_position + Vector3(0, 2.0, 0), Vector3(0.16, 4.0, 0.16), Color(0.25, 0.25, 0.27))
 	var arm := _add_box(self, "Street lamp arm", lamp_position + Vector3(arm_direction * 0.38, 3.85, 0), Vector3(0.9, 0.12, 0.12), Color(0.25, 0.25, 0.27))
-	arm.name = "StreetLampArmLeft" if mirrored else "StreetLampArmRight"
+	var lamp_side := "Left" if lamp_position.x < 0.0 else "Right"
+	arm.name = "StreetLampArm" + lamp_side
 	arm.add_to_group("street_lamp_arms")
 	arm.set_meta("mirrored", mirrored)
 	arm.set_meta("lamp_center_x", lamp_position.x)
+	arm.set_meta("lamp_center_z", lamp_position.z)
 	arm.set_meta("arm_direction", arm_direction)
 	var globe := MeshInstance3D.new()
-	globe.name = "StreetLampGlobeLeft" if mirrored else "StreetLampGlobeRight"
+	globe.name = "StreetLampGlobe" + lamp_side
 	globe.position = lamp_position + Vector3(arm_direction * 0.77, 3.72, 0)
 	var globe_mesh := SphereMesh.new()
 	globe_mesh.radius = 0.3
@@ -1191,6 +1194,7 @@ func _spawn_yarn_mountain(collected_indices: Array = [], active_physics_balls: A
 	# Extend the mound only with columns that actually rise above the floor.
 	# Single-ball outer columns created a flat carpet, so they are deliberately omitted.
 	var added_outer_balls := 0
+	var outer_edge_extensions: Array[Vector3] = []
 	for expanded_row in range(-4, 21):
 		var expanded_z := -4.0 + float(expanded_row) * 0.537
 		var row_offset := 0.31 if posmod(expanded_row, 2) == 1 else 0.0
@@ -1217,14 +1221,21 @@ func _spawn_yarn_mountain(collected_indices: Array = [], active_physics_balls: A
 			var right_peak := 4.2 * exp(-pow((expanded_x - 1.9) / 2.3, 2.0) - pow((expanded_z - 0.8) / 1.9, 2.0))
 			var rear_peak := 3.5 * exp(-pow(expanded_x / 2.6, 2.0) - pow((expanded_z - 2.15) / 1.5, 2.0))
 			var local_height := broad_base + maxf(left_peak, maxf(right_peak, rear_peak))
-			var layer_count := clampi(int(floor((local_height * 1.5 - 0.74) / 0.54)) + 1, 1, 7)
-			# An outer position is kept only when it has at least one ball above it.
-			if layer_count < 2:
-				continue
-			for layer in range(layer_count):
-				positions.append(mountain_center + Vector3(expanded_x, 0.37 + float(layer) * 0.54, expanded_z))
-				added_outer_balls += 1
-			occupied_columns[column_key] = true
+			# Keep the original 1.5x skirt first so existing saved ball IDs do not move.
+			var original_layer_count := clampi(int(floor((local_height * 1.5 - 0.74) / 0.54)) + 1, 1, 7)
+			var raised_layer_count := clampi(int(floor((local_height * 2.0 - 0.74) / 0.54)) + 1, 1, 7)
+			# These first layers are the already-shipped 159 balls; preserve their order.
+			if original_layer_count >= 2:
+				for layer in range(original_layer_count):
+					positions.append(mountain_center + Vector3(expanded_x, 0.37 + float(layer) * 0.54, expanded_z))
+					added_outer_balls += 1
+				occupied_columns[column_key] = true
+			# New raised side layers are queued for the tail of the array, preserving
+			# every existing yarn ID used by previous save files.
+			if raised_layer_count >= 2:
+				var first_new_layer := original_layer_count if original_layer_count >= 2 else 0
+				for layer in range(first_new_layer, raised_layer_count):
+					outer_edge_extensions.append(mountain_center + Vector3(expanded_x, 0.37 + float(layer) * 0.54, expanded_z))
 
 	# Add 171 balls as upper layers on the existing mound, not as more floor spread.
 	# Every multi-layer core column gets one extra ball, and the 47 highest columns
@@ -1293,7 +1304,20 @@ func _spawn_yarn_mountain(collected_indices: Array = [], active_physics_balls: A
 
 	assert(smooth_fill_columns == 85, "The interleaved yarn layer should smooth 85 triangular gaps.")
 	assert(smooth_fill_count == 237, "The interleaved yarn layer should add 237 supportable balls.")
-	assert(positions.size() == YARN_PILE_VISIBLE_COUNT, "The smoothed yarn mountain must match its configured ball count.")
+
+	# Add caps above the 63 original single-layer perimeter columns to lift the rim.
+	var original_edge_caps: Array[Vector3] = []
+	for candidate in peak_candidates:
+		if int(candidate.get("layers", 0)) == 1:
+			var edge_position: Vector2 = candidate.get("position", Vector2.ZERO)
+			original_edge_caps.append(mountain_center + Vector3(edge_position.x, 0.91, edge_position.y))
+
+	assert(original_edge_caps.size() == 63, "The original low rim should receive 63 upper balls.")
+	assert(outer_edge_extensions.size() == 184, "The raised outer skirt should add 184 higher edge balls.")
+	# Append new IDs only after the original 1186 balls: old save slot mappings remain valid.
+	positions.append_array(original_edge_caps)
+	positions.append_array(outer_edge_extensions)
+	assert(positions.size() == YARN_PILE_VISIBLE_COUNT, "The higher-edged yarn mountain must match its configured ball count.")
 
 	for index in range(positions.size()):
 		yarn_colors.append(colors[rng.randi_range(0, colors.size() - 1)])
