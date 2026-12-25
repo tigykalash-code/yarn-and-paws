@@ -12,6 +12,8 @@ var idle_time: float = 0.0
 var wander_target: Vector3 = Vector3(-1.45, 0.0, 16.0)
 var wander_pause: float = 0.0
 var walk_speed: float = 0.72
+var showcase_visit_cooldown: float = 15.0
+var walking_to_showcase: bool = false
 
 
 func configure(owner: Node, display_name: String, color: Color, recipe_id: String = "plush_cat", recipe_name: String = "Вязаный котик", quality: String = "Отличное", personality: String = "Мечтатель", visit: int = 1) -> void:
@@ -24,6 +26,8 @@ func configure(owner: Node, display_name: String, color: Color, recipe_id: Strin
 	personality_name = personality
 	visit_number = maxi(1, visit)
 	wander_target = Vector3(randf_range(-7.0, 7.0), 0.0, randf_range(15.0, 36.0))
+	showcase_visit_cooldown = randf_range(12.0, 22.0)
+	walking_to_showcase = false
 
 
 func get_order_description() -> String:
@@ -46,12 +50,24 @@ func interact() -> String:
 
 
 func _choose_wander_target() -> void:
-	wander_target = Vector3(randf_range(-7.5, 7.5), 0.0, randf_range(14.5, 37.0))
+	if walking_to_showcase:
+		walking_to_showcase = false
+		showcase_visit_cooldown = randf_range(24.0, 42.0)
+		wander_pause = randf_range(4.0, 7.0)
+		return
+	var showcase_available := shop_owner != null and is_instance_valid(shop_owner) and bool(shop_owner.get("has_showcase"))
+	if showcase_available and showcase_visit_cooldown <= 0.0 and randf() < 0.34:
+		wander_target = Vector3(randf_range(4.25, 5.75), 0.0, 7.9)
+		walking_to_showcase = true
+		wander_pause = 0.0
+		return
+	wander_target = Vector3(randf_range(-7.5, 7.5), 0.0, randf_range(8.6, 37.0))
 	wander_pause = randf_range(1.2, 3.0)
 
 
 func _process(delta: float) -> void:
 	idle_time += delta
+	showcase_visit_cooldown = maxf(0.0, showcase_visit_cooldown - delta)
 	var body := get_node_or_null("CatBody") as Node3D
 	if body != null:
 		body.position.y = 0.36 + sin(idle_time * 2.2) * 0.025
@@ -73,5 +89,5 @@ func _process(delta: float) -> void:
 	var direction := offset.normalized()
 	global_position += direction * walk_speed * delta
 	global_position.x = clampf(global_position.x, -8.0, 8.0)
-	global_position.z = clampf(global_position.z, 13.0, 39.0)
+	global_position.z = clampf(global_position.z, 7.55, 39.0)
 	rotation.y = lerp_angle(rotation.y, atan2(-direction.x, -direction.z), minf(1.0, delta * 5.0))
