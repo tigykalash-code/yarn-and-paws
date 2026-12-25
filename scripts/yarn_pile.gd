@@ -12,7 +12,6 @@ var ball_colors: Array[Color] = []
 var collected_indices: Dictionary = {}
 var active_physics_balls: Dictionary = {}
 var yarn_multimesh: MultiMesh
-var band_multimesh: MultiMesh
 var ball_radius: float = 0.085
 
 
@@ -39,16 +38,6 @@ func configure(owner: Node, positions: Array[Vector3], colors: Array[Color], res
 	yarn_mesh.rings = 10
 	var yarn_material: Material = YARN_APPEARANCE_SCRIPT.create_material(Color.WHITE, true)
 	yarn_multimesh = _make_multimesh(yarn_mesh, yarn_material)
-	var band_mesh := TorusMesh.new()
-	band_mesh.inner_radius = 0.064
-	band_mesh.outer_radius = 0.076
-	band_mesh.ring_segments = 8
-	band_mesh.rings = 6
-	var band_material := StandardMaterial3D.new()
-	band_material.albedo_color = Color.WHITE
-	band_material.vertex_color_use_as_albedo = true
-	band_material.roughness = 1.0
-	band_multimesh = _make_multimesh(band_mesh, band_material)
 	for raw_index in restore_indices:
 		var index := int(raw_index)
 		if index >= 0 and index < ball_positions.size():
@@ -89,7 +78,7 @@ func _make_multimesh(source_mesh: Mesh, material: Material) -> MultiMesh:
 			var color := ball_colors[index]
 			var instance_basis := Basis.from_euler(_get_instance_rotation(index)).scaled(YARN_APPEARANCE_SCRIPT.get_shape_scale(index))
 			multi.set_instance_transform(index, Transform3D(instance_basis, ball_positions[index]))
-			multi.set_instance_color(index, color if source_mesh is SphereMesh else color.darkened(0.15))
+			multi.set_instance_color(index, color)
 	var visual := MultiMeshInstance3D.new()
 	visual.multimesh = multi
 	visual.material_override = material
@@ -107,7 +96,6 @@ func _show_instance(index: int) -> void:
 	var instance_basis := Basis.from_euler(_get_instance_rotation(index)).scaled(YARN_APPEARANCE_SCRIPT.get_shape_scale(index))
 	var instance_transform := Transform3D(instance_basis, ball_positions[index])
 	yarn_multimesh.set_instance_transform(index, instance_transform)
-	band_multimesh.set_instance_transform(index, instance_transform)
 
 
 func restore_state(restore_indices: Array, restore_physics_balls: Array) -> void:
@@ -141,7 +129,6 @@ func restore_state(restore_indices: Array, restore_physics_balls: Array) -> void
 func _hide_instance(index: int) -> void:
 	var hidden_transform := Transform3D(Basis().scaled(Vector3.ZERO), Vector3(0.0, -100.0, 0.0))
 	yarn_multimesh.set_instance_transform(index, hidden_transform)
-	band_multimesh.set_instance_transform(index, hidden_transform)
 
 
 func get_interaction_text() -> String:
@@ -174,8 +161,14 @@ func _wake_nearby_balls(world_position: Vector3) -> void:
 				best_index = index
 		if best_index < 0:
 			break
-		var away := (to_global(ball_positions[best_index]) - world_position).normalized()
-		_spawn_physics_ball(best_index, away * 0.20 + Vector3.UP * 0.30)
+		var ball_world_position := to_global(ball_positions[best_index])
+		var radial := ball_world_position - to_global(Vector3(0.0, 1.0, -20.2))
+		radial.y = 0.0
+		if radial.length_squared() < 0.01:
+			radial = Vector3.RIGHT
+		radial = radial.normalized()
+		var tangent := Vector3(-radial.z, 0.0, radial.x) * sin(float(best_index) * 1.73) * 0.22
+		_spawn_physics_ball(best_index, radial * 0.075 + tangent * 0.035 + Vector3.UP * 0.018)
 		spawned += 1
 
 
@@ -214,7 +207,7 @@ func interact_at(ray_origin: Vector3, ray_direction: Vector3) -> String:
 	if best_index < 0:
 		_wake_nearby_balls(ray_origin)
 		return "Задень мотки прицелом чуть ближе — гора начнёт осыпаться."
-	if not _spawn_physics_ball(best_index, direction * 0.18 + Vector3.UP * 0.28):
+	if not _spawn_physics_ball(best_index, direction * 0.10 + Vector3.UP * 0.045):
 		return "Рядом уже много движущихся мотков. Подбери несколько и продолжай."
 	return "Ты задел гору! Моток выкатился — наведи на него прицел и нажми ПКМ ещё раз."
 
@@ -231,14 +224,14 @@ func _spawn_physics_ball(index: int, impulse: Vector3 = Vector3.ZERO, saved_stat
 	ball.set("shop_owner", shop_owner)
 	ball.set("pile_owner", self)
 	ball.set("pile_index", index)
-	ball.mass = 0.045
-	ball.linear_damp = 1.35
-	ball.angular_damp = 1.7
+	ball.mass = 0.14
+	ball.linear_damp = 0.68
+	ball.angular_damp = 0.82
 	ball.collision_layer = 1
 	ball.collision_mask = 1
 	var physics_material := PhysicsMaterial.new()
-	physics_material.friction = 0.86
-	physics_material.bounce = 0.06
+	physics_material.friction = 0.82
+	physics_material.bounce = 0.015
 	ball.physics_material_override = physics_material
 	var collision := CollisionShape3D.new()
 	var shape_scale: Vector3 = YARN_APPEARANCE_SCRIPT.get_shape_scale(index)
@@ -249,8 +242,8 @@ func _spawn_physics_ball(index: int, impulse: Vector3 = Vector3.ZERO, saved_stat
 	var sphere_mesh := SphereMesh.new()
 	sphere_mesh.radius = ball_radius
 	sphere_mesh.height = ball_radius * 2.0
-	sphere_mesh.radial_segments = 14
-	sphere_mesh.rings = 10
+	sphere_mesh.radial_segments = 12
+	sphere_mesh.rings = 8
 	var visual := MeshInstance3D.new()
 	visual.name = "YarnSurface"
 	visual.mesh = sphere_mesh
@@ -258,20 +251,6 @@ func _spawn_physics_ball(index: int, impulse: Vector3 = Vector3.ZERO, saved_stat
 	var yarn_material: Material = YARN_APPEARANCE_SCRIPT.create_material(ball_colors[index])
 	visual.material_override = yarn_material
 	ball.add_child(visual)
-	var band := MeshInstance3D.new()
-	var band_mesh := TorusMesh.new()
-	band_mesh.inner_radius = 0.064
-	band_mesh.outer_radius = 0.076
-	band_mesh.ring_segments = 8
-	band_mesh.rings = 6
-	band.mesh = band_mesh
-	band.scale = shape_scale
-	band.rotation = Vector3(deg_to_rad(35.0 + float(index % 5) * 9.0), deg_to_rad(float(index % 13) * 27.0), deg_to_rad(float(index % 7) * 18.0))
-	var band_material := StandardMaterial3D.new()
-	band_material.albedo_color = ball_colors[index].darkened(0.15)
-	band_material.roughness = 1.0
-	band.material_override = band_material
-	ball.add_child(band)
 	ball.add_to_group("yarn_physics_balls")
 	shop_owner.add_child(ball)
 	var default_position := to_global(ball_positions[index]) + Vector3(0.0, 0.015, 0.0)
