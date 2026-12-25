@@ -55,6 +55,10 @@ func _run_smoke_tests() -> void:
 	if not yarn_shader_code.contains("diffuse_toon") or yarn_shader_code.contains("NORMAL_MAP"):
 		_fail("The yarn shader should use lightweight toon shading without a normal map.")
 		return
+	var upgrade_spool := game.get_node("WorkshopLevel1Visual/WorkshopToolSpool") as MeshInstance3D
+	if upgrade_spool == null or not (upgrade_spool.material_override is ShaderMaterial) or (upgrade_spool.material_override as ShaderMaterial).shader != yarn_surface_material.shader:
+		_fail("Workshop yarn spools must use the same cartoon yarn shader as the mountain.")
+		return
 	var round_shape: Vector3 = YARN_APPEARANCE_SCRIPT.get_shape_scale(0)
 	var oval_shape: Vector3 = YARN_APPEARANCE_SCRIPT.get_shape_scale(1)
 	if round_shape.is_equal_approx(oval_shape) or minf(oval_shape.x, minf(oval_shape.y, oval_shape.z)) < 0.78 or maxf(oval_shape.x, maxf(oval_shape.y, oval_shape.z)) > 1.22:
@@ -146,7 +150,7 @@ func _run_smoke_tests() -> void:
 	var display_case := game.get_node("ShowcaseUpgradeVisual") as Node3D
 	var garden_window := game.get_node("GardenShowcaseWindow") as MeshInstance3D
 	var garden_window_mesh := garden_window.mesh as BoxMesh
-	if absf(display_case.position.z - toy_table.position.z) > 0.01 or absf(display_case.position.y - 1.02) > 0.01 or garden_window_mesh == null or garden_window_mesh.size.x < 3.4 or garden_window_mesh.size.y < 1.8:
+	if absf(display_case.position.z - toy_table.position.z) > 0.01 or absf(display_case.position.y - 1.02) > 0.01 or garden_window_mesh == null or garden_window_mesh.size.x < 3.7 or garden_window_mesh.size.y < 2.1 or absf(garden_window.position.y - 1.90) > 0.01:
 		_fail("The showcase is not resting on the table or aligned behind the garden-facing display window.")
 		return
 	var garden_door_sign := game.get_node_or_null("GardenDoorSign") as Label3D
@@ -263,11 +267,11 @@ func _run_smoke_tests() -> void:
 	var ground_mesh := (game.get_node("Street ground").get_child(1) as MeshInstance3D)
 	var garden_ground_material := ground_mesh.material_override as StandardMaterial3D
 	var garden_path_material := (game.get_node("Street walking path").get_child(1) as MeshInstance3D).material_override as StandardMaterial3D
-	if garden_ground_material.albedo_color.g <= garden_ground_material.albedo_color.r or garden_path_material.albedo_color.g <= garden_path_material.albedo_color.r:
-		_fail("The garden floor and former pale walkway have not been changed to grass.")
+	if garden_ground_material.albedo_color.g <= garden_ground_material.albedo_color.r or absf(garden_path_material.albedo_color.r - 0.61) > 0.02 or absf(garden_path_material.albedo_color.g - 0.62) > 0.02:
+		_fail("The garden lawn and restored gray walkway colours are incorrect.")
 		return
 	var waiting_sign := game.get_node("WaitingAreaUpgradeVisual/WaitingAreaSign") as Label3D
-	if waiting_sign == null or waiting_sign.text != "ЗОНА ОЖИДАНИЯ" or absf(waiting_sign.rotation.y) > 0.01:
+	if waiting_sign == null or waiting_sign.text != "ЗОНА ОЖИДАНИЯ" or absf(waiting_sign.rotation.y - PI) > 0.01:
 		_fail("The waiting-area sign is missing or has not been mirrored.")
 		return
 	var warehouse_sign := game.get_node_or_null("WarehouseShopSign") as Label3D
@@ -786,8 +790,8 @@ func _run_smoke_tests() -> void:
 		return
 	var waiting_visual := game.get_node_or_null("WaitingAreaUpgradeVisual") as Node3D
 	var waiting_swing := game.get_node_or_null("WaitingAreaUpgradeVisual/WaitingSwing") as Node3D
-	if waiting_visual == null or not waiting_visual.visible or absf(waiting_visual.position.z - 8.9) > 0.01 or absf(waiting_visual.rotation.y - PI) > 0.01 or waiting_swing == null or absf(waiting_swing.rotation.y - PI * 0.5) > 0.01 or waiting_swing.get_node_or_null("WaitingSwingRope") == null:
-		_fail("The waiting area and swing were not repositioned and turned toward the requested directions.")
+	if waiting_visual == null or not waiting_visual.visible or absf(waiting_visual.position.z - 10.2) > 0.01 or absf(waiting_visual.rotation.y - PI) > 0.01 or waiting_swing == null or absf(waiting_swing.rotation.y) > 0.01 or waiting_swing.get_node_or_null("WaitingSwingRope") == null:
+		_fail("The waiting area and swing were not restored to their previous arrangement.")
 		return
 	if not is_equal_approx(float(game.call("_get_customer_wait_time")), 90.0):
 		_fail("The waiting area upgrade did not extend the customer timer to 90 seconds.")
@@ -887,6 +891,10 @@ func _run_smoke_tests() -> void:
 			_fail("Workshop upgrade level %d did not add its new visible equipment and decoration." % int(progression.level))
 			return
 		if int(progression.level) == 2:
+			var stool_seat := game.get_node("WorkshopLevel2Visual/WorkshopStoolSeat") as MeshInstance3D
+			if stool_seat == null or absf(stool_seat.position.x - 2.45) > 0.01:
+				_fail("The workshop stool was not moved closer to the crochet workbench.")
+				return
 			var storage_cabinet := game.get_node("WorkshopLevel2Visual/WorkshopStorageCabinet") as MeshInstance3D
 			var storage_top := game.get_node("WorkshopLevel2Visual/WorkshopStorageTop") as MeshInstance3D
 			var storage_top_mesh: BoxMesh

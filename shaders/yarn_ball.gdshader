@@ -7,26 +7,29 @@ uniform bool use_instance_color = false;
 void fragment() {
 	vec2 uv = UV;
 
-	// Broad crossed strands read clearly at a distance and need only a few shader operations.
-	float strand_a = sin((uv.x * 8.0 + uv.y * 2.1) * TAU);
-	float strand_b = sin((uv.x * 2.0 - uv.y * 7.0 + 0.16) * TAU);
-	float groove_a = 1.0 - smoothstep(0.10, 0.42, abs(strand_a));
-	float groove_b = 1.0 - smoothstep(0.10, 0.42, abs(strand_b));
-	float ridge_a = smoothstep(0.18, 0.86, abs(strand_a));
-	float ridge_b = smoothstep(0.18, 0.86, abs(strand_b));
-
-	float thread_shading = 0.82
-		+ 0.13 * max(ridge_a, ridge_b)
-		+ 0.035 * min(ridge_a, ridge_b)
-		- 0.13 * max(groove_a, groove_b);
+	// Wide crossed strands stay readable on low-poly balls, even at a distance.
+	float strand_a = abs(sin((uv.x * 7.0 + uv.y * 2.2) * TAU));
+	float strand_b = abs(sin((uv.x * 2.1 - uv.y * 6.5 + 0.14) * TAU));
+	float ridge_a = smoothstep(0.62, 0.96, strand_a);
+	float ridge_b = smoothstep(0.62, 0.96, strand_b);
+	float groove_a = 1.0 - smoothstep(0.04, 0.34, strand_a);
+	float groove_b = 1.0 - smoothstep(0.04, 0.34, strand_b);
+	float raised_thread = max(ridge_a, ridge_b);
+	float thread_gap = max(groove_a, groove_b);
+	float crossed_stitch = ridge_a * ridge_b;
 
 	vec3 base_color = yarn_tint.rgb;
 	if (use_instance_color) {
 		base_color *= COLOR.rgb;
 	}
 
-	ALBEDO = base_color * thread_shading;
-	ROUGHNESS = 0.88;
+	// Soft painted bands plus dark, narrow grooves create a rounded cartoon-yarn look.
+	float thread_value = 0.78
+		+ 0.23 * raised_thread
+		+ 0.035 * crossed_stitch
+		- 0.17 * thread_gap;
+	ALBEDO = base_color * thread_value;
+	ROUGHNESS = 0.96;
 	METALLIC = 0.0;
-	SPECULAR = 0.18;
+	SPECULAR = 0.12;
 }
