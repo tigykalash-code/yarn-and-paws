@@ -535,11 +535,12 @@ func _run_smoke_tests() -> void:
 	yarn_pile.call("_process", 0.25)
 	var active_yarn_visual := yarn_pile.get_node("YarnPileVisual") as MultiMeshInstance3D
 	var removed_transform := active_yarn_visual.multimesh.get_instance_transform(2)
+	var removed_scale := removed_transform.basis.get_scale()
 	var moving_ball_is_collected := bool(yarn_pile.call("is_collected", 2))
 	var moving_ball_collision_disabled := (ball_collision_shapes[2] as CollisionShape3D).disabled
 	var moving_ball_shift_active := (yarn_pile.get("active_shifts") as Dictionary).has(2)
-	print("MOVING_PICKUP_DEBUG: collected=", moving_ball_is_collected, " collision_disabled=", moving_ball_collision_disabled, " shift_active=", moving_ball_shift_active, " visual_y=", removed_transform.origin.y)
-	if not moving_ball_is_collected or not moving_ball_collision_disabled or moving_ball_shift_active or removed_transform.origin.y > -99.0:
+	print("MOVING_PICKUP_DEBUG: collected=", moving_ball_is_collected, " collision_disabled=", moving_ball_collision_disabled, " shift_active=", moving_ball_shift_active, " visual_scale=", removed_scale)
+	if not moving_ball_is_collected or not moving_ball_collision_disabled or moving_ball_shift_active or removed_scale.length_squared() > 0.0001:
 		_fail("Moving-ball pickup invariant failed.")
 		return
 	var third_collect_result := str(yarn_pile.call("collect_yarn_index", 0))
