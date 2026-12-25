@@ -594,7 +594,7 @@ func _build_crochet_lamp() -> void:
 	_add_lamp_arm(lamp, "LampUpperArm", Vector3(0.08, 0.38, -0.015), Vector3(1.24, 0.86, -0.035), 0.027, metal_material)
 	for joint_data in [
 		{"name": "LampBaseJoint", "position": Vector3(0.08, 0.38, -0.015), "radius": 0.062},
-		{"name": "LampHeadJoint", "position": Vector3(0.30, 0.70, -0.035), "radius": 0.052}
+		{"name": "LampHeadJoint", "position": Vector3(1.24, 0.86, -0.035), "radius": 0.052}
 	]:
 		var joint := MeshInstance3D.new()
 		joint.name = str(joint_data.name)
