@@ -45,11 +45,15 @@ func _run_smoke_tests() -> void:
 			rendered_instances += (pile_child.multimesh as MultiMesh).instance_count
 			if (pile_child.multimesh as MultiMesh).mesh is SphereMesh:
 				yarn_surface_material = pile_child.material_override as ShaderMaterial
-	if rendered_instances != 47100:
-		_fail("The 23,550 yarn balls and their winding should use 47,100 MultiMesh instances.")
+	if rendered_instances != 23550:
+		_fail("The yarn mountain should use one 23,550-instance low-poly MultiMesh, without separate winding meshes.")
 		return
 	if yarn_surface_material == null or yarn_surface_material.shader == null or not bool(yarn_surface_material.get_shader_parameter("use_instance_color")):
-		_fail("The yarn mountain is missing its reusable wool texture shader or per-instance color tint.")
+		_fail("The yarn mountain is missing its reusable cartoon yarn shader or per-instance color tint.")
+		return
+	var yarn_shader_code: String = yarn_surface_material.shader.code
+	if not yarn_shader_code.contains("diffuse_toon") or yarn_shader_code.contains("NORMAL_MAP"):
+		_fail("The yarn shader should use lightweight toon shading without a normal map.")
 		return
 	var round_shape: Vector3 = YARN_APPEARANCE_SCRIPT.get_shape_scale(0)
 	var oval_shape: Vector3 = YARN_APPEARANCE_SCRIPT.get_shape_scale(1)
@@ -926,7 +930,7 @@ func _run_smoke_tests() -> void:
 	if FileAccess.file_exists("user://yarn_and_paws_save.json"):
 		DirAccess.remove_absolute(save_path)
 	print("SMOKE_STAGE: complete")
-	print("Yarn & Paws smoke tests passed: 23,550-ball MultiMesh pile, pickup/save of yarn, three-ball starter limit, held-toy-only sales, separate display slots, lower timers, zero-star reviews, recipe and upgrade progression, doors, and save/load.")
+	print("Yarn & Paws smoke tests passed: 23,550-instance toon yarn heap, pickup/save of yarn, three-ball starter limit, held-toy-only sales, separate display slots, lower timers, zero-star reviews, recipe and upgrade progression, doors, and save/load.")
 	quit(0)
 
 
