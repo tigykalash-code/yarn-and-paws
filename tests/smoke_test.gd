@@ -401,8 +401,16 @@ func _run_smoke_tests() -> void:
 	if header_top < lintel_bottom + 0.01 or header_shape.size.y < 0.45:
 		_fail("The hangar upper window header leaves a bright slit above the frame.")
 		return
+	var left_window_side := game.get_node("Warehouse upper window side left") as StaticBody3D
+	var right_window_side := game.get_node("Warehouse upper window side right") as StaticBody3D
+	var left_side_shape := left_window_side.get_child(0).shape as BoxShape3D
+	var right_side_shape := right_window_side.get_child(0).shape as BoxShape3D
 	var hangar_sill := game.get_node("Warehouse upper window sill") as StaticBody3D
 	var sill_shape := hangar_sill.get_child(0).shape as BoxShape3D
+	var sill_bottom := hangar_sill.position.y - sill_shape.size.y * 0.5
+	if left_window_side.position.y + left_side_shape.size.y * 0.5 < lintel_bottom + 0.01 or right_window_side.position.y + right_side_shape.size.y * 0.5 < lintel_bottom + 0.01 or left_window_side.position.y - left_side_shape.size.y * 0.5 > sill_bottom - 0.01 or right_window_side.position.y - right_side_shape.size.y * 0.5 > sill_bottom - 0.01:
+		_fail("The hangar upper-window side walls leave a bright horizontal slit around the frame.")
+		return
 	if sill_shape.size.x > 2.51 or header_shape.size.x > 2.51:
 		_fail("The upper window sill/header overlap the side wall sections.")
 		return
