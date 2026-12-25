@@ -377,7 +377,7 @@ func _add_upgrade_visual_box(parent: Node3D, part_name: String, part_position: V
 func _build_upgrade_visuals() -> void:
 	var waiting := Node3D.new()
 	waiting.name = "WaitingAreaUpgradeVisual"
-	waiting.position = Vector3(-5.6, 0.0, 10.2)
+	waiting.position = Vector3(-5.6, 0.0, 8.9)
 	waiting.rotation.y = PI
 	add_child(waiting)
 	for side in [-1.0, 1.0]:
@@ -385,7 +385,11 @@ func _build_upgrade_visuals() -> void:
 			_add_upgrade_visual_box(waiting, "WaitingPergolaPost", Vector3(side * 1.55, 1.28, depth * 0.82), Vector3(0.13, 2.56, 0.13), Color(0.38, 0.24, 0.17))
 	_add_upgrade_visual_box(waiting, "WaitingPergolaRoof", Vector3(0.0, 2.63, 0.0), Vector3(3.55, 0.18, 2.05), Color(0.48, 0.30, 0.20))
 	_add_upgrade_visual_box(waiting, "WaitingRoofFrontTrim", Vector3(0.0, 2.51, 0.91), Vector3(3.6, 0.13, 0.12), Color(0.76, 0.55, 0.36))
-	_add_upgrade_visual_box(waiting, "WaitingSwingSeat", Vector3(0.0, 0.58, 0.28), Vector3(2.25, 0.18, 0.62), Color(0.48, 0.30, 0.20))
+	var swing := Node3D.new()
+	swing.name = "WaitingSwing"
+	swing.rotation.y = PI * 0.5
+	waiting.add_child(swing)
+	_add_upgrade_visual_box(swing, "WaitingSwingSeat", Vector3(0.0, 0.58, 0.28), Vector3(2.25, 0.18, 0.62), Color(0.48, 0.30, 0.20))
 	for rope_x in [-0.82, 0.82]:
 		var swing_rope := MeshInstance3D.new()
 		swing_rope.name = "WaitingSwingRope"
@@ -398,9 +402,9 @@ func _build_upgrade_visuals() -> void:
 		var rope_material := StandardMaterial3D.new()
 		rope_material.albedo_color = Color(0.29, 0.24, 0.20)
 		swing_rope.material_override = rope_material
-		waiting.add_child(swing_rope)
-	_add_upgrade_visual_box(waiting, "WaitingSwingBack", Vector3(0.0, 0.94, 0.56), Vector3(2.25, 0.64, 0.16), Color(0.43, 0.27, 0.19))
-	_add_upgrade_visual_box(waiting, "WaitingSwingCushion", Vector3(0.0, 0.70, 0.24), Vector3(1.95, 0.10, 0.48), Color(0.86, 0.58, 0.64))
+		swing.add_child(swing_rope)
+	_add_upgrade_visual_box(swing, "WaitingSwingBack", Vector3(0.0, 0.94, 0.56), Vector3(2.25, 0.64, 0.16), Color(0.43, 0.27, 0.19))
+	_add_upgrade_visual_box(swing, "WaitingSwingCushion", Vector3(0.0, 0.70, 0.24), Vector3(1.95, 0.10, 0.48), Color(0.86, 0.58, 0.64))
 	for cushion_x in [-0.58, 0.58]:
 		var cushion := MeshInstance3D.new()
 		cushion.name = "WaitingPillow"
@@ -413,7 +417,7 @@ func _build_upgrade_visuals() -> void:
 		var cushion_material := StandardMaterial3D.new()
 		cushion_material.albedo_color = Color(0.98, 0.78, 0.59)
 		cushion.material_override = cushion_material
-		waiting.add_child(cushion)
+		swing.add_child(cushion)
 	for planter_x in [-2.05, 2.05]:
 		_add_upgrade_visual_box(waiting, "WaitingFlowerPlanter", Vector3(planter_x, 0.25, 0.0), Vector3(0.48, 0.42, 0.48), Color(0.55, 0.34, 0.23))
 		for flower_index in range(3):
@@ -431,7 +435,7 @@ func _build_upgrade_visuals() -> void:
 	waiting_sign.name = "WaitingAreaSign"
 	waiting_sign.text = "ЗОНА ОЖИДАНИЯ"
 	waiting_sign.position = Vector3(0.0, 2.26, 0.95)
-	waiting_sign.rotation.y = PI
+	waiting_sign.rotation.y = 0.0
 	waiting_sign.font_size = 22
 	waiting_sign.outline_size = 4
 	waiting_sign.modulate = Color(1.0, 0.88, 0.68)
@@ -440,7 +444,7 @@ func _build_upgrade_visuals() -> void:
 
 	var showcase := Node3D.new()
 	showcase.name = "ShowcaseUpgradeVisual"
-	showcase.position = Vector3(5.0, 1.11, 5.4)
+	showcase.position = Vector3(5.0, 1.02, 5.75)
 	add_child(showcase)
 	var frame_color := Color(0.40, 0.25, 0.17)
 	for side in [-1.0, 1.0]:
@@ -495,10 +499,10 @@ func _build_upgrade_visuals() -> void:
 	var level_two := Node3D.new()
 	level_two.name = "WorkshopLevel2Visual"
 	add_child(level_two)
-	_add_upgrade_visual_box(level_two, "WorkshopStorageCabinet", Vector3(5.85, 0.90, -6.05), Vector3(1.55, 1.75, 0.72), Color(0.54, 0.34, 0.23))
-	_add_upgrade_visual_box(level_two, "WorkshopStorageTop", Vector3(5.85, 1.82, -6.05), Vector3(1.68, 0.12, 0.82), Color(0.72, 0.49, 0.31))
+	_add_upgrade_visual_box(level_two, "WorkshopStorageCabinet", Vector3(5.85, 0.90, -6.43), Vector3(1.55, 1.75, 0.72), Color(0.54, 0.34, 0.23))
+	_add_upgrade_visual_box(level_two, "WorkshopStorageTop", Vector3(5.85, 1.82, -6.43), Vector3(1.68, 0.12, 0.82), Color(0.72, 0.49, 0.31))
 	for bin_index in range(3):
-		_add_upgrade_visual_box(level_two, "WorkshopYarnBin", Vector3(5.35 + float(bin_index) * 0.50, 1.25, -5.58), Vector3(0.42, 0.48, 0.38), [Color(0.88, 0.49, 0.56), Color(0.94, 0.73, 0.42), Color(0.48, 0.70, 0.67)][bin_index]
+		_add_upgrade_visual_box(level_two, "WorkshopYarnBin", Vector3(5.35 + float(bin_index) * 0.50, 1.25, -5.96), Vector3(0.42, 0.48, 0.38), [Color(0.88, 0.49, 0.56), Color(0.94, 0.73, 0.42), Color(0.48, 0.70, 0.67)][bin_index]
 		)
 	for leg_x in [-0.23, 0.23]:
 		_add_upgrade_visual_box(level_two, "WorkshopStoolLeg", Vector3(3.0 + leg_x, 0.38, -1.10), Vector3(0.08, 0.76, 0.08), Color(0.37, 0.25, 0.19))
@@ -528,7 +532,7 @@ func _build_garden_showcase_window() -> void:
 	glass.material_override = glass_material
 	add_child(glass)
 	var frame_color := Color(0.38, 0.23, 0.16)
-	for face_z in [6.79, 7.21]:
+	for face_z in [6.76, 7.24]:
 		_add_upgrade_visual_box(self, "GardenShowcaseWindowFrame", Vector3(3.0, 1.90, face_z), Vector3(0.13, 2.32, 0.10), frame_color)
 		_add_upgrade_visual_box(self, "GardenShowcaseWindowFrame", Vector3(7.0, 1.90, face_z), Vector3(0.13, 2.32, 0.10), frame_color)
 		_add_upgrade_visual_box(self, "GardenShowcaseWindowFrame", Vector3(5.0, 3.045, face_z), Vector3(4.0, 0.13, 0.10), frame_color)
@@ -537,15 +541,15 @@ func _build_garden_showcase_window() -> void:
 
 func _build_toy_display_table() -> void:
 	# To the left of the garden door when viewed from the knitting workbench.
-	var table_center := Vector3(5.0, 1.0, 5.4)
-	_add_box(self, "FinishedToyDisplayTable", table_center, Vector3(3.6, 0.20, 2.6), Color(0.70, 0.48, 0.32))
+	var table_center := Vector3(5.0, 1.0, 5.75)
+	_add_box(self, "FinishedToyDisplayTable", table_center, Vector3(3.6, 0.20, 2.0), Color(0.70, 0.48, 0.32))
 	for leg_x in [-1.55, 1.55]:
-		for leg_z in [-1.05, 1.05]:
+		for leg_z in [-0.76, 0.76]:
 			_add_box(self, "Finished toy display leg", Vector3(table_center.x + leg_x, 0.48, table_center.z + leg_z), Vector3(0.16, 0.96, 0.16), Color(0.42, 0.27, 0.20))
 	var sign := Label3D.new()
 	sign.name = "FinishedToyDisplaySign"
 	sign.text = "ГОТОВЫЕ ИЗДЕЛИЯ"
-	sign.position = Vector3(table_center.x, 1.72, table_center.z - 1.35)
+	sign.position = Vector3(table_center.x, 1.72, table_center.z - 1.08)
 	sign.rotation.y = PI
 	sign.font_size = 30
 	sign.outline_size = 5
@@ -560,11 +564,11 @@ func _build_crochet_lamp() -> void:
 	lamp.position = Vector3(-1.30, 1.14, -1.02)
 	add_child(lamp)
 	var metal_material := StandardMaterial3D.new()
-	metal_material.albedo_color = Color(0.29, 0.32, 0.37)
-	metal_material.metallic = 0.76
+	metal_material.albedo_color = Color(0.52, 0.39, 0.24)
+	metal_material.metallic = 0.62
 	metal_material.roughness = 0.26
 	var shade_material := StandardMaterial3D.new()
-	shade_material.albedo_color = Color(0.92, 0.69, 0.39)
+	shade_material.albedo_color = Color(0.96, 0.77, 0.49)
 	shade_material.metallic = 0.16
 	shade_material.roughness = 0.48
 	var inner_material := StandardMaterial3D.new()
@@ -605,14 +609,26 @@ func _build_crochet_lamp() -> void:
 		joint.material_override = metal_material
 		lamp.add_child(joint)
 
-	var shade_position := Vector3(1.24, 0.94, -0.035)
+	var head_neck := MeshInstance3D.new()
+	head_neck.name = "LampHeadNeck"
+	var neck_mesh := CylinderMesh.new()
+	neck_mesh.top_radius = 0.035
+	neck_mesh.bottom_radius = 0.035
+	neck_mesh.height = 0.12
+	neck_mesh.radial_segments = 20
+	head_neck.mesh = neck_mesh
+	head_neck.position = Vector3(1.24, 0.87, -0.035)
+	head_neck.material_override = metal_material
+	lamp.add_child(head_neck)
+
+	var shade_position := Vector3(1.24, 0.99, -0.035)
 	var shade := MeshInstance3D.new()
 	shade.name = "LampShade"
 	var shade_mesh := CylinderMesh.new()
 	shade_mesh.top_radius = 0.052
-	shade_mesh.bottom_radius = 0.175
-	shade_mesh.height = 0.19
-	shade_mesh.radial_segments = 32
+	shade_mesh.bottom_radius = 0.20
+	shade_mesh.height = 0.22
+	shade_mesh.radial_segments = 40
 	shade.mesh = shade_mesh
 	shade.position = shade_position
 	shade.material_override = shade_material
@@ -876,7 +892,7 @@ func _build_warehouse() -> void:
 	upper_glass_material.roughness = 0.16
 	upper_glass.material_override = upper_glass_material
 	var window_frame_color := Color(0.31, 0.22, 0.19)
-	var window_frame_z := -7.57
+	var window_frame_z := -7.62
 	_add_box(self, "Warehouse window frame left", Vector3(-1.36, 5.55, window_frame_z), Vector3(0.16, 1.72, 0.16), window_frame_color)
 	_add_box(self, "Warehouse window frame right", Vector3(1.36, 5.55, window_frame_z), Vector3(0.16, 1.72, 0.16), window_frame_color)
 	_add_box(self, "Warehouse window frame top", Vector3(0.0, 6.40, window_frame_z), Vector3(2.88, 0.16, 0.16), window_frame_color)
@@ -973,9 +989,9 @@ func _add_street_door() -> void:
 func _build_street() -> void:
 	# A small, enclosed street outside the workshop. Collision walls keep the player in the level.
 	_add_box(self, "Street ground", Vector3(0, -0.22, 24.3), Vector3(34, 0.44, 34.6), Color(0.34, 0.52, 0.31))
-	_add_box(self, "Street walking path", Vector3(0, 0.015, 24.0), Vector3(5.2, 0.035, 33.5), Color(0.61, 0.62, 0.59))
-	_add_box(self, "Left path curb", Vector3(-2.75, 0.055, 24.0), Vector3(0.16, 0.11, 33.5), Color(0.87, 0.82, 0.71))
-	_add_box(self, "Right path curb", Vector3(2.75, 0.055, 24.0), Vector3(0.16, 0.11, 33.5), Color(0.87, 0.82, 0.71))
+	_add_box(self, "Street walking path", Vector3(0, 0.015, 24.0), Vector3(4.2, 0.035, 33.5), Color(0.39, 0.55, 0.33))
+	_add_box(self, "Left path curb", Vector3(-2.25, 0.055, 24.0), Vector3(0.16, 0.11, 33.5), Color(0.31, 0.46, 0.27))
+	_add_box(self, "Right path curb", Vector3(2.25, 0.055, 24.0), Vector3(0.16, 0.11, 33.5), Color(0.31, 0.46, 0.27))
 
 	# Complete tall garden perimeter. The front wall has a doorway aligned with the workshop exit.
 	var garden_left := _add_box(self, "Garden boundary left", Vector3(-17.0, 2.0, 24.2), Vector3(0.55, 4.0, 34.8), Color(0.52, 0.48, 0.42))
