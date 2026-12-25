@@ -210,6 +210,11 @@ func _run_smoke_tests() -> void:
 		if game.get_node_or_null(NodePath(wall_name)) == null:
 			_fail("Missing perimeter wall: " + wall_name)
 			return
+	var hangar_window_frame := game.get_node("Warehouse window frame left") as StaticBody3D
+	var hangar_window_frame_shape := (hangar_window_frame.get_node("CollisionShape3D") as CollisionShape3D).shape as BoxShape3D
+	if hangar_window_frame.position.z + hangar_window_frame_shape.size.z * 0.5 >= -7.525:
+		_fail("The hangar upper-window frame is still intersecting the shared workshop/hangar wall.")
+		return
 	if get_nodes_in_group("world_bounds").size() < 6:
 		_fail("Garden boundary collision group is incomplete.")
 		return
@@ -873,8 +878,9 @@ func _run_smoke_tests() -> void:
 		if int(progression.level) == 2:
 			var storage_cabinet := game.get_node("WorkshopLevel2Visual/WorkshopStorageCabinet") as MeshInstance3D
 			var storage_top := game.get_node("WorkshopLevel2Visual/WorkshopStorageTop") as MeshInstance3D
-			if storage_cabinet == null or absf(storage_cabinet.position.z + 6.43) > 0.01 or storage_top == null or absf(storage_top.position.z - storage_cabinet.position.z) > 0.01:
-				_fail("The second-level storage cabinet was not placed neatly against the hangar-side back wall.")
+			var storage_top_mesh := storage_top.mesh as BoxMesh
+			if storage_cabinet == null or absf(storage_cabinet.position.z + 6.43) > 0.01 or storage_top == null or absf(storage_top.position.z - storage_cabinet.position.z) > 0.01 or storage_top_mesh == null or storage_top.position.z - storage_top_mesh.size.z * 0.5 <= -6.825:
+				_fail("The second-level storage cabinet was not placed neatly against the hangar-side back wall without clipping.")
 				return
 		if int(progression.level) == 3 and (stage_visual.get_node_or_null("WorkshopPendantLight") != null or stage_visual.get_node_or_null("WorkshopPendantGlow") != null):
 			_fail("The third workshop upgrade should no longer add a hanging light.")
