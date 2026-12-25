@@ -112,6 +112,14 @@ func _run_smoke_tests() -> void:
 			_fail("Empty inventory slots should have disabled buttons labelled exactly 'Выбросить'.")
 			return
 	var inventory_labels: Array = game.get("inventory_slot_labels")
+	var inventory_icons: Array = game.get("inventory_slot_swatches")
+	if inventory_icons.size() != 16:
+		_fail("Each inventory slot should have a dedicated yarn-ball icon.")
+		return
+	for icon in inventory_icons:
+		if not (icon is Control) or not icon.has_method("set_yarn_colors"):
+			_fail("Inventory slots must show yarn-ball illustrations instead of flat color rectangles.")
+			return
 	for slot_label in inventory_labels:
 		if (slot_label as Label).text.contains("выбросить"):
 			_fail("Yarn slot labels should show only yarn counts, not duplicate drop instructions.")
@@ -145,6 +153,10 @@ func _run_smoke_tests() -> void:
 			return
 	var one_mixed_cell: Array = game.get("yarn_inventory")
 	var mixed_cell_colors: Array = game.call("_get_stack_colors", one_mixed_cell[0])
+	var drawn_yarn_colors: Array = inventory_icons[0].get("yarn_colors")
+	if drawn_yarn_colors.size() != 3:
+		_fail("A mixed-color inventory stack should display three individual colored yarn balls.")
+		return
 	if one_mixed_cell.size() != 1 or int(one_mixed_cell[0].get("count", 0)) != 3 or mixed_cell_colors.size() != 3:
 		_fail("Three yarn balls of different colours should fit in the single starter cell.")
 		return
@@ -242,6 +254,10 @@ func _run_smoke_tests() -> void:
 	if game.get_node_or_null("WarehouseDoorUpperWindow") == null or game.get_node_or_null("WarehouseDoorWallInfill") == null:
 		_fail("The wall strip and high window above the hangar door are missing.")
 		return
+	for window_frame_name in ["Warehouse window frame left", "Warehouse window frame right", "Warehouse window frame top", "Warehouse window frame bottom", "Warehouse window mullion vertical", "Warehouse window mullion horizontal"]:
+		if game.get_node_or_null(window_frame_name) == null:
+			_fail("The hangar window is missing its frame component: " + window_frame_name)
+			return
 	var hangar_door_top_frame := game.get_node("Door frame top").get_child(0).shape as BoxShape3D
 	if hangar_door_top_frame.size.y < 0.45:
 		_fail("The hangar door top frame does not meet the wall infill above it.")
@@ -352,6 +368,10 @@ func _run_smoke_tests() -> void:
 	if game.get_node_or_null("CrochetLamp") == null or (game.get_node("CrochetLamp") as Node3D).visible:
 		_fail("The new crochet lamp should exist on the bench and remain unlit until purchased.")
 		return
+	for lamp_part in ["LampBase", "LampLowerArm", "LampUpperArm", "LampHeadJoint", "LampShade", "LampShadeRim", "LampShadeInterior", "LampBulb", "LampSwitch", "WorkLight"]:
+		if game.get_node("CrochetLamp").get_node_or_null(lamp_part) == null:
+			_fail("The work lamp is missing a model component: " + lamp_part)
+			return
 	var returning_order: Dictionary = game.call("_make_customer_order", 6)
 	if str(returning_order.get("customer_name")) != "Луна" or int(returning_order.get("visit_number")) != 2 or str(returning_order.get("recipe_id")) != "plush_cat":
 		_fail("Returning customers do not receive a new visit and a changed request.")
@@ -481,8 +501,12 @@ func _run_smoke_tests() -> void:
 		return
 	var knitted_tail := plush_visual.get_node("ToyCatTail") as MeshInstance3D
 	var knitted_tail_mesh := knitted_tail.mesh as CapsuleMesh
-	if knitted_tail_mesh == null or knitted_tail_mesh.height > 0.22 or knitted_tail.rotation.z < 1.3:
-		_fail("Knitted kitten tail is still long and vertical instead of short and sideways.")
+	if knitted_tail_mesh == null or knitted_tail_mesh.height > 0.19 or knitted_tail.rotation.z > -1.2:
+		_fail("Knitted kitten tail should curl sideways and connect to the rounded tip.")
+		return
+	var knitted_tail_tip := plush_visual.get_node("ToyCatTailTip") as MeshInstance3D
+	if knitted_tail_tip.position.x < 0.40 or absf(knitted_tail_tip.position.y - knitted_tail.position.y) > 0.04:
+		_fail("Knitted kitten tail tip is not aligned with the short sideways tail.")
 		return
 	game.call("_close_crafting")
 	print("SMOKE_STAGE: crafting_complete")
@@ -694,6 +718,9 @@ func _run_smoke_tests() -> void:
 	if not bool(game.get("has_waiting_area")) or int(game.get("coins")) != 40 or int(game.get("shop_reputation")) != 2:
 		_fail("The waiting area upgrade did not charge the correct price or unlock.")
 		return
+	if not (game.get_node_or_null("WaitingAreaUpgradeVisual") as Node3D).visible:
+		_fail("The waiting-area purchase did not build its shelter, bench and flower decorations.")
+		return
 	if not is_equal_approx(float(game.call("_get_customer_wait_time")), 90.0):
 		_fail("The waiting area upgrade did not extend the customer timer to 90 seconds.")
 		return
@@ -702,6 +729,10 @@ func _run_smoke_tests() -> void:
 	game.call("_purchase_shop_upgrade", "showcase")
 	if not bool(game.get("has_showcase")) or int(game.get("coins")) != 0 or int(game.get("shop_reputation")) != 0:
 		_fail("The showcase upgrade did not charge the correct price or unlock.")
+		return
+	var showcase_visual := game.get_node_or_null("ShowcaseUpgradeVisual") as Node3D
+	if showcase_visual == null or not showcase_visual.visible or showcase_visual.get_node_or_null("ShowcaseGlassFront") == null:
+		_fail("The showcase purchase did not add its wooden glass cabinet.")
 		return
 	game.set("shop_upgrades_open", true)
 	game.call("_show_upgrade_details", "hook")
@@ -756,6 +787,9 @@ func _run_smoke_tests() -> void:
 	if not bool(game.get("has_crochet_lamp")) or int(game.get("coins")) != 0 or int(game.get("shop_reputation")) != 0 or not work_lamp.visible or not (work_lamp.get_node_or_null("WorkLight") is SpotLight3D):
 		_fail("The repaired crochet lamp did not charge correctly or illuminate the workbench with a focused spot light.")
 		return
+	if (work_lamp.get_node("LampShade") as MeshInstance3D).position.y <= (work_lamp.get_node("LampBulb") as MeshInstance3D).position.y:
+		_fail("The work lamp shade and bulb should be aligned above the light source.")
+		return
 	if not bool(game.call("_is_precise_stitch", 0.61)) or not bool(game.call("_is_precise_stitch", 0.93)) or bool(game.call("_is_precise_stitch", 0.59)):
 		_fail("The crochet lamp did not widen the timing window together with the iron hook.")
 		return
@@ -769,9 +803,9 @@ func _run_smoke_tests() -> void:
 		_fail("The first backpack upgrade did not unlock a second three-ball cell or spend its reputation cost.")
 		return
 	for progression in [
-		{"level": 1, "coins": 70, "reputation": 5, "recipes": 5},
-		{"level": 2, "coins": 125, "reputation": 10, "recipes": 6},
-		{"level": 3, "coins": 205, "reputation": 17, "recipes": 8}
+		{"level": 1, "coins": 85, "reputation": 5, "recipes": 5},
+		{"level": 2, "coins": 150, "reputation": 10, "recipes": 6},
+		{"level": 3, "coins": 245, "reputation": 17, "recipes": 8}
 	]:
 		game.set("coins", int(progression.coins))
 		game.set("shop_reputation", int(progression.reputation))
@@ -779,6 +813,10 @@ func _run_smoke_tests() -> void:
 		game.call("_refresh_recipe_options")
 		if int(game.get("workshop_level")) != int(progression.level) or (game.get("craft_recipe_option") as OptionButton).item_count != int(progression.recipes) or int(game.get("shop_reputation")) != 0:
 			_fail("Workshop progression did not unlock the expected recipe tier or spend reputation.")
+			return
+		var stage_visual := game.get_node_or_null("WorkshopLevel%dVisual" % int(progression.level)) as Node3D
+		if stage_visual == null or not stage_visual.visible:
+			_fail("Workshop upgrade level %d did not add its new visible equipment and decoration." % int(progression.level))
 			return
 
 	# Newly unlocked patterns have distinct models.
