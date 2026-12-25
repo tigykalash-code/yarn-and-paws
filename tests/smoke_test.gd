@@ -1099,8 +1099,8 @@ func _run_smoke_tests() -> void:
 	game.set("bad_reviews", 0)
 	game.set("shop_rating_total", 0)
 	var upgrade_save_loaded: bool = bool(game.call("_load_game"))
-	if not upgrade_save_loaded or not bool(game.get("has_waiting_area")) or not bool(game.get("has_showcase")) or not bool(game.get("has_precision_hook")) or not bool(game.get("has_crochet_lamp")) or not bool(game.get("has_gold_hook")) or int(game.get("inventory_upgrade_level")) != 1 or int(game.get("workshop_level")) != 3 or int(game.get("hook_upgrade_level")) != 4 or not bool((game.get_node("CrochetLamp") as Node3D).visible):
-		_fail("Shop upgrades, inventory capacity, and pattern progression did not persist through save/load.")
+	if not upgrade_save_loaded or not bool(game.get("has_waiting_area")) or not bool(game.get("has_showcase")) or not bool(game.get("has_precision_hook")) or not bool(game.get("has_crochet_lamp")) or not bool(game.get("has_gold_hook")) or int(game.get("inventory_upgrade_level")) != 1 or int(game.get("workshop_level")) != 4 or int(game.get("hook_upgrade_level")) != 4 or not bool((game.get_node("CrochetLamp") as Node3D).visible) or (game.get("craft_recipe_option") as OptionButton).item_count != 10 or not bool((game.get_node("WorkshopLevel4Visual") as Node3D).visible):
+		_fail("Shop upgrades, inventory capacity, and all ten pattern unlocks did not persist through save/load.")
 		return
 	if int(game.get("bad_reviews")) != 1 or int(game.get("shop_rating_total")) != 10 or int(game.get("shop_rating_count")) != 3:
 		_fail("Customer ratings and bad reviews did not persist through save/load.")
