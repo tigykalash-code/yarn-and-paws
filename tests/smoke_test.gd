@@ -671,8 +671,8 @@ func _run_smoke_tests() -> void:
 		_fail("Remaining yarn count did not restore correctly.")
 		return
 	var restored_pile := get_nodes_in_group("yarn_pile")[0] as Area3D
-	if restored_pile == null or int(restored_pile.call("get_remaining_count")) != 23547:
-		_fail("The 23,550-instance yarn pile did not preserve the three collected balls through save/load.")
+	if restored_pile == null or int(restored_pile.call("get_remaining_count")) != 1467:
+		_fail("The 1,470-instance yarn pile did not preserve the three collected balls through save/load.")
 		return
 	if game.get("crafted_toys").size() != 1:
 		_fail("Crafted toy collection did not restore correctly.")
