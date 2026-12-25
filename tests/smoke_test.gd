@@ -1099,7 +1099,7 @@ func _run_smoke_tests() -> void:
 		_fail("Customer ratings and bad reviews did not persist through save/load.")
 		return
 	if get_nodes_in_group("yarn_pile").size() != 1 or int((get_nodes_in_group("yarn_pile")[0] as Area3D).get("ball_positions").size()) != 872:
-		_fail("The 619-ball irregular yarn mound did not restore correctly.")
+		_fail("The 872-ball expanded yarn mound did not restore correctly.")
 		return
 
 	# Check the remaining developer tools without leaving test data behind.

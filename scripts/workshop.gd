@@ -3862,7 +3862,7 @@ func _spawn_crafted_toy(color_key: String, quality: String, toy_name: String = "
 			_add_toy_part(toy_root, "HeartCushionLobe", heart_lobe, Vector3(side * 0.16, 0.34, -0.025), heart_soft_material, Vector3(1.0, 0.92, 0.75))
 		var heart_tip := MeshInstance3D.new()
 		heart_tip.name = "HeartCushionTip"
-		var heart_tip_mesh := ConeMesh.new()
+		var heart_tip_mesh := CylinderMesh.new()
 		heart_tip_mesh.top_radius = 0.17
 		heart_tip_mesh.bottom_radius = 0.025
 		heart_tip_mesh.height = 0.30
