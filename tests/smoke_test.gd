@@ -136,7 +136,10 @@ func _run_smoke_tests() -> void:
 	if toy_table.position.x < 3.0 or absf(toy_table.position.z - 5.75) > 0.01 or absf(toy_sign.rotation.y - PI) > 0.01:
 		_fail("Finished toys table was not moved beside the garden door with its sign mirrored.")
 		return
-	var table_shape := (toy_table.get_node("CollisionShape3D") as CollisionShape3D).shape as BoxShape3D
+	var table_shape: BoxShape3D
+	for table_child in toy_table.get_children():
+		if table_child is CollisionShape3D and table_child.shape is BoxShape3D:
+			table_shape = table_child.shape as BoxShape3D
 	if table_shape == null or table_shape.size.z > 2.05:
 		_fail("The finished-toy table is too deep and clips into the garden window.")
 		return
@@ -147,7 +150,7 @@ func _run_smoke_tests() -> void:
 		_fail("The showcase is not resting on the table or aligned behind the garden-facing display window.")
 		return
 	var garden_door_sign := game.get_node_or_null("GardenDoorSign") as Label3D
-	if garden_door_sign == null or garden_door_sign.text != "САД":
+	if garden_door_sign == null or garden_door_sign.text != "САД" or absf(garden_door_sign.rotation.y - PI) > 0.01:
 		_fail("The new sign above the garden door is missing.")
 		return
 	var ceiling_fixture := game.get_node_or_null("WorkshopCeilingLamp") as Node3D
@@ -211,8 +214,11 @@ func _run_smoke_tests() -> void:
 			_fail("Missing perimeter wall: " + wall_name)
 			return
 	var hangar_window_frame := game.get_node("Warehouse window frame left") as StaticBody3D
-	var hangar_window_frame_shape := (hangar_window_frame.get_node("CollisionShape3D") as CollisionShape3D).shape as BoxShape3D
-	if hangar_window_frame.position.z + hangar_window_frame_shape.size.z * 0.5 >= -7.525:
+	var hangar_window_frame_shape: BoxShape3D
+	for frame_child in hangar_window_frame.get_children():
+		if frame_child is CollisionShape3D and frame_child.shape is BoxShape3D:
+			hangar_window_frame_shape = frame_child.shape as BoxShape3D
+	if hangar_window_frame_shape == null or hangar_window_frame.position.z + hangar_window_frame_shape.size.z * 0.5 >= -7.525:
 		_fail("The hangar upper-window frame is still intersecting the shared workshop/hangar wall.")
 		return
 	if get_nodes_in_group("world_bounds").size() < 6:
@@ -423,10 +429,15 @@ func _run_smoke_tests() -> void:
 	if initial_ceiling_glow == null or not game.get_node("WorkshopCeilingLamp").visible:
 		_fail("The ceiling fixture above the workbench should be present independently of upgrades.")
 		return
-	for lamp_part in ["LampBase", "LampLowerArm", "LampUpperArm", "LampHeadJoint", "LampHeadNeck", "LampShade", "LampShadeRim", "LampShadeInterior", "LampBulb", "LampSwitch", "WorkLight"]:
+	for lamp_part in ["LampBase", "LampBaseTrim", "LampPivotMount", "LampLowerArm", "LampUpperArm", "LampBaseJoint", "LampHeadJoint", "LampHeadNeck", "LampPivotCover", "LampShade", "LampShadeCap", "LampShadeRim", "LampShadeInterior", "LampBulb", "LampSwitch", "LampPowerCable", "WorkLight"]:
 		if game.get_node("CrochetLamp").get_node_or_null(lamp_part) == null:
-			_fail("The work lamp is missing a model component: " + lamp_part)
+			_fail("The redesigned desk lamp is missing a model component: " + lamp_part)
 			return
+	var lamp_base_mesh := (game.get_node("CrochetLamp/LampBase") as MeshInstance3D).mesh as CylinderMesh
+	var lamp_shade_mesh := (game.get_node("CrochetLamp/LampShade") as MeshInstance3D).mesh as CylinderMesh
+	if lamp_base_mesh == null or lamp_base_mesh.bottom_radius < 0.23 or lamp_shade_mesh == null or lamp_shade_mesh.bottom_radius <= lamp_shade_mesh.top_radius:
+		_fail("The new desk lamp needs a weighted foot and a flared downward-facing shade.")
+		return
 	var returning_order: Dictionary = game.call("_make_customer_order", 6)
 	if str(returning_order.get("customer_name")) != "Луна" or int(returning_order.get("visit_number")) != 2 or str(returning_order.get("recipe_id")) != "plush_cat":
 		_fail("Returning customers do not receive a new visit and a changed request.")
