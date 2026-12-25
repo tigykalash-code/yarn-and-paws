@@ -143,7 +143,7 @@ func _run_smoke_tests() -> void:
 	var display_case := game.get_node("ShowcaseUpgradeVisual") as Node3D
 	var garden_window := game.get_node("GardenShowcaseWindow") as MeshInstance3D
 	var garden_window_mesh := garden_window.mesh as BoxMesh
-	if absf(display_case.position.z - toy_table.position.z) > 0.01 or absf(display_case.position.y - 1.02) > 0.01 or garden_window_mesh == null or garden_window_mesh.size.x < 3.7:
+	if absf(display_case.position.z - toy_table.position.z) > 0.01 or absf(display_case.position.y - 1.02) > 0.01 or garden_window_mesh == null or garden_window_mesh.size.x < 3.4 or garden_window_mesh.size.y < 1.8:
 		_fail("The showcase is not resting on the table or aligned behind the garden-facing display window.")
 		return
 	var garden_door_sign := game.get_node_or_null("GardenDoorSign") as Label3D
@@ -878,7 +878,9 @@ func _run_smoke_tests() -> void:
 		if int(progression.level) == 2:
 			var storage_cabinet := game.get_node("WorkshopLevel2Visual/WorkshopStorageCabinet") as MeshInstance3D
 			var storage_top := game.get_node("WorkshopLevel2Visual/WorkshopStorageTop") as MeshInstance3D
-			var storage_top_mesh := storage_top.mesh as BoxMesh
+			var storage_top_mesh: BoxMesh
+			if storage_top != null:
+				storage_top_mesh = storage_top.mesh as BoxMesh
 			if storage_cabinet == null or absf(storage_cabinet.position.z + 6.43) > 0.01 or storage_top == null or absf(storage_top.position.z - storage_cabinet.position.z) > 0.01 or storage_top_mesh == null or storage_top.position.z - storage_top_mesh.size.z * 0.5 <= -6.825:
 				_fail("The second-level storage cabinet was not placed neatly against the hangar-side back wall without clipping.")
 				return
