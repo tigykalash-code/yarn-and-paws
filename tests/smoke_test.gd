@@ -151,6 +151,7 @@ func _run_smoke_tests() -> void:
 		if int(game.call("_store_yarn_color", test_color, 1)) != 1:
 			_fail("The starter inventory could not collect three yarn balls.")
 			return
+	game.call("_update_inventory_ui")
 	var one_mixed_cell: Array = game.get("yarn_inventory")
 	var mixed_cell_colors: Array = game.call("_get_stack_colors", one_mixed_cell[0])
 	var drawn_yarn_colors: Array = inventory_icons[0].get("yarn_colors")
