@@ -7,6 +7,7 @@ const MIRROR_SCRIPT: Script = preload("res://scripts/mirror.gd")
 const SAVE_PATH: String = "user://yarn_and_paws_save.json"
 const YARN_BALL_SCRIPT: Script = preload("res://scripts/yarn_ball.gd")
 const YARN_PILE_SCRIPT: Script = preload("res://scripts/yarn_pile.gd")
+const YARN_APPEARANCE_SCRIPT: Script = preload("res://scripts/yarn_appearance.gd")
 const CRAFTED_TOY_SCRIPT: Script = preload("res://scripts/crafted_toy.gd")
 const CRAFTING_STATION_SCRIPT: Script = preload("res://scripts/crafting_station.gd")
 const CUSTOMER_CAT_SCRIPT: Script = preload("res://scripts/customer_cat.gd")
@@ -889,9 +890,9 @@ func _add_yarn_decoration(ball_position: Vector3, radius: float, color: Color) -
 	sphere.radial_segments = 24
 	sphere.rings = 12
 	ball.mesh = sphere
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	material.roughness = 0.95
+	var shape_seed := int(absf(ball_position.x * 157.0 + ball_position.y * 83.0 + ball_position.z * 47.0))
+	ball.scale = YARN_APPEARANCE_SCRIPT.get_shape_scale(shape_seed)
+	var material: Material = YARN_APPEARANCE_SCRIPT.create_material(color)
 	ball.material_override = material
 	add_child(ball)
 
@@ -904,9 +905,10 @@ func _add_yarn_decoration(ball_position: Vector3, radius: float, color: Color) -
 		torus.rings = 8
 		groove.mesh = torus
 		groove.position = ball_position
+		groove.scale = YARN_APPEARANCE_SCRIPT.get_shape_scale(shape_seed)
 		groove.rotation_degrees = Vector3(42.0 + index * 42.0, 15.0 + index * 31.0, 18.0)
 		var groove_material := StandardMaterial3D.new()
-		groove_material.albedo_color = color.darkened(0.12)
+		groove_material.albedo_color = color.darkened(0.07)
 		groove_material.roughness = 1.0
 		groove.material_override = groove_material
 		add_child(groove)
@@ -3696,21 +3698,23 @@ func _create_dropped_yarn(color: Color, ball_position: Vector3, ball_rotation: V
 	physics_material.friction = 0.82
 	physics_material.bounce = 0.08
 	ball.physics_material_override = physics_material
+	var shape_seed := int(absf(ball_position.x * 173.0 + ball_position.y * 89.0 + ball_position.z * 53.0))
+	var shape_scale: Vector3 = YARN_APPEARANCE_SCRIPT.get_shape_scale(shape_seed)
 	var collision := CollisionShape3D.new()
 	var sphere_shape := SphereShape3D.new()
-	sphere_shape.radius = 0.15
+	sphere_shape.radius = 0.15 * maxf(shape_scale.x, maxf(shape_scale.y, shape_scale.z))
 	collision.shape = sphere_shape
 	ball.add_child(collision)
 	var sphere_mesh := SphereMesh.new()
 	sphere_mesh.radius = 0.145
 	sphere_mesh.height = 0.29
-	sphere_mesh.radial_segments = 14
-	sphere_mesh.rings = 9
+	sphere_mesh.radial_segments = 18
+	sphere_mesh.rings = 12
 	var visual := MeshInstance3D.new()
+	visual.name = "YarnSurface"
 	visual.mesh = sphere_mesh
-	var yarn_material := StandardMaterial3D.new()
-	yarn_material.albedo_color = color
-	yarn_material.roughness = 0.96
+	visual.scale = shape_scale
+	var yarn_material: Material = YARN_APPEARANCE_SCRIPT.create_material(color)
 	visual.material_override = yarn_material
 	ball.add_child(visual)
 	var band := MeshInstance3D.new()
@@ -3720,6 +3724,7 @@ func _create_dropped_yarn(color: Color, ball_position: Vector3, ball_rotation: V
 	band_mesh.ring_segments = 8
 	band_mesh.rings = 6
 	band.mesh = band_mesh
+	band.scale = shape_scale
 	band.rotation = Vector3(deg_to_rad(54.0), deg_to_rad(32.0), deg_to_rad(18.0))
 	var band_material := StandardMaterial3D.new()
 	band_material.albedo_color = color.darkened(0.16)
@@ -4214,8 +4219,10 @@ func _create_saved_yarn(ball_id: String, ball_position: Vector3, ball_rotation: 
 	ball.set("yarn_color", color)
 
 	var collision := CollisionShape3D.new()
+	var shape_seed := absi(hash(ball_id))
+	var shape_scale: Vector3 = YARN_APPEARANCE_SCRIPT.get_shape_scale(shape_seed)
 	var sphere_shape := SphereShape3D.new()
-	sphere_shape.radius = 0.37
+	sphere_shape.radius = 0.37 * maxf(shape_scale.x, maxf(shape_scale.y, shape_scale.z))
 	collision.shape = sphere_shape
 	ball.add_child(collision)
 
@@ -4225,10 +4232,10 @@ func _create_saved_yarn(ball_id: String, ball_position: Vector3, ball_rotation: 
 	sphere_mesh.radial_segments = 24
 	sphere_mesh.rings = 16
 	var ball_mesh := MeshInstance3D.new()
+	ball_mesh.name = "YarnSurface"
 	ball_mesh.mesh = sphere_mesh
-	var yarn_material := StandardMaterial3D.new()
-	yarn_material.albedo_color = color
-	yarn_material.roughness = 0.96
+	ball_mesh.scale = shape_scale
+	var yarn_material: Material = YARN_APPEARANCE_SCRIPT.create_material(color)
 	ball_mesh.material_override = yarn_material
 	ball.add_child(ball_mesh)
 
@@ -4239,6 +4246,7 @@ func _create_saved_yarn(ball_id: String, ball_position: Vector3, ball_rotation: 
 	torus.ring_segments = 12
 	torus.rings = 8
 	band.mesh = torus
+	band.scale = shape_scale
 	band.rotation_degrees = Vector3(48.0, 28.0, 16.0)
 	var band_material := StandardMaterial3D.new()
 	band_material.albedo_color = color.darkened(0.12)
