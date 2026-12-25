@@ -1,5 +1,7 @@
 extends SceneTree
 
+const YARN_APPEARANCE_SCRIPT: Script = preload("res://scripts/yarn_appearance.gd")
+
 
 func _initialize() -> void:
 	call_deferred("_run_smoke_tests")
@@ -37,11 +39,22 @@ func _run_smoke_tests() -> void:
 		_fail("The dense yarn pile should reach the upper part of the hangar and use small balls.")
 		return
 	var rendered_instances := 0
+	var yarn_surface_material: ShaderMaterial
 	for pile_child in yarn_pile.get_children():
 		if pile_child is MultiMeshInstance3D:
 			rendered_instances += (pile_child.multimesh as MultiMesh).instance_count
+			if (pile_child.multimesh as MultiMesh).mesh is SphereMesh:
+				yarn_surface_material = pile_child.material_override as ShaderMaterial
 	if rendered_instances != 47100:
 		_fail("The 23,550 yarn balls and their winding should use 47,100 MultiMesh instances.")
+		return
+	if yarn_surface_material == null or yarn_surface_material.shader == null or not bool(yarn_surface_material.get_shader_parameter("use_instance_color")):
+		_fail("The yarn mountain is missing its reusable wool texture shader or per-instance color tint.")
+		return
+	var round_shape: Vector3 = YARN_APPEARANCE_SCRIPT.get_shape_scale(0)
+	var oval_shape: Vector3 = YARN_APPEARANCE_SCRIPT.get_shape_scale(1)
+	if round_shape.is_equal_approx(oval_shape) or minf(oval_shape.x, minf(oval_shape.y, oval_shape.z)) < 0.78 or maxf(oval_shape.x, maxf(oval_shape.y, oval_shape.z)) > 1.22:
+		_fail("Yarn balls should use several stable, varied shapes without extreme stretching.")
 		return
 
 	if int(ProjectSettings.get_setting("display/window/size/mode", 0)) != 3:
@@ -256,6 +269,11 @@ func _run_smoke_tests() -> void:
 	var saved_physics_state: Dictionary = yarn_pile.call("get_save_record")
 	if physics_yarn.size() != 14 or saved_physics_state.get("active_balls", []).size() != 14:
 		_fail("Touching the yarn mountain did not awaken a small, saveable group of physical balls.")
+		return
+	var active_yarn_ball := physics_yarn[0] as RigidBody3D
+	var active_yarn_surface := active_yarn_ball.get_node_or_null("YarnSurface") as MeshInstance3D
+	if active_yarn_surface == null or not (active_yarn_surface.material_override is ShaderMaterial):
+		_fail("A physical yarn ball lost the same wool texture used by the mountain.")
 		return
 	if game.get("active_customer") == null or get_nodes_in_group("customers").size() != 1:
 		_fail("A first cat customer did not arrive in the garden.")
