@@ -236,7 +236,7 @@ func _build_environment() -> void:
 	add_child(sunlight)
 
 	var warm_light := OmniLight3D.new()
-	warm_light.position = Vector3(0.0, 3.65, 0.0)
+	warm_light.position = Vector3(0.2, 3.95, -1.0)
 	warm_light.light_color = Color(1.0, 0.79, 0.58)
 	warm_light.light_energy = 1.3
 	warm_light.omni_range = 11.0
@@ -250,12 +250,25 @@ func _build_workshop() -> void:
 	_add_box(self, "Left wall", Vector3(-9, 2.25, 0), Vector3(0.35, 4.5, 14), Color(0.91, 0.78, 0.72))
 	_add_box(self, "Right wall", Vector3(9, 2.25, 0), Vector3(0.35, 4.5, 14), Color(0.91, 0.78, 0.72))
 	_add_box(self, "Front wall left", Vector3(-5.45, 2.25, 7), Vector3(7.1, 4.5, 0.35), Color(0.94, 0.84, 0.75))
-	_add_box(self, "Front wall right", Vector3(5.45, 2.25, 7), Vector3(7.1, 4.5, 0.35), Color(0.94, 0.84, 0.75))
+	_add_box(self, "Front wall right window-left", Vector3(2.475, 2.25, 7), Vector3(1.05, 4.5, 0.35), Color(0.94, 0.84, 0.75))
+	_add_box(self, "Front wall right window-right", Vector3(8.0, 2.25, 7), Vector3(2.0, 4.5, 0.35), Color(0.94, 0.84, 0.75))
+	_add_box(self, "Front wall right window-sill", Vector3(5.0, 0.35, 7), Vector3(4.0, 0.7, 0.35), Color(0.94, 0.84, 0.75))
+	_add_box(self, "Front wall right window-header", Vector3(5.0, 3.75, 7), Vector3(4.0, 1.5, 0.35), Color(0.94, 0.84, 0.75))
+	_build_garden_showcase_window()
 	_add_box(self, "Front wall above street door", Vector3(0, 4.1, 7), Vector3(3.9, 0.8, 0.35), Color(0.94, 0.84, 0.75))
 	_add_street_door()
 	_add_box(self, "Street door frame left", Vector3(-1.82, 1.65, 7.0), Vector3(0.18, 3.35, 0.38), Color(0.36, 0.22, 0.18))
 	_add_box(self, "Street door frame right", Vector3(1.82, 1.65, 7.0), Vector3(0.18, 3.35, 0.38), Color(0.36, 0.22, 0.18))
 	_add_box(self, "Street door frame top", Vector3(0, 3.46, 7.0), Vector3(3.9, 0.48, 0.38), Color(0.36, 0.22, 0.18))
+	var garden_door_sign := Label3D.new()
+	garden_door_sign.name = "GardenDoorSign"
+	garden_door_sign.text = "САД"
+	garden_door_sign.position = Vector3(0.0, 3.88, 6.72)
+	garden_door_sign.font_size = 48
+	garden_door_sign.outline_size = 8
+	garden_door_sign.modulate = Color(1.0, 0.86, 0.63)
+	garden_door_sign.outline_modulate = Color(0.22, 0.13, 0.10)
+	add_child(garden_door_sign)
 
 	# Opening to the warehouse.
 	_add_box(self, "Back wall left", Vector3(-5.45, 2.25, -7), Vector3(7.1, 4.5, 0.35), Color(0.94, 0.84, 0.75))
@@ -287,6 +300,7 @@ func _build_workshop() -> void:
 			_add_box(self, "Workbench leg", Vector3(x, 0.48, z), Vector3(0.22, 1.0, 0.22), Color(0.34, 0.21, 0.16))
 	_add_box(self, "Pastel work mat", Vector3(0.2, 1.125, -1.0), Vector3(2.0, 0.035, 0.82), Color(0.89, 0.67, 0.66))
 	_build_crochet_lamp()
+	_build_workshop_ceiling_lamp()
 	_build_toy_display_table()
 
 	# Storage shelf pushed against the wall; the front edge acts as the upgrade counter.
@@ -363,16 +377,30 @@ func _add_upgrade_visual_box(parent: Node3D, part_name: String, part_position: V
 func _build_upgrade_visuals() -> void:
 	var waiting := Node3D.new()
 	waiting.name = "WaitingAreaUpgradeVisual"
-	waiting.position = Vector3(-5.6, 0.0, 13.8)
+	waiting.position = Vector3(-5.6, 0.0, 10.2)
+	waiting.rotation.y = PI
 	add_child(waiting)
 	for side in [-1.0, 1.0]:
 		for depth in [-1.0, 1.0]:
 			_add_upgrade_visual_box(waiting, "WaitingPergolaPost", Vector3(side * 1.55, 1.28, depth * 0.82), Vector3(0.13, 2.56, 0.13), Color(0.38, 0.24, 0.17))
 	_add_upgrade_visual_box(waiting, "WaitingPergolaRoof", Vector3(0.0, 2.63, 0.0), Vector3(3.55, 0.18, 2.05), Color(0.48, 0.30, 0.20))
 	_add_upgrade_visual_box(waiting, "WaitingRoofFrontTrim", Vector3(0.0, 2.51, 0.91), Vector3(3.6, 0.13, 0.12), Color(0.76, 0.55, 0.36))
-	_add_upgrade_visual_box(waiting, "WaitingBenchSeat", Vector3(0.0, 0.58, 0.28), Vector3(2.25, 0.18, 0.62), Color(0.48, 0.30, 0.20))
-	_add_upgrade_visual_box(waiting, "WaitingBenchBack", Vector3(0.0, 0.94, 0.56), Vector3(2.25, 0.64, 0.16), Color(0.43, 0.27, 0.19))
-	_add_upgrade_visual_box(waiting, "WaitingBenchCushion", Vector3(0.0, 0.70, 0.24), Vector3(1.95, 0.10, 0.48), Color(0.86, 0.58, 0.64))
+	_add_upgrade_visual_box(waiting, "WaitingSwingSeat", Vector3(0.0, 0.58, 0.28), Vector3(2.25, 0.18, 0.62), Color(0.48, 0.30, 0.20))
+	for rope_x in [-0.82, 0.82]:
+		var swing_rope := MeshInstance3D.new()
+		swing_rope.name = "WaitingSwingRope"
+		var rope_mesh := CylinderMesh.new()
+		rope_mesh.top_radius = 0.022
+		rope_mesh.bottom_radius = 0.022
+		rope_mesh.height = 1.72
+		swing_rope.mesh = rope_mesh
+		swing_rope.position = Vector3(rope_x, 1.62, 0.18)
+		var rope_material := StandardMaterial3D.new()
+		rope_material.albedo_color = Color(0.29, 0.24, 0.20)
+		swing_rope.material_override = rope_material
+		waiting.add_child(swing_rope)
+	_add_upgrade_visual_box(waiting, "WaitingSwingBack", Vector3(0.0, 0.94, 0.56), Vector3(2.25, 0.64, 0.16), Color(0.43, 0.27, 0.19))
+	_add_upgrade_visual_box(waiting, "WaitingSwingCushion", Vector3(0.0, 0.70, 0.24), Vector3(1.95, 0.10, 0.48), Color(0.86, 0.58, 0.64))
 	for cushion_x in [-0.58, 0.58]:
 		var cushion := MeshInstance3D.new()
 		cushion.name = "WaitingPillow"
@@ -412,7 +440,7 @@ func _build_upgrade_visuals() -> void:
 
 	var showcase := Node3D.new()
 	showcase.name = "ShowcaseUpgradeVisual"
-	showcase.position = Vector3(5.0, 1.11, 4.85)
+	showcase.position = Vector3(5.0, 1.11, 5.4)
 	add_child(showcase)
 	var frame_color := Color(0.40, 0.25, 0.17)
 	for side in [-1.0, 1.0]:
@@ -467,10 +495,10 @@ func _build_upgrade_visuals() -> void:
 	var level_two := Node3D.new()
 	level_two.name = "WorkshopLevel2Visual"
 	add_child(level_two)
-	_add_upgrade_visual_box(level_two, "WorkshopStorageCabinet", Vector3(5.85, 0.90, -2.75), Vector3(1.55, 1.75, 0.72), Color(0.54, 0.34, 0.23))
-	_add_upgrade_visual_box(level_two, "WorkshopStorageTop", Vector3(5.85, 1.82, -2.75), Vector3(1.68, 0.12, 0.82), Color(0.72, 0.49, 0.31))
+	_add_upgrade_visual_box(level_two, "WorkshopStorageCabinet", Vector3(5.85, 0.90, -6.05), Vector3(1.55, 1.75, 0.72), Color(0.54, 0.34, 0.23))
+	_add_upgrade_visual_box(level_two, "WorkshopStorageTop", Vector3(5.85, 1.82, -6.05), Vector3(1.68, 0.12, 0.82), Color(0.72, 0.49, 0.31))
 	for bin_index in range(3):
-		_add_upgrade_visual_box(level_two, "WorkshopYarnBin", Vector3(5.35 + float(bin_index) * 0.50, 1.25, -2.30), Vector3(0.42, 0.48, 0.38), [Color(0.88, 0.49, 0.56), Color(0.94, 0.73, 0.42), Color(0.48, 0.70, 0.67)][bin_index]
+		_add_upgrade_visual_box(level_two, "WorkshopYarnBin", Vector3(5.35 + float(bin_index) * 0.50, 1.25, -5.58), Vector3(0.42, 0.48, 0.38), [Color(0.88, 0.49, 0.56), Color(0.94, 0.73, 0.42), Color(0.48, 0.70, 0.67)][bin_index]
 		)
 	for leg_x in [-0.23, 0.23]:
 		_add_upgrade_visual_box(level_two, "WorkshopStoolLeg", Vector3(3.0 + leg_x, 0.38, -1.10), Vector3(0.08, 0.76, 0.08), Color(0.37, 0.25, 0.19))
@@ -481,46 +509,35 @@ func _build_upgrade_visuals() -> void:
 	add_child(level_three)
 	_add_upgrade_visual_box(level_three, "WorkshopPremiumRug", Vector3(0.2, 0.025, -1.0), Vector3(5.8, 0.045, 2.9), Color(0.73, 0.48, 0.49))
 	_add_upgrade_visual_box(level_three, "WorkshopRugInset", Vector3(0.2, 0.052, -1.0), Vector3(5.45, 0.018, 2.55), Color(0.90, 0.72, 0.61))
-	var pendant := Node3D.new()
-	pendant.name = "WorkshopPendantLight"
-	pendant.position = Vector3(2.65, 4.50, -2.1)
-	level_three.add_child(pendant)
-	var pendant_cord := MeshInstance3D.new()
-	pendant_cord.name = "PendantStem"
-	var cord_mesh := CylinderMesh.new()
-	cord_mesh.top_radius = 0.025
-	cord_mesh.bottom_radius = 0.025
-	cord_mesh.height = 0.52
-	pendant_cord.mesh = cord_mesh
-	pendant_cord.position = Vector3(0.0, -0.26, 0.0)
-	var cord_material := StandardMaterial3D.new()
-	cord_material.albedo_color = Color(0.28, 0.24, 0.21)
-	pendant_cord.material_override = cord_material
-	pendant.add_child(pendant_cord)
-	var pendant_shade := MeshInstance3D.new()
-	pendant_shade.name = "PendantShade"
-	var pendant_mesh := CylinderMesh.new()
-	pendant_mesh.top_radius = 0.10
-	pendant_mesh.bottom_radius = 0.30
-	pendant_mesh.height = 0.27
-	pendant_shade.mesh = pendant_mesh
-	pendant_shade.position = Vector3(0.0, -0.66, 0.0)
-	var pendant_material := StandardMaterial3D.new()
-	pendant_material.albedo_color = Color(0.90, 0.69, 0.41)
-	pendant_shade.material_override = pendant_material
-	pendant.add_child(pendant_shade)
-	var pendant_light := OmniLight3D.new()
-	pendant_light.name = "WorkshopPendantGlow"
-	pendant_light.position = Vector3(0.0, -0.70, 0.0)
-	pendant_light.light_color = Color(1.0, 0.75, 0.46)
-	pendant_light.light_energy = 0.8
-	pendant_light.omni_range = 5.0
-	pendant.add_child(pendant_light)
 
 
 func _build_toy_display_table() -> void:
+func _build_garden_showcase_window() -> void:
+	# A clear, non-colliding pane lets garden cats look straight into the showcase.
+	var glass := MeshInstance3D.new()
+	glass.name = "GardenShowcaseWindow"
+	var glass_mesh := BoxMesh.new()
+	glass_mesh.size = Vector3(3.78, 2.18, 0.045)
+	glass.mesh = glass_mesh
+	glass.position = Vector3(5.0, 1.90, 7.0)
+	var glass_material := StandardMaterial3D.new()
+	glass_material.albedo_color = Color(0.66, 0.84, 0.88, 0.22)
+	glass_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass_material.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	glass_material.metallic = 0.12
+	glass_material.roughness = 0.18
+	glass.material_override = glass_material
+	add_child(glass)
+	var frame_color := Color(0.38, 0.23, 0.16)
+	for face_z in [6.79, 7.21]:
+		_add_upgrade_visual_box(self, "GardenShowcaseWindowFrame", Vector3(3.0, 1.90, face_z), Vector3(0.13, 2.32, 0.10), frame_color)
+		_add_upgrade_visual_box(self, "GardenShowcaseWindowFrame", Vector3(7.0, 1.90, face_z), Vector3(0.13, 2.32, 0.10), frame_color)
+		_add_upgrade_visual_box(self, "GardenShowcaseWindowFrame", Vector3(5.0, 3.045, face_z), Vector3(4.0, 0.13, 0.10), frame_color)
+		_add_upgrade_visual_box(self, "GardenShowcaseWindowFrame", Vector3(5.0, 0.755, face_z), Vector3(4.0, 0.13, 0.10), frame_color)
+
+
 	# To the left of the garden door when viewed from the knitting workbench.
-	var table_center := Vector3(5.0, 1.0, 4.85)
+	var table_center := Vector3(5.0, 1.0, 5.4)
 	_add_box(self, "FinishedToyDisplayTable", table_center, Vector3(3.6, 0.20, 2.6), Color(0.70, 0.48, 0.32))
 	for leg_x in [-1.55, 1.55]:
 		for leg_z in [-1.05, 1.05]:
@@ -574,7 +591,7 @@ func _build_crochet_lamp() -> void:
 	lamp.add_child(base)
 
 	_add_lamp_arm(lamp, "LampLowerArm", Vector3(0.0, 0.07, 0.0), Vector3(0.08, 0.38, -0.015), 0.029, metal_material)
-	_add_lamp_arm(lamp, "LampUpperArm", Vector3(0.08, 0.38, -0.015), Vector3(0.30, 0.70, -0.035), 0.024, metal_material)
+	_add_lamp_arm(lamp, "LampUpperArm", Vector3(0.08, 0.38, -0.015), Vector3(1.24, 0.86, -0.035), 0.027, metal_material)
 	for joint_data in [
 		{"name": "LampBaseJoint", "position": Vector3(0.08, 0.38, -0.015), "radius": 0.062},
 		{"name": "LampHeadJoint", "position": Vector3(0.30, 0.70, -0.035), "radius": 0.052}
@@ -588,7 +605,7 @@ func _build_crochet_lamp() -> void:
 		joint.material_override = metal_material
 		lamp.add_child(joint)
 
-	var shade_position := Vector3(0.30, 0.78, -0.035)
+	var shade_position := Vector3(1.24, 0.94, -0.035)
 	var shade := MeshInstance3D.new()
 	shade.name = "LampShade"
 	var shade_mesh := CylinderMesh.new()
@@ -659,6 +676,62 @@ func _build_crochet_lamp() -> void:
 	switch.material_override = switch_material
 	lamp.add_child(switch)
 	lamp.visible = false
+
+
+func _add_lamp_arm
+func _build_workshop_ceiling_lamp() -> void:
+	var fixture := Node3D.new()
+	fixture.name = "WorkshopCeilingLamp"
+	fixture.position = Vector3(0.2, 4.43, -1.0)
+	add_child(fixture)
+	var base := MeshInstance3D.new()
+	base.name = "CeilingLampMount"
+	var mount_mesh := CylinderMesh.new()
+	mount_mesh.top_radius = 0.19
+	mount_mesh.bottom_radius = 0.19
+	mount_mesh.height = 0.055
+	base.mesh = mount_mesh
+	base.position.y = 0.015
+	var trim_material := StandardMaterial3D.new()
+	trim_material.albedo_color = Color(0.34, 0.29, 0.25)
+	trim_material.metallic = 0.35
+	base.material_override = trim_material
+	fixture.add_child(base)
+	var shade := MeshInstance3D.new()
+	shade.name = "CeilingLampShade"
+	var shade_mesh := CylinderMesh.new()
+	shade_mesh.top_radius = 0.15
+	shade_mesh.bottom_radius = 0.34
+	shade_mesh.height = 0.16
+	shade.mesh = shade_mesh
+	shade.position.y = -0.10
+	var shade_material := StandardMaterial3D.new()
+	shade_material.albedo_color = Color(0.82, 0.67, 0.48)
+	shade_material.roughness = 0.55
+	shade.material_override = shade_material
+	fixture.add_child(shade)
+	var diffuser := MeshInstance3D.new()
+	diffuser.name = "CeilingLampDiffuser"
+	var diffuser_mesh := CylinderMesh.new()
+	diffuser_mesh.top_radius = 0.27
+	diffuser_mesh.bottom_radius = 0.27
+	diffuser_mesh.height = 0.025
+	diffuser.mesh = diffuser_mesh
+	diffuser.position.y = -0.19
+	var diffuser_material := StandardMaterial3D.new()
+	diffuser_material.albedo_color = Color(1.0, 0.88, 0.66)
+	diffuser_material.emission_enabled = true
+	diffuser_material.emission = Color(1.0, 0.72, 0.42)
+	diffuser_material.emission_energy_multiplier = 0.55
+	diffuser.material_override = diffuser_material
+	fixture.add_child(diffuser)
+	var glow := OmniLight3D.new()
+	glow.name = "WorkshopCeilingGlow"
+	glow.position.y = -0.28
+	glow.light_color = Color(1.0, 0.78, 0.55)
+	glow.light_energy = 0.85
+	glow.omni_range = 5.8
+	fixture.add_child(glow)
 
 
 func _add_lamp_arm(parent: Node3D, part_name: String, start: Vector3, finish: Vector3, radius: float, material: Material) -> void:
@@ -787,7 +860,7 @@ func _build_warehouse() -> void:
 	# Close the hangar entrance wall around the existing doorway. The center stays open for the hinged door.
 	_add_box(self, "Warehouse front wall left", Vector3(-6.225, 3.7, -7.35), Vector3(8.55, 7.4, 0.35), Color(0.66, 0.65, 0.61))
 	_add_box(self, "Warehouse front wall right", Vector3(6.225, 3.7, -7.35), Vector3(8.55, 7.4, 0.35), Color(0.66, 0.65, 0.61))
-	_add_box(self, "Warehouse front lintel", Vector3(0, 6.95, -7.35), Vector3(3.9, 0.9, 0.35), Color(0.66, 0.65, 0.61))
+	_add_box(self, "Warehouse front lintel", Vector3(0, 6.98, -7.35), Vector3(3.9, 0.70, 0.35), Color(0.66, 0.65, 0.61))
 	# Solid wall strip connects the door lintel to the upper window sill.
 	_add_box(self, "WarehouseDoorWallInfill", Vector3(0, 4.125, -7.35), Vector3(3.9, 0.85, 0.35), Color(0.66, 0.65, 0.61))
 	# Upper wall infill with a window above the hangar door.
@@ -900,7 +973,7 @@ func _add_street_door() -> void:
 
 func _build_street() -> void:
 	# A small, enclosed street outside the workshop. Collision walls keep the player in the level.
-	_add_box(self, "Street ground", Vector3(0, -0.22, 24.3), Vector3(34, 0.44, 34.6), Color(0.76, 0.70, 0.61))
+	_add_box(self, "Street ground", Vector3(0, -0.22, 24.3), Vector3(34, 0.44, 34.6), Color(0.34, 0.52, 0.31))
 	_add_box(self, "Street walking path", Vector3(0, 0.015, 24.0), Vector3(5.2, 0.035, 33.5), Color(0.61, 0.62, 0.59))
 	_add_box(self, "Left path curb", Vector3(-2.75, 0.055, 24.0), Vector3(0.16, 0.11, 33.5), Color(0.87, 0.82, 0.71))
 	_add_box(self, "Right path curb", Vector3(2.75, 0.055, 24.0), Vector3(0.16, 0.11, 33.5), Color(0.87, 0.82, 0.71))
