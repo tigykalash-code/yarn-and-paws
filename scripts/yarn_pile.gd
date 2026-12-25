@@ -17,7 +17,8 @@ var current_ball_positions: Array[Vector3] = []
 var target_ball_positions: Array[Vector3] = []
 var active_shifts: Dictionary = {}
 var yarn_multimesh: MultiMesh
-var walkable_collision: CollisionShape3D
+var walkable_body: StaticBody3D
+var ball_collision_shapes: Array[CollisionShape3D] = []
 
 
 func configure(owner: Node, positions: Array[Vector3], colors: Array[Color], restore_indices: Array = [], _legacy_physics_balls: Array = [], restore_slots: Array = []) -> void:
@@ -118,77 +119,25 @@ func _pack_remaining_balls() -> void:
 
 
 func _create_walkable_surface() -> void:
-	var walkable_body := StaticBody3D.new()
-	walkable_body.name = "YarnPileWalkableSurface"
-	# Layer 4 is reserved for player movement; the interaction ray uses layers 1 and 2.
+	walkable_body = StaticBody3D.new()
+	walkable_body.name = "YarnPileBallCollisions"
+	# Each visible yarn ball gets its own real spherical collision on the player layer.
+	# Empty slots have no collider, so the player can step down through a cleared area.
 	walkable_body.collision_layer = 4
 	walkable_body.collision_mask = 0
-	var collision := CollisionShape3D.new()
-	collision.name = "CollisionShape3D"
-	walkable_body.add_child(collision)
 	add_child(walkable_body)
-	walkable_collision = collision
-	_rebuild_walkable_surface()
 
-
-func _rebuild_walkable_surface() -> void:
-	if walkable_collision == null or ball_positions.is_empty():
-		return
-	var min_x := 100.0
-	var max_x := -100.0
-	var min_z := 100.0
-	var max_z := -100.0
-	for point in ball_positions:
-		min_x = minf(min_x, point.x)
-		max_x = maxf(max_x, point.x)
-		min_z = minf(min_z, point.z)
-		max_z = maxf(max_z, point.z)
-	min_x -= 0.20
-	max_x += 0.20
-	min_z -= 0.20
-	max_z += 0.20
-
-	const COLUMNS: int = 43
-	const ROWS: int = 35
-	var vertices := PackedVector3Array()
-	var indices := PackedInt32Array()
-	for row in range(ROWS):
-		var z := lerpf(min_z, max_z, float(row) / float(ROWS - 1))
-		for column in range(COLUMNS):
-			var x := lerpf(min_x, max_x, float(column) / float(COLUMNS - 1))
-			vertices.append(Vector3(x, _sample_top_height(x, z), z))
-	for row in range(ROWS - 1):
-		for column in range(COLUMNS - 1):
-			var a := row * COLUMNS + column
-			var b := a + 1
-			var c := a + COLUMNS
-			var d := c + 1
-			indices.append_array(PackedInt32Array([a, c, b, b, c, d]))
-
-	var arrays: Array = []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = vertices
-	arrays[Mesh.ARRAY_INDEX] = indices
-	var surface_mesh := ArrayMesh.new()
-	surface_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	walkable_collision.shape = surface_mesh.create_trimesh_shape()
-
-
-func _sample_top_height(x: float, z: float) -> float:
-	var highest := 0.02
-	var radius_squared := BALL_RADIUS * BALL_RADIUS
-	for slot_index in range(slot_occupants.size()):
-		var ball_id := slot_occupants[slot_index]
-		if ball_id < 0:
-			continue
-		var center := ball_positions[slot_index]
-		var dx := x - center.x
-		var dz := z - center.z
-		var horizontal_squared := dx * dx + dz * dz
-		if horizontal_squared <= radius_squared:
-			var top := center.y + sqrt(maxf(0.0, radius_squared - horizontal_squared))
-			highest = maxf(highest, top)
-	return highest
+	ball_collision_shapes.resize(ball_positions.size())
+	for ball_id in range(ball_positions.size()):
+		var collision := CollisionShape3D.new()
+		collision.name = "YarnBallCollision_%04d" % ball_id
+		var sphere := SphereShape3D.new()
+		sphere.radius = BALL_RADIUS
+		collision.shape = sphere
+		collision.position = current_ball_positions[ball_id]
+		collision.disabled = collected_indices.has(ball_id)
+		walkable_body.add_child(collision)
+		ball_collision_shapes[ball_id] = collision
 
 
 func _process(delta: float) -> void:
@@ -198,7 +147,7 @@ func _process(delta: float) -> void:
 	for raw_ball_id in active_shifts.keys():
 		var ball_id := int(raw_ball_id)
 		var next_position := current_ball_positions[ball_id].lerp(target_ball_positions[ball_id], blend)
-		if next_position.distance_squared_to(target_ball_positions[ball_id]) < 0.0009:
+			if next_position.distance_squared_to(target_ball_positions[ball_id]) < 0.0009:
 			next_position = target_ball_positions[ball_id]
 			active_shifts.erase(ball_id)
 		current_ball_positions[ball_id] = next_position
@@ -209,12 +158,21 @@ func _set_instance_position(ball_id: int, position: Vector3) -> void:
 	if yarn_multimesh == null or ball_id < 0 or ball_id >= ball_positions.size():
 		return
 	yarn_multimesh.set_instance_transform(ball_id, Transform3D(Basis.IDENTITY, position))
+	if ball_id < ball_collision_shapes.size():
+		var collision := ball_collision_shapes[ball_id]
+		if collision != null and is_instance_valid(collision):
+			collision.set_deferred("disabled", false)
+			collision.set_deferred("position", position)
 
 
 func _hide_instance(ball_id: int) -> void:
 	if yarn_multimesh == null or ball_id < 0 or ball_id >= ball_positions.size():
 		return
 	yarn_multimesh.set_instance_transform(ball_id, Transform3D(Basis().scaled(Vector3.ZERO), Vector3(0.0, -100.0, 0.0)))
+	if ball_id < ball_collision_shapes.size():
+		var collision := ball_collision_shapes[ball_id]
+		if collision != null and is_instance_valid(collision):
+			collision.set_deferred("disabled", true)
 
 
 func _find_slot_for_ball(ball_id: int) -> int:
@@ -308,7 +266,6 @@ func _collect_ball_id(ball_id: int) -> String:
 	slot_occupants[slot_index] = -1
 	_hide_instance(ball_id)
 	_compact_vacancy(slot_index)
-	# Keep the original mound envelope as a stable walking surface while the visible balls compact.
 	shop_owner.call("_on_yarn_collected", ball_colors[ball_id])
 	shop_owner.call_deferred("_save_game")
 	return "Моток пряжи добавлен в инвентарь! Соседние клубки сдвинулись на его место."

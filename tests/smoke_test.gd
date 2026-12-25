@@ -371,12 +371,20 @@ func _run_smoke_tests() -> void:
 		_fail("New Game did not create exactly one active MultiMesh yarn pile.")
 		return
 	yarn_pile = active_piles[0] as Area3D
-	var walkable_surface := yarn_pile.get_node_or_null("YarnPileWalkableSurface") as StaticBody3D
-	var walkable_shape := walkable_surface.get_node_or_null("CollisionShape3D") as CollisionShape3D if walkable_surface != null else null
+	var ball_collision_body := yarn_pile.get_node_or_null("YarnPileBallCollisions") as StaticBody3D
+	var ball_collision_shapes: Array = yarn_pile.get("ball_collision_shapes")
 	var initial_save_state: Dictionary = yarn_pile.call("get_save_record")
-	if walkable_surface == null or walkable_shape == null or walkable_shape.shape == null or walkable_surface.collision_layer != 4:
-		_fail("The yarn pile is missing its invisible walkable collision surface.")
+	if ball_collision_body == null or ball_collision_body.collision_layer != 4 or ball_collision_shapes.size() != 619:
+		_fail("Each visible yarn ball must have an individual walking collision.")
 		return
+	for ball_id in range(ball_collision_shapes.size()):
+		var ball_collision := ball_collision_shapes[ball_id] as CollisionShape3D
+		if ball_collision == null or not (ball_collision.shape is SphereShape3D) or not is_equal_approx((ball_collision.shape as SphereShape3D).radius, 0.37) or ball_collision.disabled:
+			_fail("An existing yarn ball is missing its correctly sized spherical collision.")
+			return
+		if ball_collision.position.distance_to(yarn_pile.get("current_ball_positions")[ball_id]) > 0.001:
+			_fail("Yarn ball collision does not follow its visible ball position.")
+			return
 	if get_nodes_in_group("yarn_physics_balls").size() != 0:
 		_fail("Yarn balls should not use active rigid-body simulation in the new pile design.")
 		return
@@ -498,9 +506,17 @@ func _run_smoke_tests() -> void:
 	print("SMOKE_STAGE: before_yarn_collection")
 	for yarn_index in [1, 0, 2]:
 		var collect_result := str(yarn_pile.call("collect_yarn_index", yarn_index))
-		if yarn_index == 1 and int(yarn_pile.call("_find_slot_for_ball", 2)) != first_slot_for_ball_one:
-			_fail("Picking one yarn ball did not move its neighbouring ball into the freed slot.")
-			return
+		if yarn_index == 1:
+			var removed_collision := ball_collision_shapes[1] as CollisionShape3D
+			if not removed_collision.disabled:
+				_fail("Picking a yarn ball did not remove its collision from the pile.")
+				return
+			if int(yarn_pile.call("_find_slot_for_ball", 2)) != first_slot_for_ball_one:
+				_fail("Picking one yarn ball did not move its neighbouring ball into the freed slot.")
+				return
+			if (yarn_pile.get("target_ball_positions") as Array)[2] != (yarn_pile.get("ball_positions") as Array)[first_slot_for_ball_one]:
+				_fail("The moved yarn ball did not target the newly opened slot.")
+				return
 		if not collect_result.contains("добавлен"):
 			_fail("The optimized yarn pile did not allow individual yarn pickup.")
 			return
@@ -689,7 +705,8 @@ func _run_smoke_tests() -> void:
 		_fail("Remaining yarn count did not restore correctly.")
 		return
 	var restored_pile := get_nodes_in_group("yarn_pile")[0] as Area3D
-	if restored_pile == null or int(restored_pile.call("get_remaining_count")) != 616 or restored_pile.get("slot_occupants") != saved_yarn_slot_layout:
+	var restored_collisions: Array = restored_pile.get("ball_collision_shapes") if restored_pile != null else []
+	if restored_pile == null or int(restored_pile.call("get_remaining_count")) != 616 or restored_pile.get("slot_occupants") != saved_yarn_slot_layout or restored_collisions.size() != 619:
 		_fail("The yarn mound did not preserve the three collected balls and compacted layout through save/load.")
 		return
 	if game.get("crafted_toys").size() != 1:
@@ -1062,7 +1079,7 @@ func _run_smoke_tests() -> void:
 	if FileAccess.file_exists("user://yarn_and_paws_save.json"):
 		DirAccess.remove_absolute(save_path)
 	print("SMOKE_STAGE: complete")
-	print("Yarn & Paws smoke tests passed: 619 identical yarn balls, color variation, visual compaction, walkable mound collision, legacy save migration, pickup/save of yarn, crafting, sales, upgrades, doors, and save/load.")
+	print("Yarn & Paws smoke tests passed: 619 identical yarn balls, individual spherical walk collisions, cleared-space collision removal, visual compaction, legacy save migration, pickup/save of yarn, crafting, sales, upgrades, doors, and save/load.")
 	quit(0)
 
 
