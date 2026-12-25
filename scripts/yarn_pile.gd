@@ -168,6 +168,7 @@ func _set_instance_position(ball_id: int, position: Vector3) -> void:
 		_hide_instance(ball_id)
 		return
 	yarn_multimesh.set_instance_transform(ball_id, Transform3D(Basis.IDENTITY, position))
+	yarn_multimesh.set_instance_color(ball_id, ball_colors[ball_id])
 	if ball_id < ball_collision_shapes.size():
 		var collision := ball_collision_shapes[ball_id]
 		if collision != null and is_instance_valid(collision):
@@ -178,18 +179,13 @@ func _set_instance_position(ball_id: int, position: Vector3) -> void:
 func _hide_instance(ball_id: int) -> void:
 	if yarn_multimesh == null or ball_id < 0 or ball_id >= ball_positions.size():
 		return
-	# A zero-scale MultiMesh transform can be normalized back to identity by Godot.
-	# Keep the normal sphere basis and move the hidden ball safely below the pile instead.
-	yarn_multimesh.set_instance_transform(ball_id, Transform3D(Basis.IDENTITY, Vector3(0.0, -100.0, 0.0)))
-	if OS.has_environment("YARN_AND_PAWS_SMOKE_TEST"):
-		var visual_node := get_node_or_null("YarnPileVisual") as MultiMeshInstance3D
-		var visual_multi: MultiMesh = visual_node.multimesh if visual_node != null else null
-		print("HIDE_DEBUG: id=", ball_id, " internal_multi=", yarn_multimesh.get_instance_id(), " visual_multi=", visual_multi.get_instance_id() if visual_multi != null else -1, " internal_transform=", yarn_multimesh.get_instance_transform(ball_id), " visual_transform=", visual_multi.get_instance_transform(ball_id) if visual_multi != null else Transform3D.IDENTITY)
+	# The yarn shader discards instances with alpha zero, hiding this ball reliably
+	# without changing its transform or disturbing the neighboring balls.
+	yarn_multimesh.set_instance_color(ball_id, Color(0.0, 0.0, 0.0, 0.0))
 	if ball_id < ball_collision_shapes.size():
 		var collision := ball_collision_shapes[ball_id]
 		if collision != null and is_instance_valid(collision):
 			collision.disabled = true
-
 
 func _find_slot_for_ball(ball_id: int) -> int:
 	for slot_index in range(slot_occupants.size()):

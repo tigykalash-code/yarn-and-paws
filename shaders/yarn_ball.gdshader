@@ -5,6 +5,9 @@ uniform vec4 yarn_tint : source_color = vec4(1.0);
 uniform bool use_instance_color = false;
 
 void fragment() {
+	if (use_instance_color && COLOR.a < 0.5) {
+		discard;
+	}
 	vec2 uv = UV;
 
 	// Three softly wavering wraps create a hand-wound cartoon yarn-ball pattern.

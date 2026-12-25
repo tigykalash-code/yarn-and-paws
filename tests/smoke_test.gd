@@ -62,12 +62,6 @@ func _run_smoke_tests() -> void:
 		_fail("The yarn mountain MultiMesh is missing.")
 		return
 	var first_yarn_basis := yarn_multimesh.get_instance_transform(0).basis
-	var multimesh_probe := MultiMesh.new()
-	multimesh_probe.transform_format = MultiMesh.TRANSFORM_3D
-	multimesh_probe.mesh = SphereMesh.new()
-	multimesh_probe.instance_count = 1
-	multimesh_probe.set_instance_transform(0, Transform3D(Basis.IDENTITY, Vector3(0.0, -100.0, 0.0)))
-	print("MULTIMESH_PROBE: instance_count=", multimesh_probe.instance_count, " visible_count=", multimesh_probe.visible_instance_count, " transform=", multimesh_probe.get_instance_transform(0))
 	for yarn_index in range(1, rendered_instances):
 		if not yarn_multimesh.get_instance_transform(yarn_index).basis.is_equal_approx(first_yarn_basis):
 			_fail("Every yarn ball in the mountain must have the same size and orientation.")
@@ -86,6 +80,9 @@ func _run_smoke_tests() -> void:
 		return
 	if not yarn_shader_code.contains("wrap_a") or not yarn_shader_code.contains("wrap_b") or not yarn_shader_code.contains("wrap_c") or not yarn_shader_code.contains("fiber_glint"):
 		_fail("The cartoon yarn surface should have three crossed winding paths and fine fiber highlights.")
+		return
+	if not yarn_shader_code.contains("COLOR.a < 0.5") or not yarn_shader_code.contains("discard;"):
+		_fail("The yarn shader must hide collected MultiMesh instances through their per-instance alpha.")
 		return
 	var upgrade_spool := game.get_node("WorkshopLevel1Visual/WorkshopToolSpool") as MeshInstance3D
 	if upgrade_spool == null or not (upgrade_spool.material_override is ShaderMaterial) or (upgrade_spool.material_override as ShaderMaterial).shader != yarn_surface_material.shader:
@@ -518,8 +515,8 @@ func _run_smoke_tests() -> void:
 		_fail("The optimized yarn pile did not allow individual yarn pickup.")
 		return
 	var removed_collision := ball_collision_shapes[1] as CollisionShape3D
-	if not removed_collision.disabled:
-		_fail("Picking a yarn ball did not remove its collision from the pile.")
+	if not removed_collision.disabled or yarn_multimesh.get_instance_color(1).a > 0.01:
+		_fail("Picking a yarn ball did not hide its visual instance and remove its collision.")
 		return
 	if int(yarn_pile.call("_find_slot_for_ball", 2)) != first_slot_for_ball_one:
 		_fail("Picking one yarn ball did not move its neighbouring ball into the freed slot.")
@@ -540,15 +537,11 @@ func _run_smoke_tests() -> void:
 		return
 	yarn_pile.call("_process", 0.25)
 	await process_frame
-	var active_yarn_visual := yarn_pile.get_node("YarnPileVisual") as MultiMeshInstance3D
-	var pile_multi := yarn_pile.get("yarn_multimesh") as MultiMesh
-	var removed_transform := active_yarn_visual.multimesh.get_instance_transform(2)
-	var internal_transform := pile_multi.get_instance_transform(2)
 	var moving_ball_is_collected := bool(yarn_pile.call("is_collected", 2))
 	var moving_ball_collision_disabled := (ball_collision_shapes[2] as CollisionShape3D).disabled
 	var moving_ball_shift_active := (yarn_pile.get("active_shifts") as Dictionary).has(2)
-	print("MOVING_PICKUP_DEBUG: collected=", moving_ball_is_collected, " collision_disabled=", moving_ball_collision_disabled, " shift_active=", moving_ball_shift_active, " visual_multi_id=", active_yarn_visual.multimesh.get_instance_id(), " internal_multi_id=", pile_multi.get_instance_id(), " visual_origin=", removed_transform.origin, " internal_origin=", internal_transform.origin)
-	if not moving_ball_is_collected or not moving_ball_collision_disabled or moving_ball_shift_active or removed_transform.origin.y > -99.0:
+	var moving_ball_is_transparent := yarn_multimesh.get_instance_color(2).a < 0.01
+	if not moving_ball_is_collected or not moving_ball_collision_disabled or moving_ball_shift_active or not moving_ball_is_transparent:
 		_fail("A collected yarn ball reappeared or regained collision after its compaction animation advanced.")
 		return
 	var third_collect_result := str(yarn_pile.call("collect_yarn_index", 0))
