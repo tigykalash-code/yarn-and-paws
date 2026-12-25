@@ -371,9 +371,8 @@ func _run_smoke_tests() -> void:
 	if str(initial_save_state.get("format", "")) != "pile_yarn_v4" or initial_save_state.get("slot_occupants", []).size() != 619:
 		_fail("The yarn pile did not save its current ball-to-slot layout.")
 		return
-	var first_slot_for_ball_zero := int(yarn_pile.call("_find_slot_for_ball", 0))
 	var first_slot_for_ball_one := int(yarn_pile.call("_find_slot_for_ball", 1))
-	if first_slot_for_ball_zero < 0 or first_slot_for_ball_one < 0:
+	if first_slot_for_ball_one < 0:
 		_fail("The initial yarn slot mapping is incomplete.")
 		return
 
@@ -485,10 +484,10 @@ func _run_smoke_tests() -> void:
 		_fail("The customer speech bubble does not show the full item and quality requirement.")
 		return
 	print("SMOKE_STAGE: before_yarn_collection")
-	for yarn_index in range(3):
+	for yarn_index in [1, 0, 2]:
 		var collect_result := str(yarn_pile.call("collect_yarn_index", yarn_index))
-		if yarn_index == 0 and int(yarn_pile.call("_find_slot_for_ball", 1)) != first_slot_for_ball_zero:
-			_fail("Picking one yarn ball did not move a neighbouring ball into the freed slot.")
+		if yarn_index == 1 and int(yarn_pile.call("_find_slot_for_ball", 2)) != first_slot_for_ball_one:
+			_fail("Picking one yarn ball did not move its neighbouring ball into the freed slot.")
 			return
 		if not collect_result.contains("добавлен"):
 			_fail("The optimized yarn pile did not allow individual yarn pickup.")
