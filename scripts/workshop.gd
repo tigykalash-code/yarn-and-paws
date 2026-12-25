@@ -1257,6 +1257,9 @@ func _spawn_yarn_mountain(collected_indices: Array = [], active_physics_balls: A
 		positions.append(mountain_center + Vector3(column_position.x, 0.37 + float(column_layers + 1) * 0.54, column_position.y) + cap_offset)
 		added_core_balls += 1
 
+	assert(added_outer_balls == 159, "The raised outer skirt should contain 159 balls.")
+	assert(added_core_balls == 171, "The upper mound layers should contain 171 balls.")
+
 	# Fill the triangular gaps between neighboring columns with an interleaved layer.
 	# This keeps the silhouette rounded instead of leaving deep holes between yarn balls.
 	var core_layers_by_key: Dictionary = {}
