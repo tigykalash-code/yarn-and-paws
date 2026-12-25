@@ -534,11 +534,13 @@ func _run_smoke_tests() -> void:
 		return
 	yarn_pile.call("_process", 0.25)
 	var active_yarn_visual := yarn_pile.get_node("YarnPileVisual") as MultiMeshInstance3D
+	var pile_multi := yarn_pile.get("yarn_multimesh") as MultiMesh
 	var removed_transform := active_yarn_visual.multimesh.get_instance_transform(2)
+	var internal_transform := pile_multi.get_instance_transform(2)
 	var moving_ball_is_collected := bool(yarn_pile.call("is_collected", 2))
 	var moving_ball_collision_disabled := (ball_collision_shapes[2] as CollisionShape3D).disabled
 	var moving_ball_shift_active := (yarn_pile.get("active_shifts") as Dictionary).has(2)
-	print("MOVING_PICKUP_DEBUG: collected=", moving_ball_is_collected, " collision_disabled=", moving_ball_collision_disabled, " shift_active=", moving_ball_shift_active, " visual_origin=", removed_transform.origin, " visual_basis=", removed_transform.basis)
+	print("MOVING_PICKUP_DEBUG: collected=", moving_ball_is_collected, " collision_disabled=", moving_ball_collision_disabled, " shift_active=", moving_ball_shift_active, " visual_multi_id=", active_yarn_visual.multimesh.get_instance_id(), " internal_multi_id=", pile_multi.get_instance_id(), " visual_origin=", removed_transform.origin, " internal_origin=", internal_transform.origin)
 	if not moving_ball_is_collected or not moving_ball_collision_disabled or moving_ball_shift_active or removed_transform.origin.y > -99.0:
 		_fail("A collected yarn ball reappeared or regained collision after its compaction animation advanced.")
 		return
