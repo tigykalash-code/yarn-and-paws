@@ -500,7 +500,7 @@ func _build_upgrade_visuals() -> void:
 	level_two.name = "WorkshopLevel2Visual"
 	add_child(level_two)
 	_add_upgrade_visual_box(level_two, "WorkshopStorageCabinet", Vector3(5.85, 0.90, -6.43), Vector3(1.55, 1.75, 0.72), Color(0.54, 0.34, 0.23))
-	_add_upgrade_visual_box(level_two, "WorkshopStorageTop", Vector3(5.85, 1.82, -6.43), Vector3(1.68, 0.12, 0.82), Color(0.72, 0.49, 0.31))
+	_add_upgrade_visual_box(level_two, "WorkshopStorageTop", Vector3(5.85, 1.82, -6.43), Vector3(1.68, 0.12, 0.74), Color(0.72, 0.49, 0.31))
 	for bin_index in range(3):
 		_add_upgrade_visual_box(level_two, "WorkshopYarnBin", Vector3(5.35 + float(bin_index) * 0.50, 1.25, -5.96), Vector3(0.42, 0.48, 0.38), [Color(0.88, 0.49, 0.56), Color(0.94, 0.73, 0.42), Color(0.48, 0.70, 0.67)][bin_index]
 		)
