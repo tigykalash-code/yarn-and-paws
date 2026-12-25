@@ -33,6 +33,8 @@ func _ready() -> void:
 	if capsule != null:
 		collision_shape.shape = capsule.duplicate()
 	interaction_ray.add_exception(self)
+	# Collision layer 4 is the invisible, walkable surface of the yarn mountain.
+	collision_mask = collision_mask | 4
 	_create_first_person_crochet_hook()
 
 

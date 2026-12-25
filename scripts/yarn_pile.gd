@@ -1,21 +1,25 @@
 extends Area3D
 
-const YARN_BALL_SCRIPT: Script = preload("res://scripts/yarn_ball.gd")
 const YARN_APPEARANCE_SCRIPT: Script = preload("res://scripts/yarn_appearance.gd")
-const MAX_ACTIVE_PHYSICS_BALLS: int = 36
-const WAKE_RADIUS: float = 4.6
-var wake_cooldown: float = 0.0
+const BALL_RADIUS: float = 0.37
+const COMPACTION_NEIGHBOR_DISTANCE: float = 0.90
+const MAX_COMPACTION_STEPS: int = 14
 
 var shop_owner: Node
+# Fixed positions are the invisible slots occupied by the visible balls.
 var ball_positions: Array[Vector3] = []
+# Color and identity belong to the ball, not its current slot.
 var ball_colors: Array[Color] = []
 var collected_indices: Dictionary = {}
-var active_physics_balls: Dictionary = {}
+var slot_occupants: Array[int] = []
+var current_ball_positions: Array[Vector3] = []
+var target_ball_positions: Array[Vector3] = []
+var active_shifts: Dictionary = {}
 var yarn_multimesh: MultiMesh
-var ball_radius: float = 0.37
+var walkable_collision: CollisionShape3D
 
 
-func configure(owner: Node, positions: Array[Vector3], colors: Array[Color], restore_indices: Array = [], restore_physics_balls: Array = []) -> void:
+func configure(owner: Node, positions: Array[Vector3], colors: Array[Color], restore_indices: Array = [], _legacy_physics_balls: Array = [], restore_slots: Array = []) -> void:
 	shop_owner = owner
 	ball_positions = positions
 	ball_colors = colors
@@ -23,46 +27,24 @@ func configure(owner: Node, positions: Array[Vector3], colors: Array[Color], res
 	collision_mask = 1
 	monitoring = true
 	monitorable = true
+
 	var hit_shape := CollisionShape3D.new()
 	hit_shape.name = "YarnPileInteractionShape"
 	var hit_box := BoxShape3D.new()
-	hit_box.size = Vector3(7.5, 4.5, 5.8)
+	hit_box.size = Vector3(10.8, 5.7, 8.8)
 	hit_shape.shape = hit_box
-	hit_shape.position = Vector3(0.0, 1.82, -20.2)
+	hit_shape.position = Vector3(0.0, 2.5, -20.2)
 	add_child(hit_shape)
-	body_entered.connect(_on_body_entered)
+
 	var yarn_mesh := SphereMesh.new()
-	yarn_mesh.radius = ball_radius
-	yarn_mesh.height = ball_radius * 2.0
-	yarn_mesh.radial_segments = 16
-	yarn_mesh.rings = 12
+	yarn_mesh.radius = BALL_RADIUS
+	yarn_mesh.height = BALL_RADIUS * 2.0
+	yarn_mesh.radial_segments = 20
+	yarn_mesh.rings = 14
 	var yarn_material: Material = YARN_APPEARANCE_SCRIPT.create_material(Color.WHITE, true)
 	yarn_multimesh = _make_multimesh(yarn_mesh, yarn_material)
-	for raw_index in restore_indices:
-		var index := int(raw_index)
-		if index >= 0 and index < ball_positions.size():
-			collected_indices[index] = true
-			_hide_instance(index)
-	for raw_ball in restore_physics_balls:
-		if raw_ball is Dictionary:
-			var saved_index := int(raw_ball.get("index", -1))
-			if saved_index >= 0 and saved_index < ball_positions.size() and not collected_indices.has(saved_index):
-				_spawn_physics_ball(saved_index, Vector3.ZERO, raw_ball)
-
-
-func _physics_process(delta: float) -> void:
-	if shop_owner == null or not is_instance_valid(shop_owner):
-		return
-	var player_node := shop_owner.get("player") as Node3D
-	if player_node == null or not is_instance_valid(player_node):
-		return
-	wake_cooldown = maxf(0.0, wake_cooldown - delta)
-	var pile_center := to_global(Vector3(0.0, 1.65, -20.2))
-	if player_node.global_position.distance_squared_to(pile_center) > 6.0 * 6.0:
-		return
-	if wake_cooldown <= 0.0 and active_physics_balls.size() < MAX_ACTIVE_PHYSICS_BALLS:
-		_wake_nearby_balls(player_node.global_position)
-		wake_cooldown = 0.55
+	_apply_restore_state(restore_indices, restore_slots)
+	_create_walkable_surface()
 
 
 func _make_multimesh(source_mesh: Mesh, material: Material) -> MultiMesh:
@@ -71,64 +53,207 @@ func _make_multimesh(source_mesh: Mesh, material: Material) -> MultiMesh:
 	multi.use_colors = true
 	multi.mesh = source_mesh
 	multi.instance_count = ball_positions.size()
-	# Headless smoke tests validate layout/counts and interaction state, not pixels.
-	# Keep the full instance count but skip per-instance render data in CI only.
+	# Smoke tests validate the instance layout and collision, not rendered pixels.
 	if not OS.has_environment("YARN_AND_PAWS_SMOKE_TEST"):
 		for index in range(ball_positions.size()):
-			var color := ball_colors[index]
-			var instance_basis := Basis.from_euler(_get_instance_rotation(index)).scaled(YARN_APPEARANCE_SCRIPT.get_shape_scale(index))
-			multi.set_instance_transform(index, Transform3D(instance_basis, ball_positions[index]))
-			multi.set_instance_color(index, color)
+			multi.set_instance_transform(index, Transform3D(Basis.IDENTITY, ball_positions[index]))
+			multi.set_instance_color(index, ball_colors[index])
 	var visual := MultiMeshInstance3D.new()
+	visual.name = "YarnPileVisual"
 	visual.multimesh = multi
 	visual.material_override = material
 	add_child(visual)
 	return multi
 
 
-func _get_instance_rotation(index: int) -> Vector3:
-	return Vector3(deg_to_rad(35.0 + float(index % 5) * 9.0), deg_to_rad(float(index % 13) * 27.0), deg_to_rad(float(index % 7) * 18.0))
-
-
-func _show_instance(index: int) -> void:
-	if index < 0 or index >= ball_positions.size():
-		return
-	var instance_basis := Basis.from_euler(_get_instance_rotation(index)).scaled(YARN_APPEARANCE_SCRIPT.get_shape_scale(index))
-	var instance_transform := Transform3D(instance_basis, ball_positions[index])
-	yarn_multimesh.set_instance_transform(index, instance_transform)
-
-
-func restore_state(restore_indices: Array, restore_physics_balls: Array) -> void:
-	# Reuse existing render instances on load. Only restore entries that were hidden.
-	var indices_to_show: Dictionary = {}
-	for raw_index in collected_indices.keys():
-		indices_to_show[int(raw_index)] = true
-	for raw_index in active_physics_balls.keys():
-		indices_to_show[int(raw_index)] = true
-	for raw_index in indices_to_show.keys():
-		_show_instance(int(raw_index))
-	for raw_ball in active_physics_balls.values():
-		var old_ball := raw_ball as RigidBody3D
-		if old_ball != null and is_instance_valid(old_ball):
-			old_ball.remove_from_group("yarn_physics_balls")
-			old_ball.queue_free()
-	active_physics_balls.clear()
+func _apply_restore_state(restore_indices: Array, restore_slots: Array) -> void:
 	collected_indices.clear()
 	for raw_index in restore_indices:
 		var index := int(raw_index)
 		if index >= 0 and index < ball_positions.size():
 			collected_indices[index] = true
-			_hide_instance(index)
-	for raw_ball in restore_physics_balls:
-		if raw_ball is Dictionary:
-			var saved_index := int(raw_ball.get("index", -1))
-			if saved_index >= 0 and saved_index < ball_positions.size() and not collected_indices.has(saved_index):
-				_spawn_physics_ball(saved_index, Vector3.ZERO, raw_ball)
+
+	_pack_remaining_balls()
+	if restore_slots.size() == ball_positions.size():
+		var restored_slots: Array[int] = []
+		var seen_ids: Dictionary = {}
+		var valid_slots := true
+		for raw_ball_id in restore_slots:
+			var ball_id := int(raw_ball_id)
+			if ball_id >= 0:
+				if ball_id >= ball_positions.size() or collected_indices.has(ball_id) or seen_ids.has(ball_id):
+					valid_slots = false
+				else:
+					seen_ids[ball_id] = true
+			restored_slots.append(ball_id)
+		if valid_slots and seen_ids.size() == get_remaining_count():
+			slot_occupants = restored_slots
+
+	current_ball_positions.resize(ball_positions.size())
+	target_ball_positions.resize(ball_positions.size())
+	active_shifts.clear()
+	for ball_id in range(ball_positions.size()):
+		current_ball_positions[ball_id] = ball_positions[ball_id]
+		target_ball_positions[ball_id] = ball_positions[ball_id]
+	for slot_index in range(slot_occupants.size()):
+		var ball_id := slot_occupants[slot_index]
+		if ball_id >= 0:
+			current_ball_positions[ball_id] = ball_positions[slot_index]
+			target_ball_positions[ball_id] = ball_positions[slot_index]
+	for ball_id in range(ball_positions.size()):
+		if collected_indices.has(ball_id):
+			_hide_instance(ball_id)
+		else:
+			_set_instance_position(ball_id, current_ball_positions[ball_id])
 
 
-func _hide_instance(index: int) -> void:
-	var hidden_transform := Transform3D(Basis().scaled(Vector3.ZERO), Vector3(0.0, -100.0, 0.0))
-	yarn_multimesh.set_instance_transform(index, hidden_transform)
+func _pack_remaining_balls() -> void:
+	var remaining_ids: Array[int] = []
+	for ball_id in range(ball_positions.size()):
+		if not collected_indices.has(ball_id):
+			remaining_ids.append(ball_id)
+	slot_occupants.resize(ball_positions.size())
+	for slot_index in range(ball_positions.size()):
+		slot_occupants[slot_index] = remaining_ids[slot_index] if slot_index < remaining_ids.size() else -1
+
+
+func _create_walkable_surface() -> void:
+	var walkable_body := StaticBody3D.new()
+	walkable_body.name = "YarnPileWalkableSurface"
+	# Layer 4 is reserved for player movement; the interaction ray uses layers 1 and 2.
+	walkable_body.collision_layer = 4
+	walkable_body.collision_mask = 0
+	var collision := CollisionShape3D.new()
+	collision.name = "CollisionShape3D"
+	walkable_body.add_child(collision)
+	add_child(walkable_body)
+	walkable_collision = collision
+	_rebuild_walkable_surface()
+
+
+func _rebuild_walkable_surface() -> void:
+	if walkable_collision == null or ball_positions.is_empty():
+		return
+	var min_x := 100.0
+	var max_x := -100.0
+	var min_z := 100.0
+	var max_z := -100.0
+	for point in ball_positions:
+		min_x = minf(min_x, point.x)
+		max_x = maxf(max_x, point.x)
+		min_z = minf(min_z, point.z)
+		max_z = maxf(max_z, point.z)
+	min_x -= 0.20
+	max_x += 0.20
+	min_z -= 0.20
+	max_z += 0.20
+
+	const COLUMNS: int = 51
+	const ROWS: int = 41
+	var vertices := PackedVector3Array()
+	var indices := PackedInt32Array()
+	for row in range(ROWS):
+		var z := lerpf(min_z, max_z, float(row) / float(ROWS - 1))
+		for column in range(COLUMNS):
+			var x := lerpf(min_x, max_x, float(column) / float(COLUMNS - 1))
+			vertices.append(Vector3(x, _sample_top_height(x, z), z))
+	for row in range(ROWS - 1):
+		for column in range(COLUMNS - 1):
+			var a := row * COLUMNS + column
+			var b := a + 1
+			var c := a + COLUMNS
+			var d := c + 1
+			indices.append_array(PackedInt32Array([a, c, b, b, c, d]))
+
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var surface_mesh := ArrayMesh.new()
+	surface_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	walkable_collision.shape = surface_mesh.create_trimesh_shape()
+
+
+func _sample_top_height(x: float, z: float) -> float:
+	var highest := 0.02
+	var radius_squared := BALL_RADIUS * BALL_RADIUS
+	for slot_index in range(slot_occupants.size()):
+		var ball_id := slot_occupants[slot_index]
+		if ball_id < 0:
+			continue
+		var center := ball_positions[slot_index]
+		var dx := x - center.x
+		var dz := z - center.z
+		var horizontal_squared := dx * dx + dz * dz
+		if horizontal_squared <= radius_squared:
+			var top := center.y + sqrt(maxf(0.0, radius_squared - horizontal_squared))
+			highest = maxf(highest, top)
+	return highest
+
+
+func _process(delta: float) -> void:
+	if active_shifts.is_empty():
+		return
+	var blend := 1.0 - exp(-delta * 8.0)
+	for raw_ball_id in active_shifts.keys():
+		var ball_id := int(raw_ball_id)
+		var next_position := current_ball_positions[ball_id].lerp(target_ball_positions[ball_id], blend)
+		if next_position.distance_squared_to(target_ball_positions[ball_id]) < 0.0009:
+			next_position = target_ball_positions[ball_id]
+			active_shifts.erase(ball_id)
+		current_ball_positions[ball_id] = next_position
+		_set_instance_position(ball_id, next_position)
+
+
+func _set_instance_position(ball_id: int, position: Vector3) -> void:
+	if yarn_multimesh == null or ball_id < 0 or ball_id >= ball_positions.size():
+		return
+	yarn_multimesh.set_instance_transform(ball_id, Transform3D(Basis.IDENTITY, position))
+
+
+func _hide_instance(ball_id: int) -> void:
+	if yarn_multimesh == null or ball_id < 0 or ball_id >= ball_positions.size():
+		return
+	yarn_multimesh.set_instance_transform(ball_id, Transform3D(Basis().scaled(Vector3.ZERO), Vector3(0.0, -100.0, 0.0)))
+
+
+func _find_slot_for_ball(ball_id: int) -> int:
+	for slot_index in range(slot_occupants.size()):
+		if slot_occupants[slot_index] == ball_id:
+			return slot_index
+	return -1
+
+
+func _compact_vacancy(start_slot: int) -> void:
+	var vacancy := start_slot
+	for step in range(MAX_COMPACTION_STEPS):
+		var vacancy_position := ball_positions[vacancy]
+		var best_slot := -1
+		var best_score := INF
+		for candidate_slot in range(slot_occupants.size()):
+			var candidate_id := slot_occupants[candidate_slot]
+			if candidate_id < 0:
+				continue
+			var candidate_position := ball_positions[candidate_slot]
+			var distance_squared := candidate_position.distance_squared_to(vacancy_position)
+			if distance_squared > COMPACTION_NEIGHBOR_DISTANCE * COMPACTION_NEIGHBOR_DISTANCE:
+				continue
+			var score := distance_squared
+			if candidate_position.y > vacancy_position.y + 0.02:
+				score -= 0.025
+			elif candidate_position.y < vacancy_position.y - 0.02:
+				score += 0.025
+			if score < best_score:
+				best_score = score
+				best_slot = candidate_slot
+		if best_slot < 0:
+			break
+		var moving_ball_id := slot_occupants[best_slot]
+		slot_occupants[vacancy] = moving_ball_id
+		slot_occupants[best_slot] = -1
+		target_ball_positions[moving_ball_id] = ball_positions[vacancy]
+		active_shifts[moving_ball_id] = true
+		vacancy = best_slot
 
 
 func get_interaction_text() -> String:
@@ -136,177 +261,66 @@ func get_interaction_text() -> String:
 		return "В этой части горы мотки закончились."
 	if shop_owner != null and shop_owner.has_method("_get_inventory_total") and int(shop_owner.call("_get_inventory_total")) >= int(shop_owner.call("_get_inventory_capacity")):
 		return "Инвентарь заполнен — освободи место."
-	return "ПКМ — задеть мотки и поднять выкатившуюся пряжу"
-
-
-func _on_body_entered(body: Node3D) -> void:
-	if shop_owner == null or not is_instance_valid(shop_owner):
-		return
-	if body == shop_owner.get("player"):
-		_wake_nearby_balls(body.global_position)
-
-
-func _wake_nearby_balls(world_position: Vector3) -> void:
-	var local_center := to_local(world_position)
-	var spawned := 0
-	while active_physics_balls.size() < MAX_ACTIVE_PHYSICS_BALLS and spawned < 14:
-		var best_index := -1
-		var best_distance := WAKE_RADIUS * WAKE_RADIUS
-		for index in range(ball_positions.size()):
-			if collected_indices.has(index) or active_physics_balls.has(index):
-				continue
-			var distance := ball_positions[index].distance_squared_to(local_center)
-			if distance < best_distance:
-				best_distance = distance
-				best_index = index
-		if best_index < 0:
-			break
-		var ball_world_position := to_global(ball_positions[best_index])
-		var radial := ball_world_position - to_global(Vector3(0.0, 1.0, -20.2))
-		radial.y = 0.0
-		if radial.length_squared() < 0.01:
-			radial = Vector3.RIGHT
-		radial = radial.normalized()
-		var tangent := Vector3(-radial.z, 0.0, radial.x) * sin(float(best_index) * 1.73) * 0.22
-		_spawn_physics_ball(best_index, radial * 0.075 + tangent * 0.035 + Vector3.UP * 0.018)
-		spawned += 1
+	return "ПКМ — подобрать моток пряжи"
 
 
 func interact_at(ray_origin: Vector3, ray_direction: Vector3) -> String:
-	var direction := ray_direction.normalized()
-	# First check already moving balls; the Area3D may be hit before their colliders.
-	for raw_index in active_physics_balls.keys():
-		var index := int(raw_index)
-		var ball := active_physics_balls[raw_index] as RigidBody3D
-		if ball == null or not is_instance_valid(ball):
-			continue
-		var offset := ball.global_position - ray_origin
-		var along_ray := offset.dot(direction)
-		if along_ray < 0.0 or along_ray > 5.0:
-			continue
-		var closest_point := ray_origin + direction * along_ray
-		if ball.global_position.distance_squared_to(closest_point) <= 0.09:
-			return str(ball.call("interact"))
-
-	var local_origin := to_local(ray_origin)
-	var local_direction := (global_transform.basis.inverse() * direction).normalized()
-	var best_index := -1
-	var best_distance_squared := 0.30
-	for index in range(ball_positions.size()):
-		if collected_indices.has(index) or active_physics_balls.has(index):
-			continue
-		var offset := ball_positions[index] - local_origin
-		var along_ray := offset.dot(local_direction)
-		if along_ray < 0.0 or along_ray > 5.0:
-			continue
-		var closest_point := local_origin + local_direction * along_ray
-		var distance_squared := ball_positions[index].distance_squared_to(closest_point)
-		if distance_squared < best_distance_squared:
-			best_distance_squared = distance_squared
-			best_index = index
-	if best_index < 0:
-		_wake_nearby_balls(ray_origin)
-		return "Задень мотки прицелом чуть ближе — гора начнёт осыпаться."
-	if not _spawn_physics_ball(best_index, direction * 0.10 + Vector3.UP * 0.045):
-		return "Рядом уже много движущихся мотков. Подбери несколько и продолжай."
-	return "Ты задел гору! Моток выкатился — наведи на него прицел и нажми ПКМ ещё раз."
-
-
-func _spawn_physics_ball(index: int, impulse: Vector3 = Vector3.ZERO, saved_state: Dictionary = {}) -> bool:
-	if index < 0 or index >= ball_positions.size() or collected_indices.has(index) or active_physics_balls.has(index):
-		return false
-	if active_physics_balls.size() >= MAX_ACTIVE_PHYSICS_BALLS:
-		return false
-	var ball := RigidBody3D.new()
-	ball.name = "YarnPhysics_%04d" % index
-	ball.set_script(YARN_BALL_SCRIPT)
-	ball.set("yarn_color", ball_colors[index])
-	ball.set("shop_owner", shop_owner)
-	ball.set("pile_owner", self)
-	ball.set("pile_index", index)
-	ball.mass = 0.28
-	ball.linear_damp = 0.68
-	ball.angular_damp = 0.82
-	ball.collision_layer = 1
-	ball.collision_mask = 1
-	var physics_material := PhysicsMaterial.new()
-	physics_material.friction = 0.82
-	physics_material.bounce = 0.015
-	ball.physics_material_override = physics_material
-	var collision := CollisionShape3D.new()
-	var shape_scale: Vector3 = YARN_APPEARANCE_SCRIPT.get_shape_scale(index)
-	var sphere_shape := SphereShape3D.new()
-	sphere_shape.radius = ball_radius * maxf(shape_scale.x, maxf(shape_scale.y, shape_scale.z))
-	collision.shape = sphere_shape
-	ball.add_child(collision)
-	var sphere_mesh := SphereMesh.new()
-	sphere_mesh.radius = ball_radius
-	sphere_mesh.height = ball_radius * 2.0
-	sphere_mesh.radial_segments = 16
-	sphere_mesh.rings = 12
-	var visual := MeshInstance3D.new()
-	visual.name = "YarnSurface"
-	visual.mesh = sphere_mesh
-	visual.scale = shape_scale
-	var yarn_material: Material = YARN_APPEARANCE_SCRIPT.create_material(ball_colors[index])
-	visual.material_override = yarn_material
-	ball.add_child(visual)
-	ball.add_to_group("yarn_physics_balls")
-	shop_owner.add_child(ball)
-	var default_position := to_global(ball_positions[index]) + Vector3(0.0, 0.015, 0.0)
-	ball.global_position = _array_to_vector3(saved_state.get("position", []), default_position)
-	ball.global_rotation = _array_to_vector3(saved_state.get("rotation", []), Vector3.ZERO)
-	ball.linear_velocity = _array_to_vector3(saved_state.get("linear_velocity", []), Vector3.ZERO)
-	ball.angular_velocity = _array_to_vector3(saved_state.get("angular_velocity", []), Vector3.ZERO)
-	active_physics_balls[index] = ball
-	_hide_instance(index)
-	if impulse.length_squared() > 0.0 and not saved_state.has("position"):
-		ball.apply_central_impulse(impulse)
-	return true
-
-
-func _array_to_vector3(value: Variant, fallback: Vector3 = Vector3.ZERO) -> Vector3:
-	if not (value is Array) or value.size() < 3:
-		return fallback
-	return Vector3(float(value[0]), float(value[1]), float(value[2]))
-
-
-func collect_physics_ball(index: int, ball: RigidBody3D) -> String:
-	if index < 0 or index >= ball_positions.size() or collected_indices.has(index):
-		return "Этот моток уже подобран."
 	if shop_owner == null or not is_instance_valid(shop_owner):
 		return "Сейчас нельзя подобрать пряжу."
 	if not bool(shop_owner.call("_can_collect_yarn")):
 		return "Инвентарь заполнен. Освободи место или улучши рюкзак."
-	collected_indices[index] = true
-	active_physics_balls.erase(index)
-	_hide_instance(index)
-	if ball != null and is_instance_valid(ball):
-		ball.remove_from_group("yarn_physics_balls")
-		ball.queue_free()
-	shop_owner.call("_on_yarn_collected", ball_colors[index])
-	shop_owner.call_deferred("_save_game")
-	return "Моток пряжи добавлен в инвентарь!"
+	var direction := ray_direction.normalized()
+	var local_origin := to_local(ray_origin)
+	var local_direction := (global_transform.basis.inverse() * direction).normalized()
+	var best_ball_id := -1
+	var best_along := INF
+	for ball_id in range(ball_positions.size()):
+		if collected_indices.has(ball_id):
+			continue
+		var offset := current_ball_positions[ball_id] - local_origin
+		var along := offset.dot(local_direction)
+		if along < 0.0 or along > 5.5 or along >= best_along:
+			continue
+		var closest_point := local_origin + local_direction * along
+		if current_ball_positions[ball_id].distance_squared_to(closest_point) <= BALL_RADIUS * BALL_RADIUS * 1.18:
+			best_ball_id = ball_id
+			best_along = along
+	if best_ball_id < 0:
+		return "Наведи прицел прямо на видимый моток и нажми ПКМ."
+	return _collect_ball_id(best_ball_id)
 
 
-func collect_yarn_index(index: int) -> String:
-	if index < 0 or index >= ball_positions.size() or collected_indices.has(index):
+func _collect_ball_id(ball_id: int) -> String:
+	if ball_id < 0 or ball_id >= ball_positions.size() or collected_indices.has(ball_id):
 		return "Этот моток уже подобран."
 	if shop_owner == null or not is_instance_valid(shop_owner):
 		return "Сейчас нельзя подобрать пряжу."
 	if not bool(shop_owner.call("_can_collect_yarn")):
 		return "Инвентарь заполнен. Улучши рюкзак или используй пряжу."
-	collected_indices[index] = true
-	if active_physics_balls.has(index):
-		var moving_ball := active_physics_balls[index] as RigidBody3D
-		if moving_ball != null and is_instance_valid(moving_ball):
-			moving_ball.remove_from_group("yarn_physics_balls")
-			moving_ball.queue_free()
-		active_physics_balls.erase(index)
-	_hide_instance(index)
-	shop_owner.call("_on_yarn_collected", ball_colors[index])
+	var slot_index := _find_slot_for_ball(ball_id)
+	if slot_index < 0:
+		return "Этот моток уже подобран."
+	collected_indices[ball_id] = true
+	slot_occupants[slot_index] = -1
+	_hide_instance(ball_id)
+	_compact_vacancy(slot_index)
+	_rebuild_walkable_surface()
+	shop_owner.call("_on_yarn_collected", ball_colors[ball_id])
 	shop_owner.call_deferred("_save_game")
-	return "Моток пряжи добавлен в инвентарь!"
+	return "Моток пряжи добавлен в инвентарь! Соседние клубки сдвинулись на его место."
+
+
+func collect_yarn_index(index: int) -> String:
+	return _collect_ball_id(index)
+
+
+func collect_physics_ball(index: int, _ball: RigidBody3D) -> String:
+	return _collect_ball_id(index)
+
+
+func _wake_nearby_balls(_world_position: Vector3) -> void:
+	# Kept as a harmless compatibility hook for older tests and saves.
+	pass
 
 
 func is_collected(index: int) -> bool:
@@ -317,20 +331,20 @@ func get_remaining_count() -> int:
 	return ball_positions.size() - collected_indices.size()
 
 
+func restore_state(restore_indices: Array, _legacy_physics_balls: Array, restore_slots: Array = []) -> void:
+	for old_ball in get_tree().get_nodes_in_group("yarn_physics_balls"):
+		old_ball.remove_from_group("yarn_physics_balls")
+		old_ball.queue_free()
+	_apply_restore_state(restore_indices, restore_slots)
+	_rebuild_walkable_surface()
+
+
 func get_save_record() -> Dictionary:
 	var saved_indices: Array[int] = []
 	for index in collected_indices:
 		saved_indices.append(int(index))
-	var saved_active_balls: Array[Dictionary] = []
-	for raw_index in active_physics_balls.keys():
-		var ball := active_physics_balls[raw_index] as RigidBody3D
-		if ball == null or not is_instance_valid(ball):
-			continue
-		saved_active_balls.append({
-			"index": int(raw_index),
-			"position": [ball.global_position.x, ball.global_position.y, ball.global_position.z],
-			"rotation": [ball.global_rotation.x, ball.global_rotation.y, ball.global_rotation.z],
-			"linear_velocity": [ball.linear_velocity.x, ball.linear_velocity.y, ball.linear_velocity.z],
-			"angular_velocity": [ball.angular_velocity.x, ball.angular_velocity.y, ball.angular_velocity.z]
-		})
-	return {"format": "multimesh_yarn_v3", "collected_indices": saved_indices, "active_balls": saved_active_balls}
+	return {
+		"format": "pile_yarn_v4",
+		"collected_indices": saved_indices,
+		"slot_occupants": slot_occupants.duplicate()
+	}

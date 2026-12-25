@@ -8,13 +8,13 @@ void fragment() {
 	vec2 uv = UV;
 
 	// Three softly wavering wraps create a hand-wound cartoon yarn-ball pattern.
-	float wrap_a = uv.x * 5.8
-		+ 0.16 * sin(uv.y * TAU * 2.0)
-		+ 0.05 * sin(uv.y * TAU * 5.0);
-	float wrap_b = uv.x * 2.7 - uv.y * 6.0
-		+ 0.15 * sin(uv.x * TAU * 2.0);
-	float wrap_c = uv.x * 7.0 + uv.y * 2.4
-		+ 0.08 * sin(uv.y * TAU * 3.0);
+	float wrap_a = uv.x * 7.6
+		+ 0.22 * sin(uv.y * TAU * 2.0)
+		+ 0.07 * sin(uv.y * TAU * 5.0);
+	float wrap_b = uv.x * 3.8 - uv.y * 7.4
+		+ 0.19 * sin(uv.x * TAU * 2.0);
+	float wrap_c = uv.x * 9.2 + uv.y * 3.3
+		+ 0.11 * sin(uv.y * TAU * 3.0);
 
 	float thread_a = abs(sin(wrap_a * TAU));
 	float thread_b = abs(sin(wrap_b * TAU));
@@ -42,11 +42,11 @@ void fragment() {
 		base_color *= COLOR.rgb;
 	}
 
-	float yarn_shading = 0.72
-		+ 0.31 * raised_thread
-		+ 0.045 * crossed_wrap
-		+ 0.025 * fiber_glint
-		- 0.19 * thread_groove;
+	float yarn_shading = 0.66
+		+ 0.39 * raised_thread
+		+ 0.065 * crossed_wrap
+		+ 0.035 * fiber_glint
+		- 0.24 * thread_groove;
 
 	ALBEDO = base_color * clamp(yarn_shading, 0.48, 1.12);
 	ROUGHNESS = 1.0;
