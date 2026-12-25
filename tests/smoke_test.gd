@@ -133,12 +133,18 @@ func _run_smoke_tests() -> void:
 		return
 	var toy_table := game.get_node("FinishedToyDisplayTable") as Node3D
 	var toy_sign := game.get_node("FinishedToyDisplaySign") as Label3D
-	if toy_table.position.x < 3.0 or absf(toy_table.position.z - 5.4) > 0.01 or absf(toy_sign.rotation.y - PI) > 0.01:
+	if toy_table.position.x < 3.0 or absf(toy_table.position.z - 5.75) > 0.01 or absf(toy_sign.rotation.y - PI) > 0.01:
 		_fail("Finished toys table was not moved beside the garden door with its sign mirrored.")
 		return
+	var table_shape := (toy_table.get_node("CollisionShape3D") as CollisionShape3D).shape as BoxShape3D
+	if table_shape == null or table_shape.size.z > 2.05:
+		_fail("The finished-toy table is too deep and clips into the garden window.")
+		return
 	var display_case := game.get_node("ShowcaseUpgradeVisual") as Node3D
-	if absf(display_case.position.z - toy_table.position.z) > 0.01 or game.get_node_or_null("GardenShowcaseWindow") == null:
-		_fail("The showcase is not aligned with the new garden-facing display window.")
+	var garden_window := game.get_node("GardenShowcaseWindow") as MeshInstance3D
+	var garden_window_mesh := garden_window.mesh as BoxMesh
+	if absf(display_case.position.z - toy_table.position.z) > 0.01 or absf(display_case.position.y - 1.02) > 0.01 or garden_window_mesh == null or garden_window_mesh.size.x < 3.7:
+		_fail("The showcase is not resting on the table or aligned behind the garden-facing display window.")
 		return
 	var garden_door_sign := game.get_node_or_null("GardenDoorSign") as Label3D
 	if garden_door_sign == null or garden_door_sign.text != "САД":
@@ -148,8 +154,11 @@ func _run_smoke_tests() -> void:
 	if ceiling_fixture == null or ceiling_fixture.get_node_or_null("WorkshopCeilingGlow") == null:
 		_fail("The fixed ceiling light above the workbench is missing.")
 		return
-	if game.get_node_or_null("WorkshopLevel3Visual/WorkshopPendantLight") != null:
-		_fail("The third workshop upgrade still contains the unwanted pendant light.")
+	if game.get_node_or_null("WorkshopLevel3Visual/WorkshopPendantLight") != null or game.get_node_or_null("WorkshopLevel3Visual/WorkshopPendantGlow") != null:
+		_fail("The third workshop upgrade still contains the unwanted pendant light or glow.")
+		return
+	if ceiling_fixture.position.distance_to(Vector3(0.2, 4.43, -1.0)) > 0.01:
+		_fail("The workshop ceiling light was moved away from its original position over the table.")
 		return
 	var hud := game.get_node("HUD") as CanvasLayer
 	for hud_child in hud.get_children():
@@ -242,12 +251,13 @@ func _run_smoke_tests() -> void:
 		return
 	var ground_mesh := (game.get_node("Street ground").get_child(1) as MeshInstance3D)
 	var garden_ground_material := ground_mesh.material_override as StandardMaterial3D
-	if garden_ground_material.albedo_color.g <= garden_ground_material.albedo_color.r:
-		_fail("The garden ground has not been changed from the pale platform to grass.")
+	var garden_path_material := (game.get_node("Street walking path").get_child(1) as MeshInstance3D).material_override as StandardMaterial3D
+	if garden_ground_material.albedo_color.g <= garden_ground_material.albedo_color.r or garden_path_material.albedo_color.g <= garden_path_material.albedo_color.r:
+		_fail("The garden floor and former pale walkway have not been changed to grass.")
 		return
 	var waiting_sign := game.get_node("WaitingAreaUpgradeVisual/WaitingAreaSign") as Label3D
-	if waiting_sign == null or waiting_sign.text != "ЗОНА ОЖИДАНИЯ":
-		_fail("The waiting-area sign is missing.")
+	if waiting_sign == null or waiting_sign.text != "ЗОНА ОЖИДАНИЯ" or absf(waiting_sign.rotation.y) > 0.01:
+		_fail("The waiting-area sign is missing or has not been mirrored.")
 		return
 	var warehouse_sign := game.get_node_or_null("WarehouseShopSign") as Label3D
 	if warehouse_sign == null or warehouse_sign.text != "МУР-МОТОК":
@@ -408,7 +418,7 @@ func _run_smoke_tests() -> void:
 	if initial_ceiling_glow == null or not game.get_node("WorkshopCeilingLamp").visible:
 		_fail("The ceiling fixture above the workbench should be present independently of upgrades.")
 		return
-	for lamp_part in ["LampBase", "LampLowerArm", "LampUpperArm", "LampHeadJoint", "LampShade", "LampShadeRim", "LampShadeInterior", "LampBulb", "LampSwitch", "WorkLight"]:
+	for lamp_part in ["LampBase", "LampLowerArm", "LampUpperArm", "LampHeadJoint", "LampHeadNeck", "LampShade", "LampShadeRim", "LampShadeInterior", "LampBulb", "LampSwitch", "WorkLight"]:
 		if game.get_node("CrochetLamp").get_node_or_null(lamp_part) == null:
 			_fail("The work lamp is missing a model component: " + lamp_part)
 			return
@@ -759,8 +769,9 @@ func _run_smoke_tests() -> void:
 		_fail("The waiting area upgrade did not charge the correct price or unlock.")
 		return
 	var waiting_visual := game.get_node_or_null("WaitingAreaUpgradeVisual") as Node3D
-	if waiting_visual == null or not waiting_visual.visible or absf(waiting_visual.position.z - 10.2) > 0.01 or absf(waiting_visual.rotation.y - PI) > 0.01 or waiting_visual.get_node_or_null("WaitingSwingRope") == null:
-		_fail("The waiting swing shelter was not turned and moved close to the workshop.")
+	var waiting_swing := game.get_node_or_null("WaitingAreaUpgradeVisual/WaitingSwing") as Node3D
+	if waiting_visual == null or not waiting_visual.visible or absf(waiting_visual.position.z - 8.9) > 0.01 or absf(waiting_visual.rotation.y - PI) > 0.01 or waiting_swing == null or absf(waiting_swing.rotation.y - PI * 0.5) > 0.01 or waiting_swing.get_node_or_null("WaitingSwingRope") == null:
+		_fail("The waiting area and swing were not repositioned and turned toward the requested directions.")
 		return
 	if not is_equal_approx(float(game.call("_get_customer_wait_time")), 90.0):
 		_fail("The waiting area upgrade did not extend the customer timer to 90 seconds.")
@@ -861,8 +872,9 @@ func _run_smoke_tests() -> void:
 			return
 		if int(progression.level) == 2:
 			var storage_cabinet := game.get_node("WorkshopLevel2Visual/WorkshopStorageCabinet") as MeshInstance3D
-			if storage_cabinet == null or storage_cabinet.position.z > -5.9:
-				_fail("The second-level storage cabinet was not moved toward the hangar wall.")
+			var storage_top := game.get_node("WorkshopLevel2Visual/WorkshopStorageTop") as MeshInstance3D
+			if storage_cabinet == null or absf(storage_cabinet.position.z + 6.43) > 0.01 or storage_top == null or absf(storage_top.position.z - storage_cabinet.position.z) > 0.01:
+				_fail("The second-level storage cabinet was not placed neatly against the hangar-side back wall.")
 				return
 		if int(progression.level) == 3 and (stage_visual.get_node_or_null("WorkshopPendantLight") != null or stage_visual.get_node_or_null("WorkshopPendantGlow") != null):
 			_fail("The third workshop upgrade should no longer add a hanging light.")
