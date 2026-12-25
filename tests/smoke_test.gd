@@ -55,6 +55,9 @@ func _run_smoke_tests() -> void:
 	if not yarn_shader_code.contains("diffuse_toon") or yarn_shader_code.contains("NORMAL_MAP"):
 		_fail("The yarn shader should use lightweight toon shading without a normal map.")
 		return
+	if not yarn_shader_code.contains("wrap_a") or not yarn_shader_code.contains("wrap_b") or not yarn_shader_code.contains("wrap_c") or not yarn_shader_code.contains("fiber_glint"):
+		_fail("The cartoon yarn surface should have three crossed winding paths and fine fiber highlights.")
+		return
 	var upgrade_spool := game.get_node("WorkshopLevel1Visual/WorkshopToolSpool") as MeshInstance3D
 	if upgrade_spool == null or not (upgrade_spool.material_override is ShaderMaterial) or (upgrade_spool.material_override as ShaderMaterial).shader != yarn_surface_material.shader:
 		_fail("Workshop yarn spools must use the same cartoon yarn shader as the mountain.")
@@ -352,6 +355,9 @@ func _run_smoke_tests() -> void:
 	if active_yarn_surface == null or not (active_yarn_surface.material_override is ShaderMaterial):
 		_fail("A physical yarn ball lost the same wool texture used by the mountain.")
 		return
+	if (active_yarn_surface.material_override as ShaderMaterial).shader != yarn_surface_material.shader:
+		_fail("A rolling yarn ball must share the mountain's cartoon yarn shader.")
+		return
 	if game.get("active_customer") == null or get_nodes_in_group("customers").size() != 1:
 		_fail("A first cat customer did not arrive in the garden.")
 		return
@@ -434,8 +440,8 @@ func _run_smoke_tests() -> void:
 		_fail("The ceiling fixture above the workbench should be present independently of upgrades.")
 		return
 	var floor_lamp := game.get_node("CrochetLamp") as Node3D
-	if absf(floor_lamp.position.y) > 0.01 or floor_lamp.position.x > -2.0:
-		_fail("The floor lamp must stand on the workshop floor beside the workbench.")
+	if absf(floor_lamp.position.y) > 0.01 or absf(floor_lamp.position.x + 2.15) > 0.01 or floor_lamp.position.z != -1.18:
+		_fail("The floor lamp must stand on the floor, closer to the crochet workbench.")
 		return
 	for lamp_part in ["LampBase", "LampBaseTrim", "LampStem", "LampStemCollar", "LampShade", "LampShadeCap", "LampBulb", "WorkLight"]:
 		if floor_lamp.get_node_or_null(lamp_part) == null:

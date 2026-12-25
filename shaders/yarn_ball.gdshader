@@ -7,29 +7,49 @@ uniform bool use_instance_color = false;
 void fragment() {
 	vec2 uv = UV;
 
-	// Wide crossed strands stay readable on low-poly balls, even at a distance.
-	float strand_a = abs(sin((uv.x * 7.0 + uv.y * 2.2) * TAU));
-	float strand_b = abs(sin((uv.x * 2.1 - uv.y * 6.5 + 0.14) * TAU));
-	float ridge_a = smoothstep(0.62, 0.96, strand_a);
-	float ridge_b = smoothstep(0.62, 0.96, strand_b);
-	float groove_a = 1.0 - smoothstep(0.04, 0.34, strand_a);
-	float groove_b = 1.0 - smoothstep(0.04, 0.34, strand_b);
-	float raised_thread = max(ridge_a, ridge_b);
-	float thread_gap = max(groove_a, groove_b);
-	float crossed_stitch = ridge_a * ridge_b;
+	// Three softly wavering wraps create a hand-wound cartoon yarn-ball pattern.
+	float wrap_a = uv.x * 5.8
+		+ 0.16 * sin(uv.y * TAU * 2.0)
+		+ 0.05 * sin(uv.y * TAU * 5.0);
+	float wrap_b = uv.x * 2.7 - uv.y * 6.0
+		+ 0.15 * sin(uv.x * TAU * 2.0);
+	float wrap_c = uv.x * 7.0 + uv.y * 2.4
+		+ 0.08 * sin(uv.y * TAU * 3.0);
+
+	float thread_a = abs(sin(wrap_a * TAU));
+	float thread_b = abs(sin(wrap_b * TAU));
+	float thread_c = abs(sin(wrap_c * TAU));
+
+	// Bright rounded thread ridges sit beside darker grooves, like painted wool strands.
+	float ridge_a = 1.0 - smoothstep(0.12, 0.42, thread_a);
+	float ridge_b = 1.0 - smoothstep(0.12, 0.42, thread_b);
+	float ridge_c = 1.0 - smoothstep(0.12, 0.42, thread_c);
+	float groove_a = smoothstep(0.44, 0.58, thread_a) * (1.0 - smoothstep(0.62, 0.78, thread_a));
+	float groove_b = smoothstep(0.44, 0.58, thread_b) * (1.0 - smoothstep(0.62, 0.78, thread_b));
+	float groove_c = smoothstep(0.44, 0.58, thread_c) * (1.0 - smoothstep(0.62, 0.78, thread_c));
+
+	float raised_thread = max(ridge_a, max(ridge_b, ridge_c));
+	float thread_groove = max(groove_a, max(groove_b, groove_c));
+	float crossed_wrap = max(ridge_a * ridge_b, max(ridge_a * ridge_c, ridge_b * ridge_c));
+
+	// A fine secondary fiber adds a soft illustrated texture without a noise texture.
+	float fiber_line = abs(sin((uv.x * 29.0 + uv.y * 13.0
+		+ sin(uv.y * TAU * 2.0) * 0.8) * TAU));
+	float fiber_glint = 1.0 - smoothstep(0.05, 0.24, fiber_line);
 
 	vec3 base_color = yarn_tint.rgb;
 	if (use_instance_color) {
 		base_color *= COLOR.rgb;
 	}
 
-	// Soft painted bands plus dark, narrow grooves create a rounded cartoon-yarn look.
-	float thread_value = 0.78
-		+ 0.23 * raised_thread
-		+ 0.035 * crossed_stitch
-		- 0.17 * thread_gap;
-	ALBEDO = base_color * thread_value;
-	ROUGHNESS = 0.96;
+	float yarn_shading = 0.72
+		+ 0.31 * raised_thread
+		+ 0.045 * crossed_wrap
+		+ 0.025 * fiber_glint
+		- 0.19 * thread_groove;
+
+	ALBEDO = base_color * clamp(yarn_shading, 0.48, 1.12);
+	ROUGHNESS = 1.0;
 	METALLIC = 0.0;
-	SPECULAR = 0.12;
+	SPECULAR = 0.10;
 }

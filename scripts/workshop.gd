@@ -45,16 +45,21 @@ class YarnBallIcon extends Control:
 
 	func _draw_yarn_ball(center: Vector2, yarn_color: Color, angle: float) -> void:
 		var radius := 11.0
-		var outline := yarn_color.darkened(0.52)
-		draw_circle(center + Vector2(0.0, 1.5), radius + 1.5, Color(0.12, 0.10, 0.12, 0.34))
-		draw_circle(center, radius + 1.0, outline)
-		draw_circle(center, radius - 0.5, yarn_color.darkened(0.08))
-		draw_arc(center, 8.2, angle, angle + PI * 1.62, 28, yarn_color.lightened(0.36), 2.4, true)
-		draw_arc(center, 6.0, angle + PI * 0.72, angle + PI * 2.18, 24, outline.lightened(0.16), 2.0, true)
-		draw_arc(center, 4.1, angle + PI * 1.32, angle + PI * 2.92, 20, yarn_color.lightened(0.30), 1.9, true)
-		draw_arc(center, 2.2, angle + PI * 0.18, angle + PI * 1.82, 18, yarn_color.darkened(0.24), 1.5, true)
-		draw_line(center + Vector2(-6.0, -1.7), center + Vector2(5.0, 2.6), yarn_color.lightened(0.12), 1.8, true)
-		draw_circle(center + Vector2(-3.8, -5.0), 1.8, yarn_color.lightened(0.48))
+		var outline := yarn_color.darkened(0.58)
+		var thread_light := yarn_color.lightened(0.38)
+		draw_circle(center + Vector2(0.0, 1.7), radius + 1.7, Color(0.12, 0.10, 0.12, 0.36))
+		draw_circle(center, radius + 1.25, outline)
+		draw_circle(center, radius - 0.1, yarn_color.darkened(0.13))
+		draw_arc(center, 8.5, angle, angle + PI * 1.72, 30, thread_light, 2.7, true)
+		draw_arc(center, 6.3, angle + PI * 0.72, angle + PI * 2.34, 26, outline.lightened(0.20), 2.35, true)
+		draw_arc(center, 4.2, angle + PI * 1.35, angle + PI * 3.05, 24, yarn_color.lightened(0.30), 2.1, true)
+		draw_arc(center, 2.15, angle + PI * 0.12, angle + PI * 1.86, 20, yarn_color.darkened(0.28), 1.65, true)
+		draw_line(center + Vector2(-7.0, -1.8), center + Vector2(5.5, 2.8), thread_light, 2.0, true)
+		draw_line(center + Vector2(-4.5, 5.0), center + Vector2(5.0, -4.0), yarn_color.darkened(0.24), 1.55, true)
+		draw_circle(center + Vector2(-3.9, -5.0), 1.9, yarn_color.lightened(0.52))
+		draw_line(center + Vector2(6.2, 5.5), center + Vector2(9.1, 8.4), outline, 1.7, true)
+		draw_line(center + Vector2(9.1, 8.4), center + Vector2(11.0, 7.5), thread_light, 1.35, true)
+
 
 var player: CharacterBody3D
 var prompt_label: Label
@@ -563,7 +568,7 @@ func _build_crochet_lamp() -> void:
 	# A simple floor lamp beside the crochet workbench.
 	var lamp := Node3D.new()
 	lamp.name = "CrochetLamp"
-	lamp.position = Vector3(-2.45, 0.0, -1.18)
+	lamp.position = Vector3(-2.15, 0.0, -1.18)
 	add_child(lamp)
 
 	var pole_material := StandardMaterial3D.new()
