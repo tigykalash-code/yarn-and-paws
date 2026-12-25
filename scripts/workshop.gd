@@ -1136,46 +1136,61 @@ func _spawn_yarn_mountain(collected_indices: Array = [], active_physics_balls: A
 		positions[YARN_PILE_VISIBLE_COUNT - 1] = mountain_center + Vector3(1.25, 6.95, 0.42)
 		yarn_colors[YARN_PILE_VISIBLE_COUNT - 1] = colors[0]
 	else:
-		# One broad heap with several uneven shoulders, like loose objects that settled naturally.
-		# Every ball gets an independent offset; this removes the repeated 30-ball mini-grid look.
-		var heap_centres: Array[Vector2] = [
-			Vector2(-1.85, -0.85),
-			Vector2(1.55, -0.90),
-			Vector2(-0.75, 1.45),
-			Vector2(2.10, 1.15),
-			Vector2(-2.80, 1.05),
-			Vector2(0.35, -2.0),
-			Vector2(0.25, 0.25)
-		]
-		for clump_index in range(YARN_PILE_BALL_COUNT):
-			var centre := heap_centres[rng.randi_range(0, heap_centres.size() - 1)]
-			var x := clampf(rng.randfn(centre.x, 1.18), -4.15, 4.15)
-			var z := clampf(rng.randfn(centre.y, 0.92), -3.10, 3.10)
-
+		# Build a compact, continuous heap. Randomness is used only for small local
+		# offsets; anchor points are distributed throughout the mound, not in clumps.
+		var anchors: Array[Vector3] = []
+		var attempts := 0
+		while anchors.size() < YARN_PILE_BALL_COUNT and attempts < 60000:
+			attempts += 1
+			var x := rng.randf_range(-4.0, 4.0)
+			var z := rng.randf_range(-2.95, 2.95)
 			var broad_mass := 0.72 * exp(-pow(x / 3.55, 2.0) - pow(z / 2.80, 2.0))
 			var peak_left := 5.30 * exp(-pow((x + 1.75) / 1.65, 2.0) - pow((z + 0.75) / 1.30, 2.0))
 			var peak_right := 4.75 * exp(-pow((x - 1.55) / 1.55, 2.0) - pow((z - 0.60) / 1.20, 2.0))
 			var peak_rear := 3.65 * exp(-pow((x + 0.55) / 1.55, 2.0) - pow((z - 1.75) / 0.95, 2.0))
-			var shallow_saddle := 0.42 * exp(-pow((x - 0.1) / 0.62, 2.0) - pow((z + 0.05) / 0.72, 2.0))
-			var surface_height := maxf(0.42, broad_mass + maxf(peak_left, maxf(peak_right, peak_rear)) - shallow_saddle + rng.randf_range(-0.30, 0.38))
-			var fill_depth := pow(rng.randf(), 0.94)
-			var base_position := mountain_center + Vector3(x, 0.14 + surface_height * fill_depth, z)
+			var shallow_saddle := 0.18 * exp(-pow((x - 0.1) / 0.62, 2.0) - pow((z + 0.05) / 0.72, 2.0))
+			var surface_height := maxf(0.48, broad_mass + maxf(peak_left, maxf(peak_right, peak_rear)) - shallow_saddle)
+			var y := rng.randf_range(0.16, surface_height)
+			var candidate := Vector3(x, y, z)
+			# A minimum spacing prevents random anchor clumps and large empty pockets.
+			var too_close := false
+			for existing in anchors:
+				if existing.distance_squared_to(candidate) < 0.1156:
+					too_close = true
+					break
+			if not too_close:
+				anchors.append(candidate)
 
+		# A deterministic fallback fills any remaining points if the rejection sampler
+		# reaches its attempt limit on a future change to the heap dimensions.
+		if anchors.size() < YARN_PILE_BALL_COUNT:
+			for fallback_index in range(YARN_PILE_BALL_COUNT - anchors.size()):
+				var angle := float(fallback_index) * 2.399963
+				var radius := 3.65 * sqrt(float(fallback_index % 97) / 97.0)
+				var fallback_x := cos(angle) * radius
+				var fallback_z := sin(angle) * radius * 0.72
+				var fallback_y := 0.18 + fmod(float(fallback_index) * 0.618, 1.0) * 2.1
+				anchors.append(Vector3(fallback_x, fallback_y, fallback_z))
+
+		for anchor_index in range(YARN_PILE_BALL_COUNT):
+			var anchor := anchors[anchor_index]
 			for sub_index in range(YARN_PILE_MULTIPLIER):
-				var loose_offset := Vector3(
-					rng.randfn(0.0, 0.105),
-					rng.randfn(0.0, 0.085),
-					rng.randfn(0.0, 0.105)
+				# Uniform volume sampling keeps each 30-ball bundle compact and filled.
+				var direction := Vector3(
+					rng.randf_range(-1.0, 1.0),
+					rng.randf_range(-1.0, 1.0),
+					rng.randf_range(-1.0, 1.0)
 				)
-				var offset_length := loose_offset.length()
-				if offset_length > 0.235:
-					loose_offset = loose_offset.normalized() * 0.235
-				loose_offset.y = maxf(loose_offset.y, 0.09 - base_position.y)
-				positions.append(base_position + loose_offset)
+				if direction.length_squared() > 1.0:
+					direction = direction.normalized()
+				var local_offset := direction * pow(rng.randf(), 0.3333) * 0.245
+				var ball_position := mountain_center + anchor + local_offset
+				ball_position.y = maxf(ball_position.y, mountain_center.y + 0.09)
+				positions.append(ball_position)
 				yarn_colors.append(colors[rng.randi_range(0, colors.size() - 1)])
 
-		# A single slightly exposed top ball makes the silhouette reach close to the hangar roof.
-		positions[0] = mountain_center + Vector3(1.25, 6.95, 0.42)
+		# Keep one yarn ball visible at the upper crest of the irregular heap.
+		positions[0] = mountain_center + Vector3(1.25, 6.72, 0.42)
 		yarn_colors[0] = colors[0]
 
 	var pile := Area3D.new()
