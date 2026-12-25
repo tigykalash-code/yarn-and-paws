@@ -7,7 +7,7 @@ uniform bool use_instance_color = false;
 varying float yarn_instance_visibility;
 
 void vertex() {
-	yarn_instance_visibility = INSTANCE_CUSTOM.a;
+	yarn_instance_visibility = INSTANCE_CUSTOM.r;
 }
 
 void fragment() {

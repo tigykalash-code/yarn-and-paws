@@ -60,7 +60,7 @@ func _make_multimesh(source_mesh: Mesh, material: Material) -> MultiMesh:
 	for index in range(ball_positions.size()):
 		multi.set_instance_transform(index, Transform3D(Basis.IDENTITY, ball_positions[index]))
 		multi.set_instance_color(index, ball_colors[index])
-		multi.set_instance_custom_data(index, Color(1.0, 1.0, 1.0, 1.0))
+		multi.set_instance_custom_data(index, Color(1.0, 0.0, 0.0, 1.0))
 	var visual := MultiMeshInstance3D.new()
 	visual.name = "YarnPileVisual"
 	visual.multimesh = multi
@@ -171,7 +171,7 @@ func _set_instance_position(ball_id: int, position: Vector3) -> void:
 		return
 	yarn_multimesh.set_instance_transform(ball_id, Transform3D(Basis.IDENTITY, position))
 	yarn_multimesh.set_instance_color(ball_id, ball_colors[ball_id])
-	yarn_multimesh.set_instance_custom_data(ball_id, Color(1.0, 1.0, 1.0, 1.0))
+	yarn_multimesh.set_instance_custom_data(ball_id, Color(1.0, 0.0, 0.0, 1.0))
 	if ball_id < ball_collision_shapes.size():
 		var collision := ball_collision_shapes[ball_id]
 		if collision != null and is_instance_valid(collision):
@@ -184,9 +184,7 @@ func _hide_instance(ball_id: int) -> void:
 		return
 	# Custom per-instance RGBA data is preserved separately from RGB instance colors.
 	# The shader discards this ball when its custom alpha is zero.
-	yarn_multimesh.set_instance_custom_data(ball_id, Color(0.0, 0.0, 0.0, 0.0))
-	if OS.has_environment("YARN_AND_PAWS_SMOKE_TEST"):
-		print("CUSTOM_ALPHA_DEBUG: id=", ball_id, " enabled=", yarn_multimesh.use_custom_data, " value=", yarn_multimesh.get_instance_custom_data(ball_id))
+	yarn_multimesh.set_instance_custom_data(ball_id, Color(0.0, 0.0, 0.0, 1.0))
 	if ball_id < ball_collision_shapes.size():
 		var collision := ball_collision_shapes[ball_id]
 		if collision != null and is_instance_valid(collision):
