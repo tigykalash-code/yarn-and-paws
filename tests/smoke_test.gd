@@ -51,11 +51,23 @@ func _run_smoke_tests() -> void:
 		return
 	var rendered_instances := 0
 	var yarn_surface_material: ShaderMaterial
+	var yarn_multimesh: MultiMesh
 	for pile_child in yarn_pile.get_children():
 		if pile_child is MultiMeshInstance3D:
-			rendered_instances += (pile_child.multimesh as MultiMesh).instance_count
-			if (pile_child.multimesh as MultiMesh).mesh is SphereMesh:
+			yarn_multimesh = pile_child.multimesh
+			rendered_instances += yarn_multimesh.instance_count
+			if yarn_multimesh.mesh is SphereMesh:
 				yarn_surface_material = pile_child.material_override as ShaderMaterial
+	if yarn_multimesh == null:
+		_fail("The yarn mountain MultiMesh is missing.")
+		return
+	var first_yarn_basis := yarn_multimesh.get_instance_transform(0).basis
+	for yarn_index in range(1, rendered_instances):
+		if not yarn_multimesh.get_instance_transform(yarn_index).basis.is_equal_approx(first_yarn_basis):
+			_fail("Every yarn ball in the mountain must have the same size and orientation.")
+			return
+	if first_yarn_basis != Basis.IDENTITY:
+		_fail("The yarn balls must keep the same unscaled sphere shape.")
 	if rendered_instances != 619:
 		_fail("The new yarn mountain should render exactly 619 uniformly shaped yarn balls.")
 		return
@@ -1030,7 +1042,7 @@ func _run_smoke_tests() -> void:
 		_fail("Customer ratings and bad reviews did not persist through save/load.")
 		return
 	if get_nodes_in_group("yarn_pile").size() != 1 or int((get_nodes_in_group("yarn_pile")[0] as Area3D).get("ball_positions").size()) != 619:
-		_fail("The 140-ball layered yarn pile did not restore correctly.")
+		_fail("The 619-ball irregular yarn mound did not restore correctly.")
 		return
 
 	# Check the remaining developer tools without leaving test data behind.
@@ -1050,7 +1062,7 @@ func _run_smoke_tests() -> void:
 	if FileAccess.file_exists("user://yarn_and_paws_save.json"):
 		DirAccess.remove_absolute(save_path)
 	print("SMOKE_STAGE: complete")
-	print("Yarn & Paws smoke tests passed: compact 1,470-instance cartoon yarn heap, double-volume yarn balls, legacy save migration, pickup/save of yarn, crafting, sales, upgrades, doors, and save/load.")
+	print("Yarn & Paws smoke tests passed: 619 identical yarn balls, color variation, visual compaction, walkable mound collision, legacy save migration, pickup/save of yarn, crafting, sales, upgrades, doors, and save/load.")
 	quit(0)
 
 

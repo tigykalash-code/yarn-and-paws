@@ -6,6 +6,7 @@ const COMPACTION_NEIGHBOR_DISTANCE: float = 0.90
 const MAX_COMPACTION_STEPS: int = 14
 
 var shop_owner: Node
+var ball_radius: float = BALL_RADIUS
 # Fixed positions are the invisible slots occupied by the visible balls.
 var ball_positions: Array[Vector3] = []
 # Color and identity belong to the ball, not its current slot.
@@ -53,11 +54,10 @@ func _make_multimesh(source_mesh: Mesh, material: Material) -> MultiMesh:
 	multi.use_colors = true
 	multi.mesh = source_mesh
 	multi.instance_count = ball_positions.size()
-	# Smoke tests validate the instance layout and collision, not rendered pixels.
-	if not OS.has_environment("YARN_AND_PAWS_SMOKE_TEST"):
-		for index in range(ball_positions.size()):
-			multi.set_instance_transform(index, Transform3D(Basis.IDENTITY, ball_positions[index]))
-			multi.set_instance_color(index, ball_colors[index])
+	# Every ball deliberately shares the same sphere size and orientation.
+	for index in range(ball_positions.size()):
+		multi.set_instance_transform(index, Transform3D(Basis.IDENTITY, ball_positions[index]))
+		multi.set_instance_color(index, ball_colors[index])
 	var visual := MultiMeshInstance3D.new()
 	visual.name = "YarnPileVisual"
 	visual.multimesh = multi
