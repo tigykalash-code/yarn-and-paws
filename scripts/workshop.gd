@@ -794,26 +794,23 @@ func _spawn_yarn_mountain(collected_indices: Array = [], active_physics_balls: A
 		positions[YARN_PILE_VISIBLE_COUNT - 1] = mountain_center + Vector3(0.0, 7.1, 0.0)
 		yarn_colors[YARN_PILE_VISIBLE_COUNT - 1] = colors[0]
 	else:
-		# Loose, overlapping clusters make a rounded pile with an uneven silhouette.
+		# Several overlapping heaps create a large, uneven mound with scattered ridges and gaps.
+		var heap_centres: Array[Vector2] = [Vector2(-2.0, -1.1), Vector2(1.7, -0.9), Vector2(-1.3, 1.25), Vector2(1.8, 1.15), Vector2(0.0, 0.15), Vector2(-0.1, -2.0), Vector2(0.9, 2.15), Vector2(-3.1, 0.1)]
 		for clump_index in range(YARN_PILE_BALL_COUNT):
 			var base_position: Vector3
 			if clump_index == 0:
 				base_position = mountain_center + Vector3(0.0, 6.92, 0.0)
 			else:
-				var radial := sqrt(rng.randf())
-				var angle := rng.randf_range(0.0, TAU)
-				var nx := cos(angle) * radial
-				var nz := sin(angle) * radial
-				var x := nx * 4.0 + rng.randf_range(-0.14, 0.14)
-				var z := nz * 3.0 + rng.randf_range(-0.14, 0.14)
-				var mound_profile := pow(maxf(0.0, 1.0 - radial * radial), 0.68)
-				var lumpy_peaks := 0.48 * exp(-pow((x - 1.45) / 1.15, 2.0) - pow((z + 0.55) / 1.0, 2.0))
-				lumpy_peaks += 0.36 * exp(-pow((x + 1.8) / 1.1, 2.0) - pow((z - 0.7) / 1.0, 2.0))
-				var surface_height := 6.65 * mound_profile + lumpy_peaks
-				var fill_depth := pow(rng.randf(), 0.82)
-				base_position = mountain_center + Vector3(x, 0.20 + surface_height * fill_depth + rng.randf_range(-0.12, 0.12), z)
+				var centre := heap_centres[rng.randi_range(0, heap_centres.size() - 1)]
+				var x := clampf(rng.randfn(centre.x, 1.28), -4.2, 4.2)
+				var z := clampf(rng.randfn(centre.y, 1.0), -3.15, 3.15)
+				var peak_height := 5.7 * exp(-pow((x - centre.x) / 1.75, 2.0) - pow((z - centre.y) / 1.45, 2.0))
+				var scattered_ridges := 1.0 + 1.1 * exp(-pow((x + 1.4) / 2.1, 2.0) - pow((z - 0.2) / 1.7, 2.0))
+				var surface_height := maxf(0.35, scattered_ridges + peak_height + rng.randf_range(-0.65, 0.7))
+				var fill_depth := pow(rng.randf(), 0.74)
+				base_position = mountain_center + Vector3(x, 0.16 + surface_height * fill_depth, z)
 			for micro_offset in micro_offsets:
-				var loose_offset := Vector3(rng.randf_range(-0.07, 0.07), rng.randf_range(-0.045, 0.045), rng.randf_range(-0.07, 0.07))
+				var loose_offset := Vector3(rng.randf_range(-0.10, 0.10), rng.randf_range(-0.07, 0.07), rng.randf_range(-0.10, 0.10))
 				positions.append(base_position + micro_offset + loose_offset)
 				yarn_colors.append(colors[rng.randi_range(0, colors.size() - 1)])
 	var pile := Area3D.new()
@@ -1195,56 +1192,77 @@ func _build_hud() -> void:
 	)
 	pause_box.add_child(quit_button)
 
-	shop_upgrades_panel = _make_panel(canvas, "МАГАЗИН НА ПОЛКЕ", "Подойди к вывеске «УЛУЧШЕНИЯ» и нажми ПКМ, чтобы открыть покупки.", Vector2(610, 690))
+	shop_upgrades_panel = _make_panel(canvas, "МАГАЗИН", "", Vector2(610, 690))
 	var upgrades_content := shop_upgrades_panel.get_node("Content") as VBoxContainer
-	var upgrades_hint := Label.new()
-	upgrades_hint.text = "Улучшай инструменты, увеличивай рюкзак и развивай мастерскую, чтобы открывать новые схемы."
-	upgrades_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	upgrades_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	upgrades_hint.add_theme_font_size_override("font_size", 14)
-	upgrades_content.add_child(upgrades_hint)
 	waiting_area_button = Button.new()
-	waiting_area_button.custom_minimum_size = Vector2(420, 48)
+	waiting_area_button.custom_minimum_size = Vector2(470, 48)
 	waiting_area_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	waiting_area_button.pressed.connect(_purchase_shop_upgrade.bind("waiting_area"))
+	waiting_area_button.pressed.connect(_show_upgrade_details.bind("waiting_area"))
 	upgrades_content.add_child(waiting_area_button)
 	showcase_button = Button.new()
-	showcase_button.custom_minimum_size = Vector2(420, 48)
+	showcase_button.custom_minimum_size = Vector2(470, 48)
 	showcase_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	showcase_button.pressed.connect(_purchase_shop_upgrade.bind("showcase"))
+	showcase_button.pressed.connect(_show_upgrade_details.bind("showcase"))
 	upgrades_content.add_child(showcase_button)
 	precision_hook_button = Button.new()
-	precision_hook_button.custom_minimum_size = Vector2(470, 44)
+	precision_hook_button.custom_minimum_size = Vector2(470, 48)
 	precision_hook_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	precision_hook_button.pressed.connect(_purchase_shop_upgrade.bind("precision_hook"))
+	precision_hook_button.pressed.connect(_show_upgrade_details.bind("hook"))
 	upgrades_content.add_child(precision_hook_button)
-	gold_hook_button = Button.new()
-	gold_hook_button.custom_minimum_size = Vector2(470, 44)
-	gold_hook_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	gold_hook_button.pressed.connect(_purchase_shop_upgrade.bind("gold_hook"))
-	upgrades_content.add_child(gold_hook_button)
 	crochet_lamp_button = Button.new()
-	crochet_lamp_button.custom_minimum_size = Vector2(470, 44)
+	crochet_lamp_button.custom_minimum_size = Vector2(470, 48)
 	crochet_lamp_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	crochet_lamp_button.pressed.connect(_purchase_shop_upgrade.bind("crochet_lamp"))
+	crochet_lamp_button.pressed.connect(_show_upgrade_details.bind("crochet_lamp"))
 	upgrades_content.add_child(crochet_lamp_button)
 	workshop_upgrade_button = Button.new()
-	workshop_upgrade_button.custom_minimum_size = Vector2(470, 44)
+	workshop_upgrade_button.custom_minimum_size = Vector2(470, 48)
 	workshop_upgrade_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	workshop_upgrade_button.pressed.connect(_purchase_shop_upgrade.bind("workshop"))
+	workshop_upgrade_button.pressed.connect(_show_upgrade_details.bind("workshop"))
 	upgrades_content.add_child(workshop_upgrade_button)
 	inventory_upgrade_button = Button.new()
 	inventory_upgrade_button.custom_minimum_size = Vector2(470, 48)
 	inventory_upgrade_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	inventory_upgrade_button.pressed.connect(_purchase_shop_upgrade.bind("inventory"))
+	inventory_upgrade_button.pressed.connect(_show_upgrade_details.bind("inventory"))
 	upgrades_content.add_child(inventory_upgrade_button)
 	var close_upgrades_button := Button.new()
-	close_upgrades_button.text = "Закрыть (U / Esc)"
+	close_upgrades_button.text = "Закрыть магазин (Esc)"
 	close_upgrades_button.custom_minimum_size = Vector2(340, 40)
 	close_upgrades_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	close_upgrades_button.pressed.connect(_toggle_shop_upgrades)
 	upgrades_content.add_child(close_upgrades_button)
 	_update_shop_upgrades_ui()
+
+	upgrade_detail_panel = _make_panel(canvas, "УЛУЧШЕНИЕ", "", Vector2(560, 470))
+	var detail_content := upgrade_detail_panel.get_node("Content") as VBoxContainer
+	upgrade_detail_title = detail_content.get_child(0) as Label
+	upgrade_detail_title.name = "UpgradeDetailTitle"
+	upgrade_detail_description = detail_content.get_child(1) as Label
+	upgrade_detail_description.name = "UpgradeDetailDescription"
+	upgrade_detail_description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	upgrade_detail_description.custom_minimum_size.y = 78
+	upgrade_detail_price = Label.new()
+	upgrade_detail_price.name = "UpgradeDetailPrice"
+	upgrade_detail_price.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	upgrade_detail_price.add_theme_font_size_override("font_size", 17)
+	detail_content.add_child(upgrade_detail_price)
+	upgrade_detail_status = Label.new()
+	upgrade_detail_status.name = "UpgradeDetailStatus"
+	upgrade_detail_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	upgrade_detail_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	detail_content.add_child(upgrade_detail_status)
+	upgrade_detail_buy_button = Button.new()
+	upgrade_detail_buy_button.name = "UpgradeDetailBuyButton"
+	upgrade_detail_buy_button.custom_minimum_size = Vector2(330, 48)
+	upgrade_detail_buy_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	upgrade_detail_buy_button.pressed.connect(_buy_selected_upgrade)
+	detail_content.add_child(upgrade_detail_buy_button)
+	var detail_close_button := Button.new()
+	detail_close_button.name = "UpgradeDetailCloseButton"
+	detail_close_button.text = "Закрыть"
+	detail_close_button.custom_minimum_size = Vector2(250, 42)
+	detail_close_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	detail_close_button.pressed.connect(_close_upgrade_details)
+	detail_content.add_child(detail_close_button)
 
 	developer_panel = _make_panel(canvas, "РЕЖИМ РАЗРАБОТЧИКА", "F3 — открыть или закрыть. Панель доступна только во время игры.", Vector2(500, 680))
 	developer_panel.name = "DeveloperPanel"
@@ -1819,13 +1837,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			_close_crafting()
 			get_viewport().set_input_as_handled()
 		return
-
 	if shop_upgrades_open:
 		if event.is_action_pressed("pause") and not event.is_echo():
-			_toggle_shop_upgrades()
+			if upgrade_detail_panel.visible:
+				_close_upgrade_details()
+			else:
+				_toggle_shop_upgrades()
 			get_viewport().set_input_as_handled()
 		return
-
 	if event.is_action_pressed("pause") and not event.is_echo():
 		if inventory_open:
 			_toggle_inventory()
@@ -1833,12 +1852,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			_toggle_pause()
 		get_viewport().set_input_as_handled()
 		return
-
 	if event.is_action_pressed("inventory") and not event.is_echo() and not get_tree().paused:
 		_toggle_inventory()
 		get_viewport().set_input_as_handled()
 		return
-
 	if event.is_action_pressed("interact_mouse") and not event.is_echo():
 		if not get_tree().paused and not inventory_open and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 			var target: Object = player.call("get_interaction_target")
@@ -1849,11 +1866,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				_show_message(str(player.call("try_interact")))
 			get_viewport().set_input_as_handled()
 		return
-
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
 		if not get_tree().paused and not inventory_open:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-
 
 func _toggle_developer_mode() -> void:
 	if in_main_menu or crafting_open:
@@ -1944,6 +1959,9 @@ func _toggle_shop_upgrades() -> void:
 		return
 	shop_upgrades_open = not shop_upgrades_open
 	shop_upgrades_panel.visible = shop_upgrades_open
+	if upgrade_detail_panel != null:
+		upgrade_detail_panel.visible = false
+	selected_upgrade_id = ""
 	if shop_upgrades_open:
 		inventory_open = false
 		inventory_panel.visible = false
@@ -1955,7 +1973,6 @@ func _toggle_shop_upgrades() -> void:
 		get_tree().paused = false
 		player.process_mode = Node.PROCESS_MODE_PAUSABLE
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-
 
 func _toggle_inventory() -> void:
 	if get_tree().paused or crafting_open:
@@ -2299,53 +2316,100 @@ func _get_shop_rating_text() -> String:
 
 func _update_shop_upgrades_ui() -> void:
 	if waiting_area_button != null:
-		waiting_area_button.text = "Зона ожидания — куплено" if has_waiting_area else "Уютная зона ожидания — 25 монет • 2 репутации"
-		waiting_area_button.disabled = has_waiting_area or coins < 25 or shop_reputation < 2
+		waiting_area_button.text = "Зона ожидания ✓" if has_waiting_area else "Зона ожидания"
+		waiting_area_button.disabled = false
 	if showcase_button != null:
-		showcase_button.text = "Красивая витрина — куплено" if has_showcase else "Красивая витрина — 40 монет • 4 репутации"
-		showcase_button.disabled = has_showcase or coins < 40 or shop_reputation < 4
+		showcase_button.text = "Витрина ✓" if has_showcase else "Красивая витрина"
+		showcase_button.disabled = false
 	if precision_hook_button != null:
-		precision_hook_button.text = "Железный крючок — куплено" if has_precision_hook else "Железный крючок — 60 монет • 6 репутации"
-		precision_hook_button.disabled = has_precision_hook or coins < 60 or shop_reputation < 6
+		var hook_names: Array[String] = ["Деревянный", "Железный", "Золотой", "Алмазный", "Зачарованный"]
+		precision_hook_button.text = "Крючок: %s" % hook_names[clampi(hook_upgrade_level, 0, 4)]
+		precision_hook_button.disabled = false
 	if gold_hook_button != null:
-		if has_gold_hook:
-			gold_hook_button.text = "Золотой крючок — куплено"
-			gold_hook_button.disabled = true
-		elif not has_precision_hook:
-			gold_hook_button.text = "Золотой крючок — сначала нужен железный"
-			gold_hook_button.disabled = true
-		else:
-			gold_hook_button.text = "Золотой крючок — 140 монет • 12 репутации"
-			gold_hook_button.disabled = coins < 140 or shop_reputation < 12
+		gold_hook_button.visible = false
 	if crochet_lamp_button != null:
-		crochet_lamp_button.text = "Рабочая лампа — куплено" if has_crochet_lamp else "Рабочая лампа — 85 монет • 8 репутации"
-		crochet_lamp_button.disabled = has_crochet_lamp or coins < 85 or shop_reputation < 8
+		crochet_lamp_button.text = "Рабочая лампа ✓" if has_crochet_lamp else "Рабочая лампа"
+		crochet_lamp_button.disabled = false
 	if workshop_upgrade_button != null:
-		var workshop_costs: Array[int] = [60, 110, 170]
-		var workshop_reputation_costs: Array[int] = [5, 9, 14]
-		if workshop_level >= 3:
-			workshop_upgrade_button.text = "Мастерская — максимальный уровень • открыто 8 схем"
-			workshop_upgrade_button.disabled = true
-		else:
-			var next_level := workshop_level + 1
-			var level_names: Array[String] = ["Набор игрушек: зайчик и цветок", "Мягкая мастерская: подушечка-лапка", "Цветная мастерская: шапочка и корзинка"]
-			var cost := workshop_costs[workshop_level]
-			var reputation_cost := workshop_reputation_costs[workshop_level]
-			workshop_upgrade_button.text = "Уровень %d — %s • %d монет • %d репутации" % [next_level, level_names[workshop_level], cost, reputation_cost]
-			workshop_upgrade_button.disabled = coins < cost or shop_reputation < reputation_cost
+		workshop_upgrade_button.text = "Мастерская: уровень %d / 3" % workshop_level
+		workshop_upgrade_button.disabled = false
 	if inventory_upgrade_button != null:
-		if inventory_upgrade_level >= MAX_INVENTORY_UPGRADE_LEVEL:
-			inventory_upgrade_button.text = "Рюкзак полностью улучшен: 16 ячеек • 48 клубков"
-			inventory_upgrade_button.disabled = true
-		else:
-			var inventory_cost := INVENTORY_UPGRADE_COSTS[inventory_upgrade_level]
-			var inventory_rep := INVENTORY_UPGRADE_REPUTATION_COSTS[inventory_upgrade_level]
-			inventory_upgrade_button.text = "Рюкзак: +1 ячейка (ещё 3 клубка) • %d монет • %d репутации" % [inventory_cost, inventory_rep]
-			inventory_upgrade_button.disabled = coins < inventory_cost or shop_reputation < inventory_rep
+		inventory_upgrade_button.text = "Рюкзак: %d / 16 ячеек" % _get_inventory_slot_capacity()
+		inventory_upgrade_button.disabled = false
 	var lamp := get_node_or_null("CrochetLamp") as Node3D
 	if lamp != null:
 		lamp.visible = has_crochet_lamp
 	_update_crochet_hook_visual()
+
+func _get_upgrade_offer(upgrade_id: String) -> Dictionary:
+	match upgrade_id:
+		"waiting_area":
+			return {"title": "Уютная зона ожидания", "description": "Котики будут терпеливее ждать свой заказ. Время ожидания каждого покупателя увеличится на 30 секунд.", "cost": 25, "reputation": 2, "button": "Купить", "maxed": has_waiting_area}
+		"showcase":
+			return {"title": "Красивая витрина", "description": "Витрина украсит мастерскую и добавит 2 монеты к оплате за каждый выполненный заказ.", "cost": 40, "reputation": 4, "button": "Купить", "maxed": has_showcase}
+		"hook":
+			if hook_upgrade_level >= HOOK_UPGRADE_NAMES.size():
+				return {"title": "Зачарованный крючок", "description": "Это высшая ступень крючка. Его магическое сияние и широкая зона точных петель уже открыты.", "cost": 0, "reputation": 0, "button": "Максимальный уровень", "maxed": true}
+			var descriptions: Array[String] = ["Прочный металлический крючок легче контролировать. Зелёная зона точных петель станет шире.", "Золотой крючок лучше сбалансирован и ещё сильнее расширяет зону точности.", "Алмазный крючок очень лёгкий и точный. Он заметно облегчает выполнение идеальных петель.", "Зачарованный крючок светится магией и даёт самую широкую зону точности."]
+			return {"title": "Улучшить крючок: %s" % HOOK_UPGRADE_NAMES[hook_upgrade_level], "description": descriptions[hook_upgrade_level], "cost": HOOK_UPGRADE_COSTS[hook_upgrade_level], "reputation": HOOK_UPGRADE_REPUTATION_COSTS[hook_upgrade_level], "button": "Улучшить", "maxed": false}
+		"crochet_lamp":
+			return {"title": "Рабочая лампа", "description": "Настольная лампа освещает вязание и помогает точнее попадать в зелёную зону.", "cost": 85, "reputation": 8, "button": "Купить", "maxed": has_crochet_lamp}
+		"workshop":
+			if workshop_level >= 3:
+				return {"title": "Мастерская полностью улучшена", "description": "Открыты все 8 схем вязания. Больше уровней мастерской пока нет.", "cost": 0, "reputation": 0, "button": "Максимальный уровень", "maxed": true}
+			var workshop_names: Array[String] = ["Набор игрушек: зайчик и цветок", "Мягкая мастерская: подушечка-лапка", "Цветная мастерская: шапочка и корзинка"]
+			return {"title": "Улучшить мастерскую: уровень %d" % (workshop_level + 1), "description": "Обнови оборудование и расширь ассортимент. После покупки откроются новые схемы: %s." % workshop_names[workshop_level], "cost": WORKSHOP_UPGRADE_COSTS[workshop_level], "reputation": WORKSHOP_UPGRADE_REPUTATION_COSTS[workshop_level], "button": "Улучшить", "maxed": false}
+		"inventory":
+			if inventory_upgrade_level >= MAX_INVENTORY_UPGRADE_LEVEL:
+				return {"title": "Рюкзак полностью улучшен", "description": "Открыты все 16 ячеек. Можно переносить до 48 клубков пряжи.", "cost": 0, "reputation": 0, "button": "Максимальный уровень", "maxed": true}
+			return {"title": "Улучшить рюкзак: ячейка %d" % (inventory_upgrade_level + 2), "description": "Добавится одна новая ячейка. В каждой ячейке помещается до трёх клубков, поэтому общая вместимость станет %d клубков." % (_get_inventory_capacity() + 3), "cost": INVENTORY_UPGRADE_COSTS[inventory_upgrade_level], "reputation": INVENTORY_UPGRADE_REPUTATION_COSTS[inventory_upgrade_level], "button": "Улучшить", "maxed": false}
+	return {}
+
+
+func _show_upgrade_details(upgrade_id: String) -> void:
+	if not shop_upgrades_open or upgrade_detail_panel == null:
+		return
+	selected_upgrade_id = upgrade_id
+	var offer := _get_upgrade_offer(upgrade_id)
+	if offer.is_empty():
+		return
+	shop_upgrades_panel.visible = false
+	upgrade_detail_panel.visible = true
+	upgrade_detail_title.text = str(offer.get("title", "Улучшение"))
+	upgrade_detail_description.text = str(offer.get("description", ""))
+	var cost := int(offer.get("cost", 0))
+	var rep := int(offer.get("reputation", 0))
+	var maxed := bool(offer.get("maxed", false))
+	if maxed:
+		upgrade_detail_price.text = "Уже приобретено" if upgrade_id in ["waiting_area", "showcase", "crochet_lamp"] else "Максимальный уровень"
+	else:
+		upgrade_detail_price.text = "Стоимость: %d монет\nРепутация: %d" % [cost, rep]
+	upgrade_detail_buy_button.text = str(offer.get("button", "Купить"))
+	upgrade_detail_buy_button.disabled = maxed or coins < cost or shop_reputation < rep
+	upgrade_detail_status.text = ""
+	if not maxed and coins < cost:
+		upgrade_detail_status.text = "Не хватает %d монет." % (cost - coins)
+	elif not maxed and shop_reputation < rep:
+		upgrade_detail_status.text = "Не хватает %d репутации." % (rep - shop_reputation)
+
+
+func _close_upgrade_details() -> void:
+	if upgrade_detail_panel != null:
+		upgrade_detail_panel.visible = false
+	if shop_upgrades_open:
+		shop_upgrades_panel.visible = true
+	selected_upgrade_id = ""
+
+
+func _buy_selected_upgrade() -> void:
+	if selected_upgrade_id.is_empty() or upgrade_detail_buy_button.disabled:
+		return
+	var bought_id := selected_upgrade_id
+	_purchase_shop_upgrade(bought_id)
+	_show_upgrade_details(bought_id)
+	upgrade_detail_status.text = "Улучшение приобретено!"
+
+
 
 
 func _update_precision_hint() -> void:
@@ -2373,94 +2437,66 @@ func _is_precise_stitch(value: float) -> bool:
 
 
 func _purchase_shop_upgrade(upgrade_id: String) -> void:
-	if upgrade_id == "waiting_area":
-		if has_waiting_area:
-			_show_message("Зона ожидания уже установлена.")
-			return
-		if coins < 25 or shop_reputation < 2:
-			_show_message("Нужно 25 монет и 2 репутации для зоны ожидания.")
+	var target_id := upgrade_id
+	if target_id == "precision_hook" or target_id == "gold_hook":
+		target_id = "hook"
+	if target_id == "waiting_area":
+		if has_waiting_area or coins < 25 or shop_reputation < 2:
 			return
 		coins -= 25
 		shop_reputation -= 2
 		has_waiting_area = true
 		_show_message("Готово! Котики теперь ждут на 30 секунд дольше.")
-	elif upgrade_id == "showcase":
-		if has_showcase:
-			_show_message("Красивая витрина уже установлена.")
-			return
-		if coins < 40 or shop_reputation < 4:
-			_show_message("Нужно 40 монет и 4 репутации для витрины.")
+	elif target_id == "showcase":
+		if has_showcase or coins < 40 or shop_reputation < 4:
 			return
 		coins -= 40
 		shop_reputation -= 4
 		has_showcase = true
-		_show_message("Готово! Витрина увеличивает чаевые за каждый заказ.")
-	elif upgrade_id == "precision_hook":
-		if has_precision_hook:
-			_show_message("Железный крючок уже установлен.")
+		_show_message("Готово! Витрина добавляет 2 монеты к оплате за заказ.")
+	elif target_id == "hook":
+		if hook_upgrade_level >= HOOK_UPGRADE_NAMES.size():
 			return
-		if coins < 60 or shop_reputation < 6:
-			_show_message("Нужно 60 монет и 6 репутации для железного крючка.")
+		var cost := HOOK_UPGRADE_COSTS[hook_upgrade_level]
+		var rep_cost := HOOK_UPGRADE_REPUTATION_COSTS[hook_upgrade_level]
+		if coins < cost or shop_reputation < rep_cost:
 			return
-		coins -= 60
-		shop_reputation -= 6
-		has_precision_hook = true
+		coins -= cost
+		shop_reputation -= rep_cost
+		hook_upgrade_level += 1
+		has_precision_hook = hook_upgrade_level >= 1
+		has_gold_hook = hook_upgrade_level >= 2
 		_update_precision_hint()
-		_show_message("Готово! Деревянный крючок заменён железным.")
-	elif upgrade_id == "gold_hook":
-		if has_gold_hook:
-			_show_message("Золотой крючок уже установлен.")
-			return
-		if not has_precision_hook:
-			_show_message("Сначала установи железный крючок.")
-			return
-		if coins < 140 or shop_reputation < 12:
-			_show_message("Нужно 140 монет и 12 репутации для золотого крючка.")
-			return
-		coins -= 140
-		shop_reputation -= 12
-		has_gold_hook = true
-		_update_precision_hint()
-		_show_message("Готово! Крючок стал золотым, зона точности заметно шире.")
-	elif upgrade_id == "crochet_lamp":
-		if has_crochet_lamp:
-			_show_message("Рабочая лампа уже установлена.")
-			return
-		if coins < 85 or shop_reputation < 8:
-			_show_message("Нужно 85 монет и 8 репутации для рабочей лампы.")
+		_show_message("Крючок улучшен: %s!" % HOOK_UPGRADE_NAMES[hook_upgrade_level - 1])
+	elif target_id == "crochet_lamp":
+		if has_crochet_lamp or coins < 85 or shop_reputation < 8:
 			return
 		coins -= 85
 		shop_reputation -= 8
 		has_crochet_lamp = true
 		_update_precision_hint()
 		_show_message("Лампа закреплена и направляет свет прямо на вязание.")
-	elif upgrade_id == "inventory":
+	elif target_id == "inventory":
 		if inventory_upgrade_level >= MAX_INVENTORY_UPGRADE_LEVEL:
-			_show_message("Рюкзак уже улучшен до максимума.")
 			return
-		var inventory_cost := INVENTORY_UPGRADE_COSTS[inventory_upgrade_level]
-		var inventory_rep := INVENTORY_UPGRADE_REPUTATION_COSTS[inventory_upgrade_level]
-		if coins < inventory_cost or shop_reputation < inventory_rep:
-			_show_message("Для улучшения рюкзака нужно %d монет и %d репутации." % [inventory_cost, inventory_rep])
+		var cost := INVENTORY_UPGRADE_COSTS[inventory_upgrade_level]
+		var rep_cost := INVENTORY_UPGRADE_REPUTATION_COSTS[inventory_upgrade_level]
+		if coins < cost or shop_reputation < rep_cost:
 			return
-		coins -= inventory_cost
-		shop_reputation -= inventory_rep
+		coins -= cost
+		shop_reputation -= rep_cost
 		inventory_upgrade_level += 1
 		_update_inventory_ui()
 		_show_message("Рюкзак увеличен до %d ячеек — теперь можно носить %d клубков." % [_get_inventory_slot_capacity(), _get_inventory_capacity()])
-	elif upgrade_id == "workshop":
+	elif target_id == "workshop":
 		if workshop_level >= 3:
-			_show_message("Мастерская уже улучшена до максимума.")
 			return
-		var workshop_costs: Array[int] = [60, 110, 170]
-		var workshop_rep_costs: Array[int] = [5, 9, 14]
-		var workshop_cost := workshop_costs[workshop_level]
-		var workshop_rep := workshop_rep_costs[workshop_level]
-		if coins < workshop_cost or shop_reputation < workshop_rep:
-			_show_message("Для развития мастерской нужно %d монет и %d репутации." % [workshop_cost, workshop_rep])
+		var cost := WORKSHOP_UPGRADE_COSTS[workshop_level]
+		var rep_cost := WORKSHOP_UPGRADE_REPUTATION_COSTS[workshop_level]
+		if coins < cost or shop_reputation < rep_cost:
 			return
-		coins -= workshop_cost
-		shop_reputation -= workshop_rep
+		coins -= cost
+		shop_reputation -= rep_cost
 		workshop_level += 1
 		_refresh_recipe_options()
 		_show_message("Мастерская улучшена до уровня %d! Открыты новые схемы вязания." % workshop_level)
@@ -2469,7 +2505,6 @@ func _purchase_shop_upgrade(upgrade_id: String) -> void:
 	_update_economy_ui()
 	_update_shop_upgrades_ui()
 	_save_game()
-
 
 func _update_order_queue_ui() -> void:
 	if order_queue_label == null:
@@ -3759,6 +3794,8 @@ func _show_main_menu() -> void:
 	crafting_open = false
 	shop_upgrades_open = false
 	shop_upgrades_panel.visible = false
+	if upgrade_detail_panel != null:
+		upgrade_detail_panel.visible = false
 	craft_panel.visible = false
 	get_tree().paused = true
 	if player != null:
@@ -3783,6 +3820,8 @@ func _enter_game() -> void:
 	crafting_open = false
 	shop_upgrades_open = false
 	shop_upgrades_panel.visible = false
+	if upgrade_detail_panel != null:
+		upgrade_detail_panel.visible = false
 	main_menu_panel.visible = false
 	menu_notice_label.visible = false
 	if settings_panel != null:
@@ -3817,6 +3856,7 @@ func _start_new_game() -> void:
 	has_precision_hook = false
 	has_crochet_lamp = false
 	has_gold_hook = false
+	hook_upgrade_level = 0
 	inventory_upgrade_level = 0
 	workshop_level = 0
 	toy_visual_serial = 0
@@ -3938,6 +3978,7 @@ func _save_game() -> void:
 		"has_precision_hook": has_precision_hook,
 		"has_crochet_lamp": has_crochet_lamp,
 		"has_gold_hook": has_gold_hook,
+		"hook_upgrade_level": hook_upgrade_level,
 		"inventory_upgrade_level": inventory_upgrade_level,
 		"workshop_level": workshop_level,
 		"toy_visual_serial": toy_visual_serial,
@@ -3988,6 +4029,9 @@ func _load_game() -> bool:
 	has_precision_hook = bool(data.get("has_precision_hook", false))
 	has_crochet_lamp = bool(data.get("has_crochet_lamp", false))
 	has_gold_hook = bool(data.get("has_gold_hook", false))
+	hook_upgrade_level = clampi(int(data.get("hook_upgrade_level", 2 if has_gold_hook else (1 if has_precision_hook else 0))), 0, HOOK_UPGRADE_NAMES.size())
+	has_precision_hook = hook_upgrade_level >= 1
+	has_gold_hook = hook_upgrade_level >= 2
 	inventory_upgrade_level = clampi(int(data.get("inventory_upgrade_level", 0)), 0, MAX_INVENTORY_UPGRADE_LEVEL)
 	workshop_level = clampi(int(data.get("workshop_level", 0)), 0, 3)
 	toy_visual_serial = maxi(int(data.get("toy_visual_serial", 0)), 0)
