@@ -220,8 +220,12 @@ func _run_smoke_tests() -> void:
 	if hangar_door_sign == null or hangar_door_sign.text != "АНГАР":
 		_fail("The sign above the workshop door should read АНГАР.")
 		return
-	if game.get_node_or_null("WarehouseDoorUpperWindow") == null:
-		_fail("The wall section and window above the hangar door are missing.")
+	if game.get_node_or_null("WarehouseDoorUpperWindow") == null or game.get_node_or_null("WarehouseDoorWallInfill") == null:
+		_fail("The wall strip and high window above the hangar door are missing.")
+		return
+	var hangar_door_top_frame := game.get_node("Door frame top").get_child(0).shape as BoxShape3D
+	if hangar_door_top_frame.size.y < 0.45:
+		_fail("The hangar door top frame does not meet the wall infill above it.")
 		return
 	if game.get_node_or_null("CrochetHook") != null:
 		_fail("A spare crochet hook is still lying on the knitting table.")
