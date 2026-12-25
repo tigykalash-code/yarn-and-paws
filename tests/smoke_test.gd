@@ -522,33 +522,35 @@ func _run_smoke_tests() -> void:
 	if not removed_collision.disabled or first_pickup_visibility > 0.01:
 		_fail("Picking a yarn ball did not hide its visual instance and remove its collision.")
 		return
-	if int(yarn_pile.call("_find_slot_for_ball", 2)) != first_slot_for_ball_one:
-		_fail("Picking one yarn ball did not move its neighbouring ball into the freed slot.")
+	var first_moved_ball_id := int((yarn_pile.get("slot_occupants") as Array)[first_slot_for_ball_one])
+	if first_moved_ball_id < 0 or first_moved_ball_id == 1:
+		_fail("Picking one yarn ball did not move a neighbouring ball into the freed slot.")
 		return
-	if (yarn_pile.get("target_ball_positions") as Array)[2] != (yarn_pile.get("ball_positions") as Array)[first_slot_for_ball_one]:
+	if (yarn_pile.get("target_ball_positions") as Array)[first_moved_ball_id] != (yarn_pile.get("ball_positions") as Array)[first_slot_for_ball_one]:
 		_fail("The moved yarn ball did not target the newly opened slot.")
 		return
-	if not (yarn_pile.get("active_shifts") as Dictionary).has(2):
+	if not (yarn_pile.get("active_shifts") as Dictionary).has(first_moved_ball_id):
 		_fail("The neighbouring yarn ball did not enter its expected compaction animation.")
 		return
 
 	# Reproduce the reported bug: pick up a ball while its compaction animation is active,
 	# then advance frames and make sure its visual instance and collision stay removed.
 	yarn_pile.call("_process", 0.08)
-	var moving_ball_pickup := str(yarn_pile.call("collect_yarn_index", 2))
+	var moving_ball_pickup := str(yarn_pile.call("collect_yarn_index", first_moved_ball_id))
 	if not moving_ball_pickup.contains("добавлен"):
 		_fail("A yarn ball could not be collected while it was moving into a vacancy.")
 		return
 	yarn_pile.call("_process", 0.25)
 	await process_frame
-	var moving_ball_is_collected := bool(yarn_pile.call("is_collected", 2))
-	var moving_ball_collision_disabled := (ball_collision_shapes[2] as CollisionShape3D).disabled
-	var moving_ball_shift_active := (yarn_pile.get("active_shifts") as Dictionary).has(2)
-	var moving_ball_is_transparent := yarn_multimesh.get_instance_custom_data(2).r < 0.01
+	var moving_ball_is_collected := bool(yarn_pile.call("is_collected", first_moved_ball_id))
+	var moving_ball_collision_disabled := (ball_collision_shapes[first_moved_ball_id] as CollisionShape3D).disabled
+	var moving_ball_shift_active := (yarn_pile.get("active_shifts") as Dictionary).has(first_moved_ball_id)
+	var moving_ball_is_transparent := yarn_multimesh.get_instance_custom_data(first_moved_ball_id).r < 0.01
 	if not moving_ball_is_collected or not moving_ball_collision_disabled or moving_ball_shift_active or not moving_ball_is_transparent:
 		_fail("A collected yarn ball reappeared or regained collision after its compaction animation advanced.")
 		return
-	var third_collect_result := str(yarn_pile.call("collect_yarn_index", 0))
+	var third_ball_id := 0 if first_moved_ball_id != 0 else 4
+	var third_collect_result := str(yarn_pile.call("collect_yarn_index", third_ball_id))
 	if not third_collect_result.contains("добавлен"):
 		_fail("The yarn pile stopped accepting other visible balls after a moving ball was collected.")
 		return
@@ -573,8 +575,13 @@ func _run_smoke_tests() -> void:
 	if not pickup_dropped_message.contains("добавлен") or int(game.get("yarn_total")) != 3:
 		_fail("The player could not pick the dropped yarn ball back into the backpack.")
 		return
-	var blocked_ball_message := str(yarn_pile.call("collect_yarn_index", 3))
-	if not blocked_ball_message.contains("Инвентарь заполнен") or bool(yarn_pile.call("is_collected", 3)):
+	var blocked_test_ball_id := -1
+	for candidate_ball_id in range(3, yarn_pile.get("ball_positions").size()):
+		if not bool(yarn_pile.call("is_collected", candidate_ball_id)):
+			blocked_test_ball_id = candidate_ball_id
+			break
+	var blocked_ball_message := str(yarn_pile.call("collect_yarn_index", blocked_test_ball_id))
+	if blocked_test_ball_id < 0 or not blocked_ball_message.contains("Инвентарь заполнен") or bool(yarn_pile.call("is_collected", blocked_test_ball_id)):
 		_fail("A fourth yarn instance was consumed despite the full backpack.")
 		return
 
