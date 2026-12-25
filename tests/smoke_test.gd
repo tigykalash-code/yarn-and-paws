@@ -29,8 +29,8 @@ func _run_smoke_tests() -> void:
 		_fail("The optimized yarn pile Area3D is missing.")
 		return
 	var yarn_positions: Array = yarn_pile.get("ball_positions")
-	if yarn_positions.size() != 872:
-		_fail("Expected 872 identical yarn balls in the expanded irregular heap, found %d." % yarn_positions.size())
+	if yarn_positions.size() != 949:
+		_fail("Expected 949 yarn balls arranged as one layered irregular heap, found %d." % yarn_positions.size())
 		return
 	var highest_yarn_y := -100.0
 	var min_x := 100.0
@@ -68,8 +68,8 @@ func _run_smoke_tests() -> void:
 			return
 	if first_yarn_basis != Basis.IDENTITY:
 		_fail("The yarn balls must keep the same unscaled sphere shape.")
-	if rendered_instances != 872:
-		_fail("The new yarn mountain should render exactly 872 uniformly shaped yarn balls.")
+	if rendered_instances != 949:
+		_fail("The new yarn mountain should render exactly 949 uniformly shaped yarn balls.")
 		return
 	if yarn_surface_material == null or yarn_surface_material.shader == null or not bool(yarn_surface_material.get_shader_parameter("use_instance_color")):
 		_fail("The yarn mountain is missing its reusable cartoon yarn shader or per-instance color tint.")
@@ -351,6 +351,11 @@ func _run_smoke_tests() -> void:
 	if hangar_lintel.position.y - lintel_shape.size.y * 0.5 <= hangar_header.position.y + header_shape.size.y * 0.5:
 		_fail("The hangar lintel still intersects the upper window header.")
 		return
+	var hangar_sill := game.get_node("Warehouse upper window sill") as StaticBody3D
+	var sill_shape := hangar_sill.get_child(0).shape as BoxShape3D
+	if sill_shape.size.x > 2.51 or header_shape.size.x > 2.51:
+		_fail("The upper window sill/header overlap the side wall sections.")
+		return
 	var hangar_door_top_frame := game.get_node("Door frame top").get_child(0).shape as BoxShape3D
 	if hangar_door_top_frame.size.y < 0.45:
 		_fail("The hangar door top frame does not meet the wall infill above it.")
@@ -383,7 +388,7 @@ func _run_smoke_tests() -> void:
 	var ball_collision_body := yarn_pile.get_node_or_null("YarnPileBallCollisions") as StaticBody3D
 	var ball_collision_shapes: Array = yarn_pile.get("ball_collision_shapes")
 	var initial_save_state: Dictionary = yarn_pile.call("get_save_record")
-	if ball_collision_body == null or ball_collision_body.collision_layer != 4 or ball_collision_shapes.size() != 872:
+	if ball_collision_body == null or ball_collision_body.collision_layer != 4 or ball_collision_shapes.size() != 949:
 		_fail("Each visible yarn ball must have an individual walking collision.")
 		return
 	for ball_id in range(ball_collision_shapes.size()):
@@ -397,7 +402,7 @@ func _run_smoke_tests() -> void:
 	if get_nodes_in_group("yarn_physics_balls").size() != 0:
 		_fail("Yarn balls should not use active rigid-body simulation in the new pile design.")
 		return
-	if str(initial_save_state.get("format", "")) != "pile_yarn_v4" or initial_save_state.get("slot_occupants", []).size() != 872:
+	if str(initial_save_state.get("format", "")) != "pile_yarn_v4" or initial_save_state.get("slot_occupants", []).size() != 949:
 		_fail("The yarn pile did not save its current ball-to-slot layout.")
 		return
 	var first_slot_for_ball_one := int(yarn_pile.call("_find_slot_for_ball", 1))
@@ -745,7 +750,7 @@ func _run_smoke_tests() -> void:
 		return
 	var restored_pile := get_nodes_in_group("yarn_pile")[0] as Area3D
 	var restored_collisions: Array = restored_pile.get("ball_collision_shapes") if restored_pile != null else []
-	if restored_pile == null or int(restored_pile.call("get_remaining_count")) != 869 or restored_pile.get("slot_occupants") != saved_yarn_slot_layout or restored_collisions.size() != 872:
+	if restored_pile == null or int(restored_pile.call("get_remaining_count")) != 946 or restored_pile.get("slot_occupants") != saved_yarn_slot_layout or restored_collisions.size() != 949:
 		_fail("The yarn mound did not preserve the three collected balls and compacted layout through save/load.")
 		return
 	if game.get("crafted_toys").size() != 1:
@@ -1105,8 +1110,8 @@ func _run_smoke_tests() -> void:
 	if int(game.get("bad_reviews")) != 1 or int(game.get("shop_rating_total")) != 10 or int(game.get("shop_rating_count")) != 3:
 		_fail("Customer ratings and bad reviews did not persist through save/load.")
 		return
-	if get_nodes_in_group("yarn_pile").size() != 1 or int((get_nodes_in_group("yarn_pile")[0] as Area3D).get("ball_positions").size()) != 872:
-		_fail("The 872-ball expanded yarn mound did not restore correctly.")
+	if get_nodes_in_group("yarn_pile").size() != 1 or int((get_nodes_in_group("yarn_pile")[0] as Area3D).get("ball_positions").size()) != 949:
+		_fail("The 949-ball layered yarn mountain did not restore correctly.")
 		return
 
 	# Check the remaining developer tools without leaving test data behind.
@@ -1126,7 +1131,7 @@ func _run_smoke_tests() -> void:
 	if FileAccess.file_exists("user://yarn_and_paws_save.json"):
 		DirAccess.remove_absolute(save_path)
 	print("SMOKE_STAGE: complete")
-	print("Yarn & Paws smoke tests passed: 872 identical yarn balls, individual spherical walk collisions, cleared-space collision removal, visual compaction, legacy save migration, pickup/save of yarn, crafting, sales, upgrades, doors, and save/load.")
+	print("Yarn & Paws smoke tests passed: 949 layered yarn balls, individual spherical walk collisions, cleared-space collision removal, visual compaction, legacy save migration, pickup/save of yarn, crafting, sales, upgrades, doors, and save/load.")
 	quit(0)
 
 

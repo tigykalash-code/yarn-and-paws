@@ -82,7 +82,7 @@ var craft_button: Button
 var craft_recipe_option: OptionButton
 var selected_craft_recipe: Dictionary = {}
 var craft_loop_target: int = 10
-const YARN_PILE_BALL_COUNT: int = 872
+const YARN_PILE_BALL_COUNT: int = 949
 const YARN_PILE_MULTIPLIER: int = 30
 const YARN_PILE_VISIBLE_COUNT: int = YARN_PILE_BALL_COUNT
 const LEGACY_YARN_PILE_VISIBLE_COUNT: int = 619
@@ -889,8 +889,8 @@ func _build_warehouse() -> void:
 	# Upper wall infill with a window above the hangar door.
 	_add_box(self, "Warehouse upper window side left", Vector3(-1.60, 5.55, -7.35), Vector3(0.70, 2.0, 0.35), Color(0.66, 0.65, 0.61))
 	_add_box(self, "Warehouse upper window side right", Vector3(1.60, 5.55, -7.35), Vector3(0.70, 2.0, 0.35), Color(0.66, 0.65, 0.61))
-	_add_box(self, "Warehouse upper window sill", Vector3(0, 4.68, -7.35), Vector3(3.9, 0.26, 0.35), Color(0.57, 0.55, 0.51))
-	_add_box(self, "Warehouse upper window header", Vector3(0, 6.42, -7.35), Vector3(3.9, 0.26, 0.35), Color(0.57, 0.55, 0.51))
+	_add_box(self, "Warehouse upper window sill", Vector3(0, 4.68, -7.35), Vector3(2.5, 0.26, 0.35), Color(0.57, 0.55, 0.51))
+	_add_box(self, "Warehouse upper window header", Vector3(0, 6.42, -7.35), Vector3(2.5, 0.26, 0.35), Color(0.57, 0.55, 0.51))
 	var upper_window := _add_box(self, "WarehouseDoorUpperWindow", Vector3(0, 5.55, -7.35), Vector3(2.5, 1.48, 0.10), Color(0.55, 0.78, 0.85))
 	var upper_glass := upper_window.get_child(1) as MeshInstance3D
 	var upper_glass_material := StandardMaterial3D.new()
@@ -1209,7 +1209,7 @@ func _spawn_yarn_mountain(collected_indices: Array = [], active_physics_balls: A
 			var right_peak := 4.2 * exp(-pow((expanded_x - 1.9) / 2.3, 2.0) - pow((expanded_z - 0.8) / 1.9, 2.0))
 			var rear_peak := 3.5 * exp(-pow(expanded_x / 2.6, 2.0) - pow((expanded_z - 2.15) / 1.5, 2.0))
 			var local_height := broad_base + maxf(left_peak, maxf(right_peak, rear_peak))
-			var layer_count := clampi(int(floor((local_height - 0.74) / 0.54)) + 1, 1, 2)
+			var layer_count := clampi(int(floor((local_height * 1.5 - 0.74) / 0.54)) + 1, 1, 7)
 			for layer in range(layer_count):
 				positions.append(mountain_center + Vector3(expanded_x, 0.37 + float(layer) * 0.54, expanded_z))
 			occupied_columns[column_key] = true
