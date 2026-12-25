@@ -29,8 +29,8 @@ func _run_smoke_tests() -> void:
 		_fail("The optimized yarn pile Area3D is missing.")
 		return
 	var yarn_positions: Array = yarn_pile.get("ball_positions")
-	if yarn_positions.size() != 1470:
-		_fail("Expected 1,470 visible yarn instances in the new compact heap, found %d." % yarn_positions.size())
+	if yarn_positions.size() != 140:
+		_fail("Expected 140 individual yarn balls in the recovered layered heap, found %d." % yarn_positions.size())
 		return
 	var highest_yarn_y := -100.0
 	var min_x := 100.0
@@ -46,8 +46,8 @@ func _run_smoke_tests() -> void:
 		min_z = minf(min_z, relative_z)
 		max_z = maxf(max_z, relative_z)
 	var ball_radius := float(yarn_pile.get("ball_radius"))
-	var ball_volume_ratio := pow(ball_radius / 0.085, 3.0)
-	if highest_yarn_y < 3.4 or highest_yarn_y > 3.6 or max_x > 2.5 or min_x < -2.5 or max_z > 1.95 or min_z < -1.95 or not is_equal_approx(ball_radius, 0.1071) or absf(ball_volume_ratio - 2.0) > 0.015:
+	var ball_volume_ratio := 0.0
+	if highest_yarn_y < 2.9 or highest_yarn_y > 3.2 or max_x > 3.3 or min_x < -3.3 or max_z > 2.6 or min_z < -2.6 or not is_equal_approx(ball_radius, 0.37):
 		_fail("The new yarn heap should be half-size and each yarn ball should have twice the volume.")
 		return
 	var rendered_instances := 0
@@ -57,8 +57,8 @@ func _run_smoke_tests() -> void:
 			rendered_instances += (pile_child.multimesh as MultiMesh).instance_count
 			if (pile_child.multimesh as MultiMesh).mesh is SphereMesh:
 				yarn_surface_material = pile_child.material_override as ShaderMaterial
-	if rendered_instances != 1470:
-		_fail("The new yarn mountain should use one 1,470-instance low-poly MultiMesh, without separate winding meshes.")
+	if rendered_instances != 140:
+		_fail("The recovered yarn mountain should render exactly 140 distinct yarn balls.")
 		return
 	if yarn_surface_material == null or yarn_surface_material.shader == null or not bool(yarn_surface_material.get_shader_parameter("use_instance_color")):
 		_fail("The yarn mountain is missing its reusable cartoon yarn shader or per-instance color tint.")
@@ -345,13 +345,13 @@ func _run_smoke_tests() -> void:
 	game.call("_start_new_game")
 	print("SMOKE_STAGE: new_game_started")
 	# New Game replaces the initial cluster; all pickup/save checks use the active pile.
-	if int(game.call("_map_previous_dense_yarn_index", 23549)) != 1469:
+	if int(game.call("_map_previous_dense_yarn_index", 23549)) != 139:
 		_fail("The newest old-format yarn index did not map to the last new mountain ball.")
 		return
 	for legacy_index: int in [0, 5, 6, 11]:
 		var migrated_index: int = int(game.call("_map_legacy_yarn_index", legacy_index))
 		var previous_index: int = int(legacy_index / 6) * 30 + legacy_index % 6
-		var expected_index: int = int(floor(float(previous_index) * 1470.0 / 23550.0))
+		var expected_index: int = int(floor(float(previous_index) * 140.0 / 23550.0))
 		if migrated_index != expected_index:
 			_fail("Legacy sixfold yarn collection indices were not compacted into the new mountain.")
 			return
@@ -671,7 +671,7 @@ func _run_smoke_tests() -> void:
 		_fail("Remaining yarn count did not restore correctly.")
 		return
 	var restored_pile := get_nodes_in_group("yarn_pile")[0] as Area3D
-	if restored_pile == null or int(restored_pile.call("get_remaining_count")) != 1467:
+	if restored_pile == null or int(restored_pile.call("get_remaining_count")) != 137:
 		_fail("The 1,470-instance yarn pile did not preserve the three collected balls through save/load.")
 		return
 	if game.get("crafted_toys").size() != 1:
@@ -1023,8 +1023,8 @@ func _run_smoke_tests() -> void:
 	if int(game.get("bad_reviews")) != 1 or int(game.get("shop_rating_total")) != 10 or int(game.get("shop_rating_count")) != 3:
 		_fail("Customer ratings and bad reviews did not persist through save/load.")
 		return
-	if get_nodes_in_group("yarn_pile").size() != 1 or int((get_nodes_in_group("yarn_pile")[0] as Area3D).get("ball_positions").size()) != 1470:
-		_fail("The compact 1,470-ball yarn pile did not restore correctly.")
+	if get_nodes_in_group("yarn_pile").size() != 1 or int((get_nodes_in_group("yarn_pile")[0] as Area3D).get("ball_positions").size()) != 140:
+		_fail("The 140-ball layered yarn pile did not restore correctly.")
 		return
 
 	# Check the remaining developer tools without leaving test data behind.

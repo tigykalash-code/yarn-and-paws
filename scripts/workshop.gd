@@ -82,9 +82,9 @@ var craft_button: Button
 var craft_recipe_option: OptionButton
 var selected_craft_recipe: Dictionary = {}
 var craft_loop_target: int = 10
-const YARN_PILE_BALL_COUNT: int = 49
-const YARN_PILE_MULTIPLIER: int = 30
-const YARN_PILE_VISIBLE_COUNT: int = YARN_PILE_BALL_COUNT * YARN_PILE_MULTIPLIER
+const YARN_PILE_BALL_COUNT: int = 140
+const YARN_PILE_MULTIPLIER: int = 1
+const YARN_PILE_VISIBLE_COUNT: int = YARN_PILE_BALL_COUNT
 const PREVIOUS_YARN_PILE_VISIBLE_COUNT: int = 23550
 const YARN_LAYER_WIDTHS: Array[int] = [15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 1, 1]
 const YARN_LAYER_DEPTHS: Array[int] = [9, 9, 8, 8, 7, 7, 6, 5, 4, 4, 3, 2, 1, 1, 1, 1, 1]
@@ -1115,76 +1115,27 @@ func _spawn_yarn_mountain(collected_indices: Array = [], active_physics_balls: A
 	var yarn_colors: Array[Color] = []
 	var mountain_center := Vector3(0.0, 0.0, -20.2)
 
-	if OS.has_environment("YARN_AND_PAWS_SMOKE_TEST"):
-		# Lightweight, spatially representative small heap for headless CI.
-		positions.resize(YARN_PILE_VISIBLE_COUNT)
-		yarn_colors.resize(YARN_PILE_VISIBLE_COUNT)
-		for index in range(YARN_PILE_VISIBLE_COUNT):
-			var anchor_index := int(index / YARN_PILE_MULTIPLIER)
-			var local_index := index % YARN_PILE_MULTIPLIER
-			var angle := float(anchor_index) * 2.399963
-			var spread := 1.58 * sqrt(float(anchor_index) / float(maxi(1, YARN_PILE_BALL_COUNT - 1)))
-			var micro_x := cos(angle) * spread + (float(local_index % 5) - 2.0) * 0.035
-			var micro_z := sin(angle) * spread * 0.72 + (float(int(local_index / 5)) - 2.5) * 0.028
-			var micro_y := 0.12 + float(local_index % 3) * 0.035 + float(anchor_index % 4) * 0.025
-			positions[index] = mountain_center + Vector3(micro_x, micro_y, micro_z)
-			yarn_colors[index] = colors[index % colors.size()]
-		positions[YARN_PILE_VISIBLE_COUNT - 1] = mountain_center + Vector3(0.62, 3.45, 0.21)
-		yarn_colors[YARN_PILE_VISIBLE_COUNT - 1] = colors[0]
-	else:
-		# New uneven mound with two small overlapping peaks and a low saddle.
-		# Width, depth and height are each approximately half the previous heap.
-		var anchors: Array[Vector3] = []
-		var attempts := 0
-		while anchors.size() < YARN_PILE_BALL_COUNT and attempts < 60000:
-			attempts += 1
-			var x := rng.randf_range(-2.0, 2.0)
-			var z := rng.randf_range(-1.475, 1.475)
-			var broad_mass := 0.36 * exp(-pow(x / 1.775, 2.0) - pow(z / 1.40, 2.0))
-			var peak_left := 2.65 * exp(-pow((x + 0.875) / 0.825, 2.0) - pow((z + 0.375) / 0.65, 2.0))
-			var peak_right := 2.375 * exp(-pow((x - 0.775) / 0.775, 2.0) - pow((z - 0.30) / 0.60, 2.0))
-			var peak_rear := 1.825 * exp(-pow((x + 0.275) / 0.775, 2.0) - pow((z - 0.875) / 0.475, 2.0))
-			var shallow_saddle := 0.09 * exp(-pow((x - 0.05) / 0.31, 2.0) - pow((z + 0.025) / 0.36, 2.0))
-			var surface_height := maxf(0.24, broad_mass + maxf(peak_left, maxf(peak_right, peak_rear)) - shallow_saddle)
-			var y := rng.randf_range(0.12, surface_height)
-			var candidate := Vector3(x, y, z)
-			var too_close := false
-			for existing in anchors:
-				if existing.distance_squared_to(candidate) < 0.1156:
-					too_close = true
-					break
-			if not too_close:
-				anchors.append(candidate)
-
-		# Deterministic fallback is kept inside the new compact footprint.
-		if anchors.size() < YARN_PILE_BALL_COUNT:
-			for fallback_index in range(YARN_PILE_BALL_COUNT - anchors.size()):
-				var angle := float(fallback_index) * 2.399963
-				var radius := 1.80 * sqrt(float(fallback_index + 1) / float(YARN_PILE_BALL_COUNT))
-				var fallback_x := cos(angle) * radius
-				var fallback_z := sin(angle) * radius * 0.72
-				var fallback_y := 0.12 + fmod(float(fallback_index) * 0.618, 1.0) * 1.05
-				anchors.append(Vector3(fallback_x, fallback_y, fallback_z))
-
-		for anchor_index in range(YARN_PILE_BALL_COUNT):
-			var anchor := anchors[anchor_index]
-			for sub_index in range(YARN_PILE_MULTIPLIER):
-				var direction := Vector3(
-					rng.randf_range(-1.0, 1.0),
-					rng.randf_range(-1.0, 1.0),
-					rng.randf_range(-1.0, 1.0)
+	# Recovered layout from the original 140-body yarn mountain: five irregularly
+	# stacked layers. The visible pile uses one instance per real yarn ball.
+	var layer_widths: Array[int] = [9, 7, 5, 3, 1]
+	var layer_depths: Array[int] = [7, 6, 5, 3, 1]
+	var yarn_spacing: float = 0.77
+	var layer_height: float = 0.67
+	for layer in range(layer_widths.size()):
+		var width: int = layer_widths[layer]
+		var depth: int = layer_depths[layer]
+		for row in range(depth):
+			for column in range(width):
+				var index := positions.size()
+				var x_offset := (float(column) - float(width - 1) * 0.5) * yarn_spacing
+				var z_offset := (float(row) - float(depth - 1) * 0.5) * yarn_spacing
+				var layer_center := mountain_center + Vector3(
+					x_offset + rng.randf_range(-0.075, 0.075),
+					0.39 + float(layer) * layer_height + rng.randf_range(-0.035, 0.035),
+					z_offset + rng.randf_range(-0.075, 0.075)
 				)
-				if direction.length_squared() > 1.0:
-					direction = direction.normalized()
-				var local_offset := direction * pow(rng.randf(), 0.3333) * 0.31
-				var ball_position := mountain_center + anchor + local_offset
-				ball_position.y = maxf(ball_position.y, mountain_center.y + 0.11)
-				positions.append(ball_position)
+				positions.append(layer_center)
 				yarn_colors.append(colors[rng.randi_range(0, colors.size() - 1)])
-
-		# A slightly offset crest creates a fresh, irregular silhouette.
-		positions[0] = mountain_center + Vector3(0.62, 3.36, 0.21)
-		yarn_colors[0] = colors[0]
 
 	var pile := Area3D.new()
 	pile.name = "YarnPileMultiMesh"
@@ -1193,38 +1144,6 @@ func _spawn_yarn_mountain(collected_indices: Array = [], active_physics_balls: A
 	pile.add_to_group("yarn_pile")
 	add_child(pile)
 	pile.call("configure", self, positions, yarn_colors, collected_indices, active_physics_balls)
-
-	# The hidden collision hull is asymmetrical too, so the player and rolling balls meet a lumpy pile.
-	var hull := StaticBody3D.new()
-	hull.name = "YarnMountainPhysicsHull"
-	hull.position = mountain_center
-	hull.collision_layer = 1
-	hull.collision_mask = 1
-	var hull_collision := CollisionShape3D.new()
-	var hull_shape := ConvexPolygonShape3D.new()
-	var hull_points := PackedVector3Array()
-	var hull_rings: Array[Dictionary] = [
-		{"y": 0.0, "rx": 2.00, "rz": 1.49, "cx": 0.0, "cz": 0.0},
-		{"y": 0.40, "rx": 2.09, "rz": 1.56, "cx": 0.05, "cz": 0.03},
-		{"y": 1.00, "rx": 1.89, "rz": 1.41, "cx": 0.10, "cz": -0.04},
-		{"y": 1.70, "rx": 1.52, "rz": 1.19, "cx": -0.125, "cz": 0.08},
-		{"y": 2.40, "rx": 1.04, "rz": 0.825, "cx": -0.36, "cz": 0.33},
-		{"y": 2.95, "rx": 0.56, "rz": 0.50, "cx": 0.35, "cz": -0.21},
-		{"y": 3.39, "rx": 0.12, "rz": 0.14, "cx": 0.60, "cz": 0.16}
-	]
-	for ring_index in range(hull_rings.size()):
-		var ring: Dictionary = hull_rings[ring_index]
-		for point_index in range(16):
-			var angle := TAU * float(point_index) / 16.0
-			var wobble := 1.0 + sin(angle * 3.0 + float(ring_index) * 0.8) * 0.055 + sin(angle * 5.0 - float(ring_index) * 0.6) * 0.022
-			var ring_x := float(ring.get("cx", 0.0)) + cos(angle) * float(ring.rx) * wobble
-			var ring_z := float(ring.get("cz", 0.0)) + sin(angle) * float(ring.rz) * wobble
-			var ring_y := float(ring.y) + sin(angle * 2.0 + float(ring_index)) * 0.045
-			hull_points.append(Vector3(ring_x, ring_y, ring_z))
-	hull_shape.points = hull_points
-	hull_collision.shape = hull_shape
-	hull.add_child(hull_collision)
-	add_child(hull)
 
 
 func _add_box(parent: Node3D, object_name: String, object_position: Vector3, object_size: Vector3, color: Color) -> StaticBody3D:

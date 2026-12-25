@@ -3,7 +3,7 @@ extends Area3D
 const YARN_BALL_SCRIPT: Script = preload("res://scripts/yarn_ball.gd")
 const YARN_APPEARANCE_SCRIPT: Script = preload("res://scripts/yarn_appearance.gd")
 const MAX_ACTIVE_PHYSICS_BALLS: int = 36
-const WAKE_RADIUS: float = 2.7
+const WAKE_RADIUS: float = 4.6
 var wake_cooldown: float = 0.0
 
 var shop_owner: Node
@@ -12,7 +12,7 @@ var ball_colors: Array[Color] = []
 var collected_indices: Dictionary = {}
 var active_physics_balls: Dictionary = {}
 var yarn_multimesh: MultiMesh
-var ball_radius: float = 0.1071
+var ball_radius: float = 0.37
 
 
 func configure(owner: Node, positions: Array[Vector3], colors: Array[Color], restore_indices: Array = [], restore_physics_balls: Array = []) -> void:
@@ -26,7 +26,7 @@ func configure(owner: Node, positions: Array[Vector3], colors: Array[Color], res
 	var hit_shape := CollisionShape3D.new()
 	hit_shape.name = "YarnPileInteractionShape"
 	var hit_box := BoxShape3D.new()
-	hit_box.size = Vector3(4.3, 4.0, 3.25)
+	hit_box.size = Vector3(7.5, 4.5, 5.8)
 	hit_shape.shape = hit_box
 	hit_shape.position = Vector3(0.0, 1.82, -20.2)
 	add_child(hit_shape)
@@ -58,7 +58,7 @@ func _physics_process(delta: float) -> void:
 		return
 	wake_cooldown = maxf(0.0, wake_cooldown - delta)
 	var pile_center := to_global(Vector3(0.0, 1.65, -20.2))
-	if player_node.global_position.distance_squared_to(pile_center) > 4.5 * 4.5:
+	if player_node.global_position.distance_squared_to(pile_center) > 6.0 * 6.0:
 		return
 	if wake_cooldown <= 0.0 and active_physics_balls.size() < MAX_ACTIVE_PHYSICS_BALLS:
 		_wake_nearby_balls(player_node.global_position)
