@@ -177,9 +177,9 @@ func _run_smoke_tests() -> void:
 		_fail("Crochet workbench is missing.")
 		return
 
-	var street_door := game.get_node("StreetDoor") as StaticBody3D
-	var street_door_panel := street_door.get_node("DoorPanel") as MeshInstance3D
-	if not is_equal_approx(street_door.position.z, 7.0) or not is_equal_approx((street_door_panel.mesh as BoxMesh).size.x, 3.4):
+	var garden_entry_door := game.get_node("StreetDoor") as StaticBody3D
+	var street_door_panel := garden_entry_door.get_node("DoorPanel") as MeshInstance3D
+	if not is_equal_approx(garden_entry_door.position.z, 7.0) or not is_equal_approx((street_door_panel.mesh as BoxMesh).size.x, 3.4):
 		_fail("The garden door is not aligned inside its front wall opening.")
 		return
 	var garden_sign := game.get_node_or_null("GardenSign") as Label3D
