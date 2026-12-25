@@ -147,7 +147,7 @@ func _process(delta: float) -> void:
 	for raw_ball_id in active_shifts.keys():
 		var ball_id := int(raw_ball_id)
 		var next_position := current_ball_positions[ball_id].lerp(target_ball_positions[ball_id], blend)
-			if next_position.distance_squared_to(target_ball_positions[ball_id]) < 0.0009:
+		if next_position.distance_squared_to(target_ball_positions[ball_id]) < 0.0009:
 			next_position = target_ball_positions[ball_id]
 			active_shifts.erase(ball_id)
 		current_ball_positions[ball_id] = next_position
@@ -161,7 +161,7 @@ func _set_instance_position(ball_id: int, position: Vector3) -> void:
 	if ball_id < ball_collision_shapes.size():
 		var collision := ball_collision_shapes[ball_id]
 		if collision != null and is_instance_valid(collision):
-			collision.set_deferred("disabled", false)
+			collision.disabled = false
 			collision.set_deferred("position", position)
 
 
@@ -172,7 +172,7 @@ func _hide_instance(ball_id: int) -> void:
 	if ball_id < ball_collision_shapes.size():
 		var collision := ball_collision_shapes[ball_id]
 		if collision != null and is_instance_valid(collision):
-			collision.set_deferred("disabled", true)
+			collision.disabled = true
 
 
 func _find_slot_for_ball(ball_id: int) -> int:

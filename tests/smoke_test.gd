@@ -137,6 +137,9 @@ func _run_smoke_tests() -> void:
 	if player == null:
 		_fail("Player node was not created.")
 		return
+	if (player.collision_mask & 4) == 0:
+		_fail("The player collision mask must include the individual yarn ball collision layer.")
+		return
 	var drop_buttons: Array = game.get("inventory_drop_buttons")
 	if drop_buttons.size() != 16:
 		_fail("Every inventory slot should have its own drop button.")
