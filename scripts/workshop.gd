@@ -57,6 +57,11 @@ const SHOP_SHELF_SCRIPT: Script = preload("res://scripts/shop_shelf.gd")
 const SETTINGS_PATH: String = "user://yarn_and_paws_settings.cfg"
 const INVENTORY_UPGRADE_COSTS: Array[int] = [25, 40, 60, 85, 110, 140, 175, 215, 260, 310, 365, 425, 490, 560, 635]
 const INVENTORY_UPGRADE_REPUTATION_COSTS: Array[int] = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+const HOOK_UPGRADE_NAMES: Array[String] = ["Железный", "Золотой", "Алмазный", "Зачарованный"]
+const HOOK_UPGRADE_COSTS: Array[int] = [75, 135, 220, 340]
+const HOOK_UPGRADE_REPUTATION_COSTS: Array[int] = [6, 11, 18, 27]
+const WORKSHOP_UPGRADE_COSTS: Array[int] = [70, 125, 205]
+const WORKSHOP_UPGRADE_REPUTATION_COSTS: Array[int] = [5, 10, 17]
 var main_menu_panel: Control
 var continue_button: Button
 var menu_notice_label: Label
@@ -77,10 +82,18 @@ var has_showcase: bool = false
 var has_precision_hook: bool = false
 var has_crochet_lamp: bool = false
 var has_gold_hook: bool = false
+var hook_upgrade_level: int = 0
 var inventory_upgrade_level: int = 0
 var workshop_level: int = 0
 var shop_upgrades_open: bool = false
 var shop_upgrades_panel: PanelContainer
+var upgrade_detail_panel: PanelContainer
+var upgrade_detail_title: Label
+var upgrade_detail_description: Label
+var upgrade_detail_price: Label
+var upgrade_detail_status: Label
+var upgrade_detail_buy_button: Button
+var selected_upgrade_id: String = ""
 var settings_panel: PanelContainer
 var settings_mode_label: Label
 var window_style: String = "borderless"
@@ -192,25 +205,26 @@ func _build_workshop() -> void:
 	_add_box(self, "Ceiling", Vector3(0, 4.65, 0), Vector3(18, 0.3, 14), Color(0.92, 0.85, 0.75))
 	_add_box(self, "Left wall", Vector3(-9, 2.25, 0), Vector3(0.35, 4.5, 14), Color(0.91, 0.78, 0.72))
 	_add_box(self, "Right wall", Vector3(9, 2.25, 0), Vector3(0.35, 4.5, 14), Color(0.91, 0.78, 0.72))
-	_add_box(self, "Front wall left", Vector3(-5.35, 2.25, 7), Vector3(7.3, 4.5, 0.35), Color(0.94, 0.84, 0.75))
-	_add_box(self, "Front wall right", Vector3(5.35, 2.25, 7), Vector3(7.3, 4.5, 0.35), Color(0.94, 0.84, 0.75))
-	_add_box(self, "Front wall above street door", Vector3(0, 4.1, 7), Vector3(3.4, 0.8, 0.35), Color(0.94, 0.84, 0.75))
+	_add_box(self, "Front wall left", Vector3(-5.45, 2.25, 7), Vector3(7.1, 4.5, 0.35), Color(0.94, 0.84, 0.75))
+	_add_box(self, "Front wall right", Vector3(5.45, 2.25, 7), Vector3(7.1, 4.5, 0.35), Color(0.94, 0.84, 0.75))
+	_add_box(self, "Front wall above street door", Vector3(0, 4.1, 7), Vector3(3.9, 0.8, 0.35), Color(0.94, 0.84, 0.75))
 	_add_street_door()
-	_add_box(self, "Street door frame left", Vector3(-1.58, 1.65, 6.76), Vector3(0.18, 3.35, 0.38), Color(0.36, 0.22, 0.18))
-	_add_box(self, "Street door frame right", Vector3(1.58, 1.65, 6.76), Vector3(0.18, 3.35, 0.38), Color(0.36, 0.22, 0.18))
-	_add_box(self, "Street door frame top", Vector3(0, 3.32, 6.76), Vector3(3.35, 0.18, 0.38), Color(0.36, 0.22, 0.18))
+	_add_box(self, "Street door frame left", Vector3(-1.82, 1.65, 7.0), Vector3(0.18, 3.35, 0.38), Color(0.36, 0.22, 0.18))
+	_add_box(self, "Street door frame right", Vector3(1.82, 1.65, 7.0), Vector3(0.18, 3.35, 0.38), Color(0.36, 0.22, 0.18))
+	_add_box(self, "Street door frame top", Vector3(0, 3.32, 7.0), Vector3(3.35, 0.18, 0.38), Color(0.36, 0.22, 0.18))
 
 	# Opening to the warehouse.
-	_add_box(self, "Back wall left", Vector3(-5.35, 2.25, -7), Vector3(7.3, 4.5, 0.35), Color(0.94, 0.84, 0.75))
-	_add_box(self, "Back wall right", Vector3(5.35, 2.25, -7), Vector3(7.3, 4.5, 0.35), Color(0.94, 0.84, 0.75))
-	_add_box(self, "Back wall above door", Vector3(0, 4.1, -7), Vector3(3.4, 0.8, 0.35), Color(0.94, 0.84, 0.75))
+	_add_box(self, "Back wall left", Vector3(-5.45, 2.25, -7), Vector3(7.1, 4.5, 0.35), Color(0.94, 0.84, 0.75))
+	_add_box(self, "Back wall right", Vector3(5.45, 2.25, -7), Vector3(7.1, 4.5, 0.35), Color(0.94, 0.84, 0.75))
+	_add_box(self, "Back wall above door", Vector3(0, 4.1, -7), Vector3(3.9, 0.8, 0.35), Color(0.94, 0.84, 0.75))
 	_add_warehouse_door()
-	_add_box(self, "Door frame left", Vector3(-1.58, 1.65, -7.35), Vector3(0.18, 3.35, 0.38), Color(0.36, 0.22, 0.18))
-	_add_box(self, "Door frame right", Vector3(1.58, 1.65, -7.35), Vector3(0.18, 3.35, 0.38), Color(0.36, 0.22, 0.18))
+	_add_box(self, "Door frame left", Vector3(-1.82, 1.65, -7.35), Vector3(0.18, 3.35, 0.38), Color(0.36, 0.22, 0.18))
+	_add_box(self, "Door frame right", Vector3(1.82, 1.65, -7.35), Vector3(0.18, 3.35, 0.38), Color(0.36, 0.22, 0.18))
 	_add_box(self, "Door frame top", Vector3(0, 3.32, -7.35), Vector3(3.35, 0.18, 0.38), Color(0.36, 0.22, 0.18))
 
 	var sign := Label3D.new()
-	sign.text = "МУР-МОТОК"
+	sign.name = "WarehouseDoorSign"
+	sign.text = "АНГАР"
 	sign.position = Vector3(0, 3.65, -6.72)
 	sign.font_size = 64
 	sign.outline_size = 10
@@ -229,7 +243,6 @@ func _build_workshop() -> void:
 			_add_box(self, "Workbench leg", Vector3(x, 0.48, z), Vector3(0.22, 1.0, 0.22), Color(0.34, 0.21, 0.16))
 	_add_box(self, "Pastel work mat", Vector3(0.2, 1.125, -1.0), Vector3(2.0, 0.035, 0.82), Color(0.89, 0.67, 0.66))
 	_build_crochet_lamp()
-	_build_crochet_hook()
 	_build_toy_display_table()
 
 	# Storage shelf pushed against the wall; the front edge acts as the upgrade counter.
@@ -246,7 +259,7 @@ func _build_workshop() -> void:
 	upgrade_sign.name = "UpgradeShelfSign"
 	upgrade_sign.text = "УЛУЧШЕНИЯ"
 	upgrade_sign.position = Vector3(7.39, 3.72, -1.0)
-	upgrade_sign.rotation.y = PI * 0.5
+	upgrade_sign.rotation.y = -PI * 0.5
 	upgrade_sign.font_size = 34
 	upgrade_sign.outline_size = 6
 	upgrade_sign.modulate = Color(1.0, 0.87, 0.62)
@@ -397,102 +410,95 @@ func _build_crochet_lamp() -> void:
 
 
 func _build_crochet_hook() -> void:
+	# Reusable display model: a simple stick with a round bead at the end.
 	var hook := Node3D.new()
 	hook.name = "CrochetHook"
 	hook.position = Vector3(-0.78, 1.18, -0.62)
 	add_child(hook)
-	var wood_material := StandardMaterial3D.new()
-	wood_material.albedo_color = Color(0.66, 0.39, 0.23)
-	wood_material.roughness = 0.72
 	var shaft := MeshInstance3D.new()
 	shaft.name = "HookShaft"
 	var shaft_mesh := CapsuleMesh.new()
-	shaft_mesh.radius = 0.022
-	shaft_mesh.height = 0.42
+	shaft_mesh.radius = 0.026
+	shaft_mesh.height = 0.52
 	shaft.mesh = shaft_mesh
 	shaft.position = Vector3(0.12, 0.20, 0.0)
 	shaft.rotation.z = deg_to_rad(66.0)
-	shaft.material_override = wood_material
 	hook.add_child(shaft)
-	var handle := MeshInstance3D.new()
-	handle.name = "HookHandle"
-	var handle_mesh := CapsuleMesh.new()
-	handle_mesh.radius = 0.038
-	handle_mesh.height = 0.22
-	handle.mesh = handle_mesh
-	handle.position = Vector3(-0.04, 0.04, 0.0)
-	handle.rotation.z = deg_to_rad(66.0)
-	handle.material_override = wood_material
-	hook.add_child(handle)
 	var tip := MeshInstance3D.new()
 	tip.name = "HookHead"
-	var tip_mesh := TorusMesh.new()
-	tip_mesh.inner_radius = 0.012
-	tip_mesh.outer_radius = 0.026
+	var tip_mesh := SphereMesh.new()
+	tip_mesh.radius = 0.055
+	tip_mesh.height = 0.11
 	tip.mesh = tip_mesh
-	tip.position = Vector3(0.30, 0.38, 0.0)
-	tip.rotation.x = deg_to_rad(90.0)
-	tip.rotation.z = deg_to_rad(66.0)
-	tip.material_override = wood_material
+	tip.position = Vector3(0.31, 0.39, 0.0)
 	hook.add_child(tip)
 	_update_crochet_hook_visual()
 
-
 func _update_crochet_hook_visual() -> void:
 	var hook := get_node_or_null("CrochetHook")
-	if hook == null:
-		return
 	var material := StandardMaterial3D.new()
-	if has_gold_hook:
-		material.albedo_color = Color(1.0, 0.72, 0.18)
-		material.metallic = 0.92
-		material.roughness = 0.2
-	elif has_precision_hook:
-		material.albedo_color = Color(0.62, 0.68, 0.74)
-		material.metallic = 0.82
-		material.roughness = 0.28
-	else:
-		material.albedo_color = Color(0.66, 0.39, 0.23)
-		material.metallic = 0.0
-		material.roughness = 0.72
-	for part_name in ["HookShaft", "HookHandle", "HookHead"]:
-		var part := hook.get_node_or_null(part_name) as MeshInstance3D
-		if part != null:
-			part.material_override = material
+	match hook_upgrade_level:
+		1:
+			material.albedo_color = Color(0.66, 0.72, 0.80)
+			material.metallic = 0.86
+			material.roughness = 0.24
+		2:
+			material.albedo_color = Color(1.0, 0.72, 0.18)
+			material.metallic = 0.94
+			material.roughness = 0.18
+		3:
+			material.albedo_color = Color(0.32, 0.84, 0.97)
+			material.metallic = 0.72
+			material.roughness = 0.16
+			material.emission_enabled = true
+			material.emission = Color(0.12, 0.52, 0.78)
+			material.emission_energy_multiplier = 0.28
+		4:
+			material.albedo_color = Color(0.72, 0.46, 1.0)
+			material.metallic = 0.82
+			material.roughness = 0.12
+			material.emission_enabled = true
+			material.emission = Color(0.40, 0.14, 0.88)
+			material.emission_energy_multiplier = 0.72
+		_:
+			material.albedo_color = Color(0.66, 0.39, 0.23)
+			material.metallic = 0.0
+			material.roughness = 0.72
+	if hook != null:
+		for part_name in ["HookShaft", "HookHead"]:
+			var part := hook.get_node_or_null(part_name) as MeshInstance3D
+			if part != null:
+				part.material_override = material
 	if player != null and player.has_method("set_crochet_hook_upgrade"):
-		player.call("set_crochet_hook_upgrade", has_precision_hook, has_gold_hook)
-
+		player.call("set_crochet_hook_upgrade", hook_upgrade_level)
 
 func _add_warehouse_door() -> void:
 	var door := StaticBody3D.new()
 	door.name = "WarehouseDoor"
-	door.position = Vector3(-1.4, 0.0, -7.35)
+	door.position = Vector3(-1.7, 0.0, -7.35)
 	door.process_mode = Node.PROCESS_MODE_PAUSABLE
 	door.set_script(WAREHOUSE_DOOR_SCRIPT)
 	door.add_to_group("interactable")
-
 	var collision := CollisionShape3D.new()
 	collision.name = "CollisionShape3D"
-	collision.position = Vector3(1.4, 1.62, 0.0)
+	collision.position = Vector3(1.7, 1.62, 0.0)
 	var shape := BoxShape3D.new()
-	shape.size = Vector3(2.8, 3.2, 0.22)
+	shape.size = Vector3(3.4, 3.2, 0.22)
 	collision.shape = shape
 	door.add_child(collision)
-
 	var panel := MeshInstance3D.new()
 	panel.name = "DoorPanel"
-	panel.position = Vector3(1.4, 1.62, 0.0)
+	panel.position = Vector3(1.7, 1.62, 0.0)
 	var mesh := BoxMesh.new()
-	mesh.size = Vector3(2.8, 3.2, 0.22)
+	mesh.size = Vector3(3.4, 3.2, 0.22)
 	panel.mesh = mesh
 	var material := StandardMaterial3D.new()
 	material.albedo_color = Color(0.43, 0.26, 0.22)
 	material.roughness = 0.9
 	panel.material_override = material
 	door.add_child(panel)
-
 	var handle := MeshInstance3D.new()
-	handle.position = Vector3(2.48, 1.6, 0.16)
+	handle.position = Vector3(2.92, 1.6, 0.16)
 	var handle_mesh := SphereMesh.new()
 	handle_mesh.radius = 0.09
 	handle_mesh.height = 0.18
@@ -501,10 +507,8 @@ func _add_warehouse_door() -> void:
 	handle_material.albedo_color = Color(0.9, 0.72, 0.35)
 	handle.material_override = handle_material
 	door.add_child(handle)
-
 	add_child(door)
 	door.connect("door_state_changed", _on_door_state_changed)
-
 
 func _build_warehouse() -> void:
 	# Large connected room beyond the workshop doorway.
@@ -513,9 +517,22 @@ func _build_warehouse() -> void:
 	_add_box(self, "Warehouse right wall", Vector3(10.5, 3.7, -18.5), Vector3(0.35, 7.4, 24), Color(0.66, 0.65, 0.61))
 	_add_box(self, "Warehouse rear wall", Vector3(0, 3.7, -30.5), Vector3(21, 7.4, 0.35), Color(0.66, 0.65, 0.61))
 	# Close the hangar entrance wall around the existing doorway. The center stays open for the hinged door.
-	_add_box(self, "Warehouse front wall left", Vector3(-5.95, 3.7, -7.35), Vector3(9.1, 7.4, 0.35), Color(0.66, 0.65, 0.61))
-	_add_box(self, "Warehouse front wall right", Vector3(5.95, 3.7, -7.35), Vector3(9.1, 7.4, 0.35), Color(0.66, 0.65, 0.61))
-	_add_box(self, "Warehouse front lintel", Vector3(0, 6.95, -7.35), Vector3(3.5, 0.9, 0.35), Color(0.66, 0.65, 0.61))
+	_add_box(self, "Warehouse front wall left", Vector3(-6.225, 3.7, -7.35), Vector3(8.55, 7.4, 0.35), Color(0.66, 0.65, 0.61))
+	_add_box(self, "Warehouse front wall right", Vector3(6.225, 3.7, -7.35), Vector3(8.55, 7.4, 0.35), Color(0.66, 0.65, 0.61))
+	_add_box(self, "Warehouse front lintel", Vector3(0, 6.95, -7.35), Vector3(3.9, 0.9, 0.35), Color(0.66, 0.65, 0.61))
+	# Upper wall infill with a window above the hangar door.
+	_add_box(self, "Warehouse upper window side left", Vector3(-1.60, 5.55, -7.35), Vector3(0.70, 2.0, 0.35), Color(0.66, 0.65, 0.61))
+	_add_box(self, "Warehouse upper window side right", Vector3(1.60, 5.55, -7.35), Vector3(0.70, 2.0, 0.35), Color(0.66, 0.65, 0.61))
+	_add_box(self, "Warehouse upper window sill", Vector3(0, 4.68, -7.35), Vector3(3.9, 0.26, 0.35), Color(0.57, 0.55, 0.51))
+	_add_box(self, "Warehouse upper window header", Vector3(0, 6.42, -7.35), Vector3(3.9, 0.26, 0.35), Color(0.57, 0.55, 0.51))
+	var upper_window := _add_box(self, "WarehouseDoorUpperWindow", Vector3(0, 5.55, -7.35), Vector3(2.5, 1.48, 0.10), Color(0.55, 0.78, 0.85))
+	var upper_glass := upper_window.get_child(1) as MeshInstance3D
+	var upper_glass_material := StandardMaterial3D.new()
+	upper_glass_material.albedo_color = Color(0.55, 0.80, 0.88, 0.48)
+	upper_glass_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	upper_glass_material.metallic = 0.18
+	upper_glass_material.roughness = 0.16
+	upper_glass.material_override = upper_glass_material
 	_add_box(self, "Warehouse roof", Vector3(0, 7.5, -18.5), Vector3(21, 0.3, 24), Color(0.55, 0.56, 0.55))
 
 	# Roof beams give the hangar a recognizable industrial silhouette.
@@ -568,32 +585,30 @@ func _build_warehouse() -> void:
 func _add_street_door() -> void:
 	var door := StaticBody3D.new()
 	door.name = "StreetDoor"
-	door.position = Vector3(-1.4, 0.0, 6.78)
+	door.position = Vector3(-1.7, 0.0, 7.0)
 	door.process_mode = Node.PROCESS_MODE_PAUSABLE
 	door.set_script(STREET_DOOR_SCRIPT)
 	door.add_to_group("interactable")
-
 	var collision := CollisionShape3D.new()
 	collision.name = "CollisionShape3D"
-	collision.position = Vector3(1.4, 1.62, 0.0)
+	collision.position = Vector3(1.7, 1.62, 0.0)
 	var shape := BoxShape3D.new()
-	shape.size = Vector3(2.8, 3.2, 0.22)
+	shape.size = Vector3(3.4, 3.2, 0.22)
 	collision.shape = shape
 	door.add_child(collision)
-
 	var panel := MeshInstance3D.new()
-	panel.position = Vector3(1.4, 1.62, 0.0)
+	panel.name = "DoorPanel"
+	panel.position = Vector3(1.7, 1.62, 0.0)
 	var mesh := BoxMesh.new()
-	mesh.size = Vector3(2.8, 3.2, 0.22)
+	mesh.size = Vector3(3.4, 3.2, 0.22)
 	panel.mesh = mesh
 	var material := StandardMaterial3D.new()
 	material.albedo_color = Color(0.48, 0.29, 0.23)
 	material.roughness = 0.9
 	panel.material_override = material
 	door.add_child(panel)
-
 	var handle := MeshInstance3D.new()
-	handle.position = Vector3(2.48, 1.6, 0.16)
+	handle.position = Vector3(2.92, 1.6, 0.16)
 	var handle_mesh := SphereMesh.new()
 	handle_mesh.radius = 0.09
 	handle_mesh.height = 0.18
@@ -604,7 +619,6 @@ func _add_street_door() -> void:
 	door.add_child(handle)
 	add_child(door)
 	door.connect("door_state_changed", _on_door_state_changed)
-
 
 func _build_street() -> void:
 	# A small, enclosed street outside the workshop. Collision walls keep the player in the level.
@@ -2337,31 +2351,21 @@ func _update_shop_upgrades_ui() -> void:
 func _update_precision_hint() -> void:
 	if craft_timing_hint == null:
 		return
-	if has_gold_hook and has_crochet_lamp:
-		craft_timing_hint.text = "Золотой крючок и лампа: идеальная зона от 52% до 98%."
-	elif has_gold_hook:
-		craft_timing_hint.text = "Золотой крючок расширяет зелёную зону до 56–94%."
-	elif has_precision_hook and has_crochet_lamp:
-		craft_timing_hint.text = "Железный крючок и лампа расширяют зелёную зону до 60–94%."
-	elif has_precision_hook:
-		craft_timing_hint.text = "Железный крючок расширяет зелёную зону до 64–90%."
-	elif has_crochet_lamp:
-		craft_timing_hint.text = "Рабочая лампа расширяет зелёную зону до 66–90%."
-	else:
-		craft_timing_hint.text = "Нажимай «Сделать петлю», когда шкала будет в зелёной зоне (70–86%)."
-
+	var tier_names: Array[String] = ["Деревянный", "Железный", "Золотой", "Алмазный", "Зачарованный"]
+	var tier_windows: Array[String] = ["70–86%", "64–90%", "56–94%", "52–98%", "48–99%"]
+	var tier := clampi(hook_upgrade_level, 0, 4)
+	var hint := "%s крючок: зелёная зона %s." % [tier_names[tier], tier_windows[tier]]
+	if has_crochet_lamp:
+		hint += " Лампа дополнительно расширяет зону."
+	craft_timing_hint.text = hint
 
 func _get_precision_window() -> Vector2:
-	var window := Vector2(0.70, 0.86)
-	if has_precision_hook:
-		window = Vector2(0.64, 0.90)
-	if has_gold_hook:
-		window = Vector2(0.56, 0.94)
+	var windows: Array[Vector2] = [Vector2(0.70, 0.86), Vector2(0.64, 0.90), Vector2(0.56, 0.94), Vector2(0.52, 0.98), Vector2(0.48, 0.99)]
+	var window := windows[clampi(hook_upgrade_level, 0, 4)]
 	if has_crochet_lamp:
-		window.x -= 0.04
-		window.y += 0.04
+		window.x = maxf(0.42, window.x - 0.04)
+		window.y = minf(0.995, window.y + 0.04)
 	return window
-
 
 func _is_precise_stitch(value: float) -> bool:
 	var window := _get_precision_window()
