@@ -1181,8 +1181,9 @@ func _spawn_yarn_mountain(collected_indices: Array = [], active_physics_balls: A
 		z += 0.537
 		row_index += 1
 
-	# Add an uneven outer skirt instead of scaling the pile into a cone.
-	# Its lattice follows the original row spacing, avoiding duplicate ball slots.
+	# Extend the mound only with columns that actually rise above the floor.
+	# Single-ball outer columns created a flat carpet, so they are deliberately omitted.
+	var added_outer_balls := 0
 	for expanded_row in range(-4, 21):
 		var expanded_z := -4.0 + float(expanded_row) * 0.537
 		var row_offset := 0.31 if posmod(expanded_row, 2) == 1 else 0.0
@@ -1210,31 +1211,48 @@ func _spawn_yarn_mountain(collected_indices: Array = [], active_physics_balls: A
 			var rear_peak := 3.5 * exp(-pow(expanded_x / 2.6, 2.0) - pow((expanded_z - 2.15) / 1.5, 2.0))
 			var local_height := broad_base + maxf(left_peak, maxf(right_peak, rear_peak))
 			var layer_count := clampi(int(floor((local_height * 1.5 - 0.74) / 0.54)) + 1, 1, 7)
+			# An outer position is kept only when it has at least one ball above it.
+			if layer_count < 2:
+				continue
 			for layer in range(layer_count):
 				positions.append(mountain_center + Vector3(expanded_x, 0.37 + float(layer) * 0.54, expanded_z))
+				added_outer_balls += 1
 			occupied_columns[column_key] = true
 
-	# Add one extra ball above each main hump for a fuller rounded silhouette.
-	var peak_targets: Array[Vector2] = [Vector2(-1.5, -0.5), Vector2(1.6, 0.7), Vector2(0.0, 1.9)]
-	var used_cap_columns: Dictionary = {}
-	for peak_target in peak_targets:
-		var best_candidate: Dictionary = {}
-		var best_distance := INF
-		for candidate in peak_candidates:
-			var candidate_position: Vector2 = candidate.get("position", Vector2.ZERO)
-			var candidate_layers := int(candidate.get("layers", 0))
-			var candidate_key := "%.3f:%.3f" % [candidate_position.x, candidate_position.y]
-			if candidate_layers < 7 or used_cap_columns.has(candidate_key):
-				continue
-			var distance_squared := candidate_position.distance_squared_to(peak_target)
-			if distance_squared < best_distance:
-				best_distance = distance_squared
-				best_candidate = candidate
-		if not best_candidate.is_empty():
-			var cap_position: Vector2 = best_candidate.get("position", Vector2.ZERO)
-			var cap_layers := int(best_candidate.get("layers", 0))
-			used_cap_columns["%.3f:%.3f" % [cap_position.x, cap_position.y]] = true
-			positions.append(mountain_center + Vector3(cap_position.x, 0.37 + float(cap_layers) * 0.54, cap_position.y))
+	# Add 171 balls as upper layers on the existing mound, not as more floor spread.
+	# Every multi-layer core column gets one extra ball, and the 47 highest columns
+	# receive a further cap ball to make the central heap fuller and taller.
+	var stacked_core_candidates: Array[Dictionary] = []
+	for candidate in peak_candidates:
+		if int(candidate.get("layers", 0)) >= 2:
+			stacked_core_candidates.append(candidate)
+	var added_core_balls := 0
+	for candidate_index in range(stacked_core_candidates.size()):
+		var candidate: Dictionary = stacked_core_candidates[candidate_index]
+		var column_position: Vector2 = candidate.get("position", Vector2.ZERO)
+		var column_layers := int(candidate.get("layers", 0))
+		var stack_phase := float(candidate_index) * 2.399963
+		var stack_offset := Vector3(0.075 * cos(stack_phase), 0.0, 0.075 * sin(stack_phase))
+		positions.append(mountain_center + Vector3(column_position.x, 0.37 + float(column_layers) * 0.54, column_position.y) + stack_offset)
+		added_core_balls += 1
+
+	var highest_core_columns := stacked_core_candidates.duplicate()
+	highest_core_columns.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return int(a.get("layers", 0)) > int(b.get("layers", 0))
+	)
+	var extra_peak_count := mini(47, highest_core_columns.size())
+	for candidate_index in range(extra_peak_count):
+		var candidate: Dictionary = highest_core_columns[candidate_index]
+		var column_position: Vector2 = candidate.get("position", Vector2.ZERO)
+		var column_layers := int(candidate.get("layers", 0))
+		var cap_phase := float(candidate_index) * 2.399963 + 1.1
+		var cap_offset := Vector3(0.075 * cos(cap_phase), 0.0, 0.075 * sin(cap_phase))
+		positions.append(mountain_center + Vector3(column_position.x, 0.37 + float(column_layers + 1) * 0.54, column_position.y) + cap_offset)
+		added_core_balls += 1
+
+	assert(added_outer_balls == 159, "The raised outer skirt should contain 159 balls.")
+	assert(added_core_balls == 171, "The upper mound layers should contain 171 balls.")
+	assert(positions.size() == YARN_PILE_VISIBLE_COUNT, "The yarn mountain must match its configured ball count.")
 
 	for index in range(positions.size()):
 		yarn_colors.append(colors[rng.randi_range(0, colors.size() - 1)])

@@ -46,9 +46,23 @@ func _run_smoke_tests() -> void:
 		min_z = minf(min_z, relative_z)
 		max_z = maxf(max_z, relative_z)
 	var ball_radius := float(yarn_pile.get("ball_radius"))
-	if highest_yarn_y < 5.0 or highest_yarn_y > 5.4 or max_x > 7.6 or min_x < -7.6 or max_z > 5.8 or min_z < -5.8 or not is_equal_approx(ball_radius, 0.37):
+	if highest_yarn_y < 5.6 or highest_yarn_y > 5.9 or max_x > 7.6 or min_x < -7.6 or max_z > 5.8 or min_z < -5.8 or not is_equal_approx(ball_radius, 0.37):
 		_fail("The yarn heap should contain identical full-size balls and have an irregular walkable profile.")
 		return
+	# New outer edge balls must belong to a stacked column, never a single-ball floor carpet.
+	for yarn_index in range(619, yarn_positions.size()):
+		var added_point: Vector3 = yarn_positions[yarn_index]
+		if added_point.y > 0.40:
+			continue
+		var has_ball_above := false
+		for support_index in range(yarn_positions.size()):
+			var support_point: Vector3 = yarn_positions[support_index]
+			if absf(support_point.x - added_point.x) < 0.01 and absf(support_point.z - added_point.z) < 0.01 and support_point.y > 0.8:
+				has_ball_above = true
+				break
+		if not has_ball_above:
+			_fail("An added yarn ball is lying alone on the floor instead of being part of a stacked pile.")
+			return
 	var rendered_instances := 0
 	var yarn_surface_material: ShaderMaterial
 	var yarn_multimesh: MultiMesh
