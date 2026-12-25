@@ -1288,7 +1288,7 @@ func _spawn_yarn_mountain(collected_indices: Array = [], active_physics_balls: A
 						var fill_position := mountain_center + Vector3(fill_column_x + 0.31, 0.37 + float(fill_layer + 1) * 0.54, fill_row_z + 0.179)
 						positions.append(fill_position)
 						smooth_fill_count += 1
-					smooth_fill_columns += 1 if fill_layer == 0 else 0
+					smooth_fill_columns += 1
 			fill_column_x += 0.62
 
 	assert(smooth_fill_columns == 85, "The interleaved yarn layer should smooth 85 triangular gaps.")
