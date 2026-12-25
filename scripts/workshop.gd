@@ -12,13 +12,55 @@ const CRAFTED_TOY_SCRIPT: Script = preload("res://scripts/crafted_toy.gd")
 const CRAFTING_STATION_SCRIPT: Script = preload("res://scripts/crafting_station.gd")
 const CUSTOMER_CAT_SCRIPT: Script = preload("res://scripts/customer_cat.gd")
 
+class YarnBallIcon extends Control:
+	var yarn_colors: Array[Color] = []
+	var unlocked: bool = true
+
+	func set_yarn_colors(colors: Array, is_unlocked: bool = true) -> void:
+		yarn_colors.clear()
+		for raw_color in colors:
+			if raw_color is Color:
+				yarn_colors.append(raw_color)
+		unlocked = is_unlocked
+		queue_redraw()
+
+	func _draw() -> void:
+		var palette := yarn_colors.duplicate()
+		if palette.is_empty():
+			palette.append(Color(0.34, 0.31, 0.32) if unlocked else Color(0.22, 0.20, 0.22))
+		var center_y := size.y * 0.5
+		var centers: Array[Vector2] = []
+		match mini(palette.size(), 3):
+			1:
+				centers.append(Vector2(size.x * 0.5, center_y))
+			2:
+				centers.append(Vector2(size.x * 0.5 - 13.0, center_y))
+				centers.append(Vector2(size.x * 0.5 + 13.0, center_y))
+			_:
+				centers.append(Vector2(size.x * 0.5 - 25.0, center_y + 1.0))
+				centers.append(Vector2(size.x * 0.5, center_y - 2.0))
+				centers.append(Vector2(size.x * 0.5 + 25.0, center_y + 1.0))
+		for index in range(mini(palette.size(), 3)):
+			_draw_yarn_ball(centers[index], palette[index], float(index) * 1.1)
+
+	func _draw_yarn_ball(center: Vector2, yarn_color: Color, angle: float) -> void:
+		var radius := 11.0
+		draw_circle(center + Vector2(0.0, 1.2), radius + 1.0, Color(0.12, 0.10, 0.12, 0.34))
+		draw_circle(center, radius, yarn_color.darkened(0.38))
+		draw_circle(center, radius - 1.4, yarn_color)
+		draw_arc(center, 7.8, angle, angle + PI * 1.52, 24, yarn_color.lightened(0.30), 2.0, true)
+		draw_arc(center, 5.2, angle + PI * 0.68, angle + PI * 2.12, 20, yarn_color.darkened(0.24), 1.8, true)
+		draw_arc(center, 2.7, angle + PI * 1.3, angle + PI * 2.95, 18, yarn_color.lightened(0.22), 1.5, true)
+		draw_line(center + Vector2(-5.0, -2.0), center + Vector2(5.0, 2.0), yarn_color.darkened(0.20), 1.4, true)
+		draw_circle(center + Vector2(-3.4, -5.0), 1.6, yarn_color.lightened(0.42))
+
 var player: CharacterBody3D
 var prompt_label: Label
 var message_label: Label
 var inventory_panel: PanelContainer
 var inventory_text_label: Label
 var inventory_slots: GridContainer
-var inventory_slot_swatches: Array[ColorRect] = []
+var inventory_slot_swatches: Array[Control] = []
 var inventory_slot_labels: Array[Label] = []
 var inventory_slot_buttons: Array[Button] = []
 var inventory_drop_buttons: Array[Button] = []
@@ -61,7 +103,7 @@ const INVENTORY_UPGRADE_REPUTATION_COSTS: Array[int] = [2, 3, 4, 5, 6, 7, 8, 9, 
 const HOOK_UPGRADE_NAMES: Array[String] = ["Железный", "Золотой", "Алмазный", "Зачарованный"]
 const HOOK_UPGRADE_COSTS: Array[int] = [75, 135, 220, 340]
 const HOOK_UPGRADE_REPUTATION_COSTS: Array[int] = [6, 11, 18, 27]
-const WORKSHOP_UPGRADE_COSTS: Array[int] = [70, 125, 205]
+const WORKSHOP_UPGRADE_COSTS: Array[int] = [85, 150, 245]
 const WORKSHOP_UPGRADE_REPUTATION_COSTS: Array[int] = [5, 10, 17]
 var main_menu_panel: Control
 var continue_button: Button
@@ -139,6 +181,7 @@ func _ready() -> void:
 	_build_workshop()
 	_build_warehouse()
 	_build_street()
+	_build_upgrade_visuals()
 	_spawn_player()
 	_spawn_yarn_mountain()
 	_build_hud()
@@ -299,6 +342,182 @@ func _build_workshop() -> void:
 	_add_yarn_decoration(Vector3(0.1, 1.335, -1.0), 0.19, Color(0.86, 0.55, 0.63))
 
 
+func _add_upgrade_visual_box(parent: Node3D, part_name: String, part_position: Vector3, part_size: Vector3, color: Color, transparency: float = 0.0) -> MeshInstance3D:
+	var visual := MeshInstance3D.new()
+	visual.name = part_name
+	var box_mesh := BoxMesh.new()
+	box_mesh.size = part_size
+	visual.mesh = box_mesh
+	visual.position = part_position
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color(color.r, color.g, color.b, 1.0 - transparency)
+	material.roughness = 0.82
+	if transparency > 0.0:
+		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		material.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	visual.material_override = material
+	parent.add_child(visual)
+	return visual
+
+
+func _build_upgrade_visuals() -> void:
+	var waiting := Node3D.new()
+	waiting.name = "WaitingAreaUpgradeVisual"
+	waiting.position = Vector3(-5.6, 0.0, 13.8)
+	add_child(waiting)
+	for side in [-1.0, 1.0]:
+		for depth in [-1.0, 1.0]:
+			_add_upgrade_visual_box(waiting, "WaitingPergolaPost", Vector3(side * 1.55, 1.28, depth * 0.82), Vector3(0.13, 2.56, 0.13), Color(0.38, 0.24, 0.17))
+	_add_upgrade_visual_box(waiting, "WaitingPergolaRoof", Vector3(0.0, 2.63, 0.0), Vector3(3.55, 0.18, 2.05), Color(0.48, 0.30, 0.20))
+	_add_upgrade_visual_box(waiting, "WaitingRoofFrontTrim", Vector3(0.0, 2.51, 0.91), Vector3(3.6, 0.13, 0.12), Color(0.76, 0.55, 0.36))
+	_add_upgrade_visual_box(waiting, "WaitingBenchSeat", Vector3(0.0, 0.58, 0.28), Vector3(2.25, 0.18, 0.62), Color(0.48, 0.30, 0.20))
+	_add_upgrade_visual_box(waiting, "WaitingBenchBack", Vector3(0.0, 0.94, 0.56), Vector3(2.25, 0.64, 0.16), Color(0.43, 0.27, 0.19))
+	_add_upgrade_visual_box(waiting, "WaitingBenchCushion", Vector3(0.0, 0.70, 0.24), Vector3(1.95, 0.10, 0.48), Color(0.86, 0.58, 0.64))
+	for cushion_x in [-0.58, 0.58]:
+		var cushion := MeshInstance3D.new()
+		cushion.name = "WaitingPillow"
+		var cushion_mesh := SphereMesh.new()
+		cushion_mesh.radius = 0.23
+		cushion_mesh.height = 0.17
+		cushion.mesh = cushion_mesh
+		cushion.scale = Vector3(1.0, 0.65, 0.85)
+		cushion.position = Vector3(cushion_x, 0.83, 0.28)
+		var cushion_material := StandardMaterial3D.new()
+		cushion_material.albedo_color = Color(0.98, 0.78, 0.59)
+		cushion.material_override = cushion_material
+		waiting.add_child(cushion)
+	for planter_x in [-2.05, 2.05]:
+		_add_upgrade_visual_box(waiting, "WaitingFlowerPlanter", Vector3(planter_x, 0.25, 0.0), Vector3(0.48, 0.42, 0.48), Color(0.55, 0.34, 0.23))
+		for flower_index in range(3):
+			var flower := MeshInstance3D.new()
+			flower.name = "WaitingFlower"
+			var flower_mesh := SphereMesh.new()
+			flower_mesh.radius = 0.12
+			flower.mesh = flower_mesh
+			flower.position = Vector3(planter_x + float(flower_index - 1) * 0.14, 0.58, -0.04)
+			var flower_material := StandardMaterial3D.new()
+			flower_material.albedo_color = [Color(0.91, 0.49, 0.62), Color(0.98, 0.78, 0.37), Color(0.62, 0.75, 0.51)][flower_index]
+			flower.material_override = flower_material
+			waiting.add_child(flower)
+	var waiting_sign := Label3D.new()
+	waiting_sign.name = "WaitingAreaSign"
+	waiting_sign.text = "ЗОНА ОЖИДАНИЯ"
+	waiting_sign.position = Vector3(0.0, 2.26, 0.95)
+	waiting_sign.rotation.y = PI
+	waiting_sign.font_size = 22
+	waiting_sign.outline_size = 4
+	waiting_sign.modulate = Color(1.0, 0.88, 0.68)
+	waiting_sign.outline_modulate = Color(0.25, 0.15, 0.10)
+	waiting.add_child(waiting_sign)
+
+	var showcase := Node3D.new()
+	showcase.name = "ShowcaseUpgradeVisual"
+	showcase.position = Vector3(5.0, 1.11, 4.85)
+	add_child(showcase)
+	var frame_color := Color(0.40, 0.25, 0.17)
+	for side in [-1.0, 1.0]:
+		for depth in [-1.0, 1.0]:
+			_add_upgrade_visual_box(showcase, "ShowcaseCornerPost", Vector3(side * 1.58, 0.78, depth * 1.06), Vector3(0.11, 1.56, 0.11), frame_color)
+		_add_upgrade_visual_box(showcase, "ShowcaseGlassSide", Vector3(side * 1.58, 0.78, 0.0), Vector3(0.035, 1.40, 2.02), Color(0.72, 0.88, 0.91), 0.78)
+	_add_upgrade_visual_box(showcase, "ShowcaseGlassFront", Vector3(0.0, 0.78, 1.06), Vector3(3.10, 1.40, 0.035), Color(0.72, 0.88, 0.91), 0.80)
+	_add_upgrade_visual_box(showcase, "ShowcaseGlassBack", Vector3(0.0, 0.78, -1.06), Vector3(3.10, 1.40, 0.035), Color(0.72, 0.88, 0.91), 0.80)
+	_add_upgrade_visual_box(showcase, "ShowcaseTopRailFront", Vector3(0.0, 1.58, 1.06), Vector3(3.25, 0.12, 0.14), frame_color)
+	_add_upgrade_visual_box(showcase, "ShowcaseTopRailBack", Vector3(0.0, 1.58, -1.06), Vector3(3.25, 0.12, 0.14), frame_color)
+	_add_upgrade_visual_box(showcase, "ShowcaseTopRailLeft", Vector3(-1.58, 1.58, 0.0), Vector3(0.14, 0.12, 2.12), frame_color)
+	_add_upgrade_visual_box(showcase, "ShowcaseTopRailRight", Vector3(1.58, 1.58, 0.0), Vector3(0.14, 0.12, 2.12), frame_color)
+	_add_upgrade_visual_box(showcase, "ShowcaseBaseTrim", Vector3(0.0, 0.08, 0.0), Vector3(3.16, 0.12, 2.12), Color(0.68, 0.46, 0.29))
+	var showcase_light := OmniLight3D.new()
+	showcase_light.name = "ShowcaseWarmLight"
+	showcase_light.position = Vector3(0.0, 1.40, 0.0)
+	showcase_light.light_color = Color(1.0, 0.77, 0.48)
+	showcase_light.light_energy = 0.65
+	showcase_light.omni_range = 3.4
+	showcase.add_child(showcase_light)
+
+	var level_one := Node3D.new()
+	level_one.name = "WorkshopLevel1Visual"
+	add_child(level_one)
+	_add_upgrade_visual_box(level_one, "WorkshopToolBoard", Vector3(3.55, 2.75, -6.72), Vector3(2.55, 1.55, 0.11), Color(0.43, 0.29, 0.21))
+	_add_upgrade_visual_box(level_one, "WorkshopToolBoardInset", Vector3(3.55, 2.75, -6.64), Vector3(2.35, 1.34, 0.035), Color(0.78, 0.64, 0.47))
+	for spool_index in range(5):
+		var spool := MeshInstance3D.new()
+		spool.name = "WorkshopToolSpool"
+		var spool_mesh := CylinderMesh.new()
+		spool_mesh.top_radius = 0.13
+		spool_mesh.bottom_radius = 0.13
+		spool_mesh.height = 0.24
+		spool_mesh.radial_segments = 16
+		spool.mesh = spool_mesh
+		spool.position = Vector3(2.72 + float(spool_index) * 0.41, 2.67 + float(spool_index % 2) * 0.24, -6.52)
+		spool.rotation.x = PI * 0.5
+		var spool_material := StandardMaterial3D.new()
+		spool_material.albedo_color = [Color(0.88, 0.39, 0.52), Color(0.94, 0.68, 0.35), Color(0.43, 0.67, 0.69), Color(0.65, 0.52, 0.76), Color(0.58, 0.72, 0.47)][spool_index]
+		spool_material.roughness = 0.95
+		spool.material_override = spool_material
+		level_one.add_child(spool)
+	var tools_label := Label3D.new()
+	tools_label.name = "WorkshopToolsLabel"
+	tools_label.text = "ИНСТРУМЕНТЫ"
+	tools_label.position = Vector3(3.55, 3.62, -6.62)
+	tools_label.font_size = 22
+	tools_label.outline_size = 4
+	tools_label.modulate = Color(1.0, 0.86, 0.64)
+	level_one.add_child(tools_label)
+
+	var level_two := Node3D.new()
+	level_two.name = "WorkshopLevel2Visual"
+	add_child(level_two)
+	_add_upgrade_visual_box(level_two, "WorkshopStorageCabinet", Vector3(5.85, 0.90, -2.75), Vector3(1.55, 1.75, 0.72), Color(0.54, 0.34, 0.23))
+	_add_upgrade_visual_box(level_two, "WorkshopStorageTop", Vector3(5.85, 1.82, -2.75), Vector3(1.68, 0.12, 0.82), Color(0.72, 0.49, 0.31))
+	for bin_index in range(3):
+		_add_upgrade_visual_box(level_two, "WorkshopYarnBin", Vector3(5.35 + float(bin_index) * 0.50, 1.25, -2.30), Vector3(0.42, 0.48, 0.38), [Color(0.88, 0.49, 0.56), Color(0.94, 0.73, 0.42), Color(0.48, 0.70, 0.67)][bin_index]
+		)
+	for leg_x in [-0.23, 0.23]:
+		_add_upgrade_visual_box(level_two, "WorkshopStoolLeg", Vector3(3.0 + leg_x, 0.38, -1.10), Vector3(0.08, 0.76, 0.08), Color(0.37, 0.25, 0.19))
+	_add_upgrade_visual_box(level_two, "WorkshopStoolSeat", Vector3(3.0, 0.79, -1.10), Vector3(0.72, 0.14, 0.72), Color(0.81, 0.58, 0.49))
+
+	var level_three := Node3D.new()
+	level_three.name = "WorkshopLevel3Visual"
+	add_child(level_three)
+	_add_upgrade_visual_box(level_three, "WorkshopPremiumRug", Vector3(0.2, 0.025, -1.0), Vector3(5.8, 0.045, 2.9), Color(0.73, 0.48, 0.49))
+	_add_upgrade_visual_box(level_three, "WorkshopRugInset", Vector3(0.2, 0.052, -1.0), Vector3(5.45, 0.018, 2.55), Color(0.90, 0.72, 0.61))
+	var pendant := Node3D.new()
+	pendant.name = "WorkshopPendantLight"
+	pendant.position = Vector3(2.65, 3.85, -2.1)
+	level_three.add_child(pendant)
+	var pendant_cord := MeshInstance3D.new()
+	pendant_cord.name = "PendantStem"
+	var cord_mesh := CylinderMesh.new()
+	cord_mesh.top_radius = 0.025
+	cord_mesh.bottom_radius = 0.025
+	cord_mesh.height = 0.52
+	pendant_cord.mesh = cord_mesh
+	pendant_cord.position = Vector3(0.0, -0.26, 0.0)
+	var cord_material := StandardMaterial3D.new()
+	cord_material.albedo_color = Color(0.28, 0.24, 0.21)
+	pendant_cord.material_override = cord_material
+	pendant.add_child(pendant_cord)
+	var pendant_shade := MeshInstance3D.new()
+	pendant_shade.name = "PendantShade"
+	var pendant_mesh := CylinderMesh.new()
+	pendant_mesh.top_radius = 0.10
+	pendant_mesh.bottom_radius = 0.30
+	pendant_mesh.height = 0.27
+	pendant_shade.mesh = pendant_mesh
+	pendant_shade.position = Vector3(0.0, -0.66, 0.0)
+	var pendant_material := StandardMaterial3D.new()
+	pendant_material.albedo_color = Color(0.90, 0.69, 0.41)
+	pendant_shade.material_override = pendant_material
+	pendant.add_child(pendant_shade)
+	var pendant_light := OmniLight3D.new()
+	pendant_light.name = "WorkshopPendantGlow"
+	pendant_light.position = Vector3(0.0, -0.70, 0.0)
+	pendant_light.light_color = Color(1.0, 0.75, 0.46)
+	pendant_light.light_energy = 0.8
+	pendant_light.omni_range = 5.0
+	pendant.add_child(pendant_light)
+
+
 func _build_toy_display_table() -> void:
 	# To the left of the garden door when viewed from the knitting workbench.
 	var table_center := Vector3(5.0, 1.0, 4.85)
@@ -324,90 +543,138 @@ func _build_crochet_lamp() -> void:
 	lamp.position = Vector3(-1.30, 1.14, -1.02)
 	add_child(lamp)
 	var metal_material := StandardMaterial3D.new()
-	metal_material.albedo_color = Color(0.34, 0.36, 0.39)
-	metal_material.metallic = 0.72
-	metal_material.roughness = 0.3
+	metal_material.albedo_color = Color(0.29, 0.32, 0.37)
+	metal_material.metallic = 0.76
+	metal_material.roughness = 0.26
 	var shade_material := StandardMaterial3D.new()
-	shade_material.albedo_color = Color(0.94, 0.72, 0.43)
-	shade_material.roughness = 0.62
+	shade_material.albedo_color = Color(0.92, 0.69, 0.39)
+	shade_material.metallic = 0.16
+	shade_material.roughness = 0.48
+	var inner_material := StandardMaterial3D.new()
+	inner_material.albedo_color = Color(1.0, 0.85, 0.57)
+	inner_material.emission_enabled = true
+	inner_material.emission = Color(1.0, 0.65, 0.30)
+	inner_material.emission_energy_multiplier = 0.8
 	var bulb_material := StandardMaterial3D.new()
-	bulb_material.albedo_color = Color(1.0, 0.93, 0.72)
+	bulb_material.albedo_color = Color(1.0, 0.95, 0.79)
 	bulb_material.emission_enabled = true
-	bulb_material.emission = Color(1.0, 0.75, 0.42)
-	bulb_material.emission_energy_multiplier = 1.4
+	bulb_material.emission = Color(1.0, 0.78, 0.45)
+	bulb_material.emission_energy_multiplier = 2.0
+
 	var base := MeshInstance3D.new()
 	base.name = "LampBase"
 	var base_mesh := CylinderMesh.new()
-	base_mesh.top_radius = 0.14
-	base_mesh.bottom_radius = 0.16
-	base_mesh.height = 0.045
-	base_mesh.radial_segments = 24
+	base_mesh.top_radius = 0.16
+	base_mesh.bottom_radius = 0.19
+	base_mesh.height = 0.055
+	base_mesh.radial_segments = 32
 	base.mesh = base_mesh
+	base.position = Vector3(0.0, 0.035, 0.0)
 	base.material_override = metal_material
-	base.position.y = 0.025
 	lamp.add_child(base)
-	var lower_arm := MeshInstance3D.new()
-	lower_arm.name = "LampLowerArm"
-	var lower_mesh := CapsuleMesh.new()
-	lower_mesh.radius = 0.026
-	lower_mesh.height = 0.35
-	lower_arm.mesh = lower_mesh
-	lower_arm.position = Vector3(0.02, 0.20, 0.0)
-	lower_arm.rotation.z = deg_to_rad(-20.0)
-	lower_arm.material_override = metal_material
-	lamp.add_child(lower_arm)
-	var upper_arm := MeshInstance3D.new()
-	upper_arm.name = "LampUpperArm"
-	var upper_mesh := CapsuleMesh.new()
-	upper_mesh.radius = 0.022
-	upper_mesh.height = 0.34
-	upper_arm.mesh = upper_mesh
-	upper_arm.position = Vector3(0.12, 0.42, -0.02)
-	upper_arm.rotation.z = deg_to_rad(42.0)
-	upper_arm.material_override = metal_material
-	lamp.add_child(upper_arm)
-	var joint := MeshInstance3D.new()
-	joint.name = "LampJoint"
-	var joint_mesh := SphereMesh.new()
-	joint_mesh.radius = 0.055
-	joint_mesh.height = 0.11
-	joint.mesh = joint_mesh
-	joint.position = Vector3(0.13, 0.35, -0.02)
-	joint.material_override = metal_material
-	lamp.add_child(joint)
+
+	_add_lamp_arm(lamp, "LampLowerArm", Vector3(0.0, 0.07, 0.0), Vector3(0.08, 0.38, -0.015), 0.029, metal_material)
+	_add_lamp_arm(lamp, "LampUpperArm", Vector3(0.08, 0.38, -0.015), Vector3(0.30, 0.70, -0.035), 0.024, metal_material)
+	for joint_data in [
+		{"name": "LampBaseJoint", "position": Vector3(0.08, 0.38, -0.015), "radius": 0.062},
+		{"name": "LampHeadJoint", "position": Vector3(0.30, 0.70, -0.035), "radius": 0.052}
+	]:
+		var joint := MeshInstance3D.new()
+		joint.name = str(joint_data.name)
+		var joint_mesh := SphereMesh.new()
+		joint_mesh.radius = float(joint_data.radius)
+		joint.mesh = joint_mesh
+		joint.position = joint_data.position
+		joint.material_override = metal_material
+		lamp.add_child(joint)
+
+	var shade_position := Vector3(0.30, 0.78, -0.035)
 	var shade := MeshInstance3D.new()
 	shade.name = "LampShade"
 	var shade_mesh := CylinderMesh.new()
-	shade_mesh.top_radius = 0.055
-	shade_mesh.bottom_radius = 0.17
-	shade_mesh.height = 0.18
-	shade_mesh.radial_segments = 24
+	shade_mesh.top_radius = 0.052
+	shade_mesh.bottom_radius = 0.175
+	shade_mesh.height = 0.19
+	shade_mesh.radial_segments = 32
 	shade.mesh = shade_mesh
-	shade.position = Vector3(0.25, 0.57, -0.06)
-	shade.rotation.z = deg_to_rad(-26.0)
+	shade.position = shade_position
 	shade.material_override = shade_material
 	lamp.add_child(shade)
+
+	var shade_rim := MeshInstance3D.new()
+	shade_rim.name = "LampShadeRim"
+	var rim_mesh := TorusMesh.new()
+	rim_mesh.inner_radius = 0.145
+	rim_mesh.outer_radius = 0.175
+	rim_mesh.ring_segments = 24
+	rim_mesh.rings = 8
+	shade_rim.mesh = rim_mesh
+	shade_rim.position = shade_position + Vector3(0.0, -0.083, 0.0)
+	shade_rim.material_override = metal_material
+	lamp.add_child(shade_rim)
+
+	var inner_disc := MeshInstance3D.new()
+	inner_disc.name = "LampShadeInterior"
+	var disc_mesh := CylinderMesh.new()
+	disc_mesh.top_radius = 0.115
+	disc_mesh.bottom_radius = 0.14
+	disc_mesh.height = 0.018
+	disc_mesh.radial_segments = 24
+	inner_disc.mesh = disc_mesh
+	inner_disc.position = shade_position + Vector3(0.0, -0.065, 0.0)
+	inner_disc.material_override = inner_material
+	lamp.add_child(inner_disc)
+
 	var bulb := MeshInstance3D.new()
 	bulb.name = "LampBulb"
 	var bulb_mesh := SphereMesh.new()
-	bulb_mesh.radius = 0.048
-	bulb_mesh.height = 0.048
+	bulb_mesh.radius = 0.055
+	bulb_mesh.height = 0.075
 	bulb.mesh = bulb_mesh
-	bulb.position = Vector3(0.25, 0.49, -0.06)
+	bulb.position = shade_position + Vector3(0.0, -0.09, 0.0)
 	bulb.material_override = bulb_material
 	lamp.add_child(bulb)
+
 	var light := SpotLight3D.new()
 	light.name = "WorkLight"
-	light.position = Vector3(0.25, 0.46, -0.06)
+	light.position = shade_position + Vector3(0.0, -0.16, 0.0)
 	light.rotation.x = deg_to_rad(-90.0)
 	light.light_color = Color(1.0, 0.79, 0.53)
-	light.light_energy = 1.55
-	light.spot_range = 3.2
-	light.spot_angle = 48.0
-	light.spot_attenuation = 1.25
+	light.light_energy = 1.85
+	light.spot_range = 3.7
+	light.spot_angle = 50.0
+	light.spot_attenuation = 1.15
 	light.shadow_enabled = true
 	lamp.add_child(light)
+
+	var switch := MeshInstance3D.new()
+	switch.name = "LampSwitch"
+	var switch_mesh := SphereMesh.new()
+	switch_mesh.radius = 0.028
+	switch.mesh = switch_mesh
+	switch.position = Vector3(-0.10, 0.065, 0.0)
+	var switch_material := StandardMaterial3D.new()
+	switch_material.albedo_color = Color(0.92, 0.73, 0.42)
+	switch_material.metallic = 0.2
+	switch.material_override = switch_material
+	lamp.add_child(switch)
 	lamp.visible = false
+
+
+func _add_lamp_arm(parent: Node3D, part_name: String, start: Vector3, finish: Vector3, radius: float, material: Material) -> void:
+	var direction := finish - start
+	var arm := MeshInstance3D.new()
+	arm.name = part_name
+	var arm_mesh := CylinderMesh.new()
+	arm_mesh.top_radius = radius * 0.82
+	arm_mesh.bottom_radius = radius
+	arm_mesh.height = direction.length()
+	arm_mesh.radial_segments = 16
+	arm.mesh = arm_mesh
+	arm.position = (start + finish) * 0.5
+	arm.rotation.z = atan2(-direction.x, direction.y)
+	arm.material_override = material
+	parent.add_child(arm)
 
 
 func _build_crochet_hook() -> void:
@@ -536,6 +803,14 @@ func _build_warehouse() -> void:
 	upper_glass_material.metallic = 0.18
 	upper_glass_material.roughness = 0.16
 	upper_glass.material_override = upper_glass_material
+	var window_frame_color := Color(0.31, 0.22, 0.19)
+	var window_frame_z := -7.57
+	_add_box(self, "Warehouse window frame left", Vector3(-1.36, 5.55, window_frame_z), Vector3(0.16, 1.72, 0.16), window_frame_color)
+	_add_box(self, "Warehouse window frame right", Vector3(1.36, 5.55, window_frame_z), Vector3(0.16, 1.72, 0.16), window_frame_color)
+	_add_box(self, "Warehouse window frame top", Vector3(0.0, 6.40, window_frame_z), Vector3(2.88, 0.16, 0.16), window_frame_color)
+	_add_box(self, "Warehouse window frame bottom", Vector3(0.0, 4.70, window_frame_z), Vector3(2.88, 0.16, 0.16), window_frame_color)
+	_add_box(self, "Warehouse window mullion vertical", Vector3(0.0, 5.55, window_frame_z - 0.015), Vector3(0.075, 1.52, 0.19), Color(0.40, 0.29, 0.23))
+	_add_box(self, "Warehouse window mullion horizontal", Vector3(0.0, 5.55, window_frame_z - 0.015), Vector3(2.58, 0.075, 0.19), Color(0.40, 0.29, 0.23))
 	_add_box(self, "Warehouse roof", Vector3(0, 7.5, -18.5), Vector3(21, 0.3, 24), Color(0.55, 0.56, 0.55))
 
 	# Roof beams give the hangar a recognizable industrial silhouette.
@@ -1046,9 +1321,10 @@ func _build_hud() -> void:
 		slot_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		slot_button.add_child(slot_box)
 
-		var swatch := ColorRect.new()
-		swatch.custom_minimum_size = Vector2(70, 34)
-		swatch.color = Color(0.22, 0.20, 0.22)
+		slot_box.alignment = BoxContainer.ALIGNMENT_CENTER
+		var swatch := YarnBallIcon.new()
+		swatch.name = "YarnBallIcon"
+		swatch.custom_minimum_size = Vector2(90, 46)
 		swatch.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		slot_box.add_child(swatch)
 		inventory_slot_swatches.append(swatch)
@@ -2343,14 +2619,24 @@ func _update_shop_upgrades_ui() -> void:
 	var lamp := get_node_or_null("CrochetLamp") as Node3D
 	if lamp != null:
 		lamp.visible = has_crochet_lamp
+	var waiting_visual := get_node_or_null("WaitingAreaUpgradeVisual") as Node3D
+	if waiting_visual != null:
+		waiting_visual.visible = has_waiting_area
+	var showcase_visual := get_node_or_null("ShowcaseUpgradeVisual") as Node3D
+	if showcase_visual != null:
+		showcase_visual.visible = has_showcase
+	for level in range(1, 4):
+		var level_visual := get_node_or_null("WorkshopLevel%dVisual" % level) as Node3D
+		if level_visual != null:
+			level_visual.visible = workshop_level >= level
 	_update_crochet_hook_visual()
 
 func _get_upgrade_offer(upgrade_id: String) -> Dictionary:
 	match upgrade_id:
 		"waiting_area":
-			return {"title": "Уютная зона ожидания", "description": "Котики будут терпеливее ждать свой заказ. Время ожидания каждого покупателя увеличится на 30 секунд.", "cost": 25, "reputation": 2, "button": "Купить", "maxed": has_waiting_area}
+			return {"title": "Уютная зона ожидания", "description": "Появится крытая деревянная беседка с мягкой скамьёй, подушками и цветочными ящиками. Котики будут ждать заказ на 30 секунд дольше.", "cost": 25, "reputation": 2, "button": "Купить", "maxed": has_waiting_area}
 		"showcase":
-			return {"title": "Красивая витрина", "description": "Витрина украсит мастерскую и добавит 2 монеты к оплате за каждый выполненный заказ.", "cost": 40, "reputation": 4, "button": "Купить", "maxed": has_showcase}
+			return {"title": "Красивая витрина", "description": "Готовые игрушки окажутся в стеклянной витрине с деревянной рамой и тёплой подсветкой. За каждый заказ будет дополнительно начисляться 2 монеты.", "cost": 40, "reputation": 4, "button": "Купить", "maxed": has_showcase}
 		"hook":
 			if hook_upgrade_level >= HOOK_UPGRADE_NAMES.size():
 				return {"title": "Зачарованный крючок", "description": "Это высшая ступень крючка. Его магическое сияние и широкая зона точных петель уже открыты.", "cost": 0, "reputation": 0, "button": "Максимальный уровень", "maxed": true}
@@ -2362,7 +2648,8 @@ func _get_upgrade_offer(upgrade_id: String) -> Dictionary:
 			if workshop_level >= 3:
 				return {"title": "Мастерская полностью улучшена", "description": "Открыты все 8 схем вязания. Больше уровней мастерской пока нет.", "cost": 0, "reputation": 0, "button": "Максимальный уровень", "maxed": true}
 			var workshop_names: Array[String] = ["Набор игрушек: зайчик и цветок", "Мягкая мастерская: подушечка-лапка", "Цветная мастерская: шапочка и корзинка"]
-			return {"title": "Улучшить мастерскую: уровень %d" % (workshop_level + 1), "description": "Обнови оборудование и расширь ассортимент. После покупки откроются новые схемы: %s." % workshop_names[workshop_level], "cost": WORKSHOP_UPGRADE_COSTS[workshop_level], "reputation": WORKSHOP_UPGRADE_REPUTATION_COSTS[workshop_level], "button": "Улучшить", "maxed": false}
+			var visual_names: Array[String] = ["панель инструментов и держатели для мотков", "табурет и шкафчик для материалов", "новый коврик и подвесной светильник"]
+			return {"title": "Улучшить мастерскую: уровень %d" % (workshop_level + 1), "description": "Обнови мастерскую: появятся %s. Также откроются новые схемы: %s." % [visual_names[workshop_level], workshop_names[workshop_level]], "cost": WORKSHOP_UPGRADE_COSTS[workshop_level], "reputation": WORKSHOP_UPGRADE_REPUTATION_COSTS[workshop_level], "button": "Улучшить", "maxed": false}
 		"inventory":
 			if inventory_upgrade_level >= MAX_INVENTORY_UPGRADE_LEVEL:
 				return {"title": "Рюкзак полностью улучшен", "description": "Открыты все 16 ячеек. Можно переносить до 48 клубков пряжи.", "cost": 0, "reputation": 0, "button": "Максимальный уровень", "maxed": true}
@@ -3492,13 +3779,13 @@ func _spawn_crafted_toy(color_key: String, quality: String, toy_name: String = "
 		_add_toy_part(toy_root, "ToyCatMouthRight", mouth_mesh, Vector3(0.015, 0.555, -0.31), dark_material, Vector3.ONE, Vector3(0.0, 0.0, deg_to_rad(28.0)))
 
 		var tail_base_mesh := CapsuleMesh.new()
-		tail_base_mesh.radius = 0.052
-		tail_base_mesh.height = 0.20
-		_add_toy_part(toy_root, "ToyCatTail", tail_base_mesh, Vector3(0.29, 0.235, 0.18), yarn_material, Vector3.ONE, Vector3(0.0, 0.0, deg_to_rad(86.0)))
+		tail_base_mesh.radius = 0.048
+		tail_base_mesh.height = 0.18
+		_add_toy_part(toy_root, "ToyCatTail", tail_base_mesh, Vector3(0.32, 0.235, 0.18), yarn_material, Vector3.ONE, Vector3(0.0, 0.0, deg_to_rad(-82.0)))
 		var tail_tip_mesh := SphereMesh.new()
-		tail_tip_mesh.radius = 0.055
-		tail_tip_mesh.height = 0.06
-		_add_toy_part(toy_root, "ToyCatTailTip", tail_tip_mesh, Vector3(0.405, 0.245, 0.18), soft_yarn)
+		tail_tip_mesh.radius = 0.052
+		tail_tip_mesh.height = 0.058
+		_add_toy_part(toy_root, "ToyCatTailTip", tail_tip_mesh, Vector3(0.421, 0.246, 0.18), soft_yarn)
 
 		# Small embroidered knit bars make the plush look visibly handmade.
 		for stitch_index in range(5):
@@ -3783,15 +4070,16 @@ func _update_inventory_ui() -> void:
 		slot_button.add_theme_stylebox_override("pressed", slot_style)
 		if has_stack:
 			var stack_colors := _get_stack_colors(yarn_inventory[slot_index])
-			var color_hex := str(stack_colors[0]) if not stack_colors.is_empty() else "ffffff"
-			inventory_slot_swatches[slot_index].color = Color.from_string("#" + color_hex, Color.WHITE)
+			var icon_colors: Array[Color] = []
 			var unique_colors: Dictionary = {}
 			for stack_color in stack_colors:
+				icon_colors.append(Color.from_string("#" + stack_color, Color.WHITE))
 				unique_colors[stack_color] = true
+			inventory_slot_swatches[slot_index].call("set_yarn_colors", icon_colors, true)
 			var color_note := " • %d цвета" % unique_colors.size() if unique_colors.size() > 1 else ""
 			inventory_slot_labels[slot_index].text = "Клубки %d/3%s" % [stack_colors.size(), color_note]
 		else:
-			inventory_slot_swatches[slot_index].color = Color(0.22, 0.20, 0.22) if slot_unlocked else Color(0.14, 0.13, 0.15)
+			inventory_slot_swatches[slot_index].call("set_yarn_colors", [], slot_unlocked)
 			inventory_slot_labels[slot_index].text = "Пусто" if slot_unlocked else "Закрыто"
 		inventory_drop_buttons[slot_index].disabled = not has_stack
 
