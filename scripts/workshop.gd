@@ -266,7 +266,7 @@ func _build_sun_visual() -> void:
 	# The decorative sun sits in the same general direction as the outdoor daylight.
 	var sun := MeshInstance3D.new()
 	sun.name = "SkySun"
-	sun.position = Vector3(-16.0, 21.0, 27.0)
+	sun.position = Vector3(-80.0, 105.0, 135.0)
 	var sun_mesh := SphereMesh.new()
 	sun_mesh.radius = 2.15
 	sun_mesh.height = 4.3
@@ -286,7 +286,7 @@ func _build_sun_visual() -> void:
 	var halo := MeshInstance3D.new()
 	halo.name = "SkySunHalo"
 	halo.position = sun.position
-	halo.scale = Vector3(1.55, 1.55, 1.0)
+	halo.scale = Vector3(1.35, 1.35, 1.0)
 	var halo_mesh := SphereMesh.new()
 	halo_mesh.radius = 2.15
 	halo_mesh.height = 4.3
@@ -322,15 +322,17 @@ func _add_wood_visual(parent: Node3D, part_name: String, part_position: Vector3,
 
 
 func _build_exterior_facade() -> void:
-	# Warm timber framing highlights the garden-facing facade without changing collisions.
-	_add_wood_visual(self, "Exterior timber baseboard", Vector3(0.0, 0.22, 7.205), Vector3(17.45, 0.34, 0.10), Color(0.48, 0.29, 0.19), 1.15)
+	# Keep the lower timber trim on both sides of the garden doorway, never across it.
+	_add_wood_visual(self, "Exterior timber baseboard left", Vector3(-5.3375, 0.22, 7.205), Vector3(6.775, 0.26, 0.10), Color(0.48, 0.29, 0.19), 1.15)
+	_add_wood_visual(self, "Exterior timber baseboard right", Vector3(5.3375, 0.22, 7.205), Vector3(6.775, 0.26, 0.10), Color(0.48, 0.29, 0.19), 1.15)
 	_add_wood_visual(self, "Exterior timber upper beam", Vector3(0.0, 4.32, 7.205), Vector3(17.45, 0.22, 0.10), Color(0.55, 0.34, 0.22), 0.95)
-	for x in [-8.45, -2.0, 2.0, 3.15, 6.95, 8.85]:
-		_add_wood_visual(self, "Exterior timber facade post", Vector3(x, 2.25, 7.205), Vector3(0.16, 4.0, 0.12), Color(0.52, 0.31, 0.20), 1.25)
-	# Decorative wooden lintel and side trims around the entrance.
-	_add_wood_visual(self, "Garden door wooden lintel", Vector3(0.0, 3.55, 7.245), Vector3(3.95, 0.22, 0.16), Color(0.43, 0.25, 0.17), 1.0)
-	_add_wood_visual(self, "Garden door wooden left trim", Vector3(-1.88, 1.72, 7.245), Vector3(0.18, 3.35, 0.16), Color(0.43, 0.25, 0.17), 1.0)
-	_add_wood_visual(self, "Garden door wooden right trim", Vector3(1.88, 1.72, 7.245), Vector3(0.18, 3.35, 0.16), Color(0.43, 0.25, 0.17), 1.0)
+	# Move the entrance-side posts outside the clear 3.9 m doorway.
+	for x in [-8.45, -2.12, 2.12, 3.15, 6.95, 8.85]:
+		_add_wood_visual(self, "Exterior timber facade post", Vector3(x, 2.25, 7.205), Vector3(0.12, 4.0, 0.12), Color(0.52, 0.31, 0.20), 1.25)
+	# The wooden lintel and slim side trims sit outside the usable doorway width.
+	_add_wood_visual(self, "Garden door wooden lintel", Vector3(0.0, 3.55, 7.245), Vector3(3.82, 0.18, 0.12), Color(0.43, 0.25, 0.17), 1.0)
+	_add_wood_visual(self, "Garden door wooden left trim", Vector3(-2.04, 1.72, 7.245), Vector3(0.12, 3.25, 0.12), Color(0.43, 0.25, 0.17), 1.0)
+	_add_wood_visual(self, "Garden door wooden right trim", Vector3(2.04, 1.72, 7.245), Vector3(0.12, 3.25, 0.12), Color(0.43, 0.25, 0.17), 1.0)
 	# A warm timber surround frames the large display window.
 	_add_wood_visual(self, "Showcase wooden sill", Vector3(5.0, 0.72, 7.245), Vector3(4.12, 0.16, 0.16), Color(0.54, 0.34, 0.22), 1.0)
 	_add_wood_visual(self, "Showcase wooden header", Vector3(5.0, 3.55, 7.245), Vector3(4.12, 0.16, 0.16), Color(0.54, 0.34, 0.22), 1.0)
@@ -940,12 +942,9 @@ func _add_warehouse_door() -> void:
 	var mesh := BoxMesh.new()
 	mesh.size = Vector3(3.4, 3.2, 0.22)
 	panel.mesh = mesh
-	var material := ShaderMaterial.new()
-	material.shader = ROOM_SURFACE_SHADER
-	material.set_shader_parameter("base_color", Color(0.43, 0.26, 0.22))
-	material.set_shader_parameter("surface_style", ROOM_SURFACE_WOOD)
-	material.set_shader_parameter("detail_scale", 1.35)
-	material.set_shader_parameter("detail_strength", 0.28)
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color(0.43, 0.26, 0.22)
+	material.roughness = 0.9
 	panel.material_override = material
 	door.add_child(panel)
 	var handle := MeshInstance3D.new()
@@ -1063,12 +1062,9 @@ func _add_street_door() -> void:
 	var mesh := BoxMesh.new()
 	mesh.size = Vector3(3.4, 3.2, 0.22)
 	panel.mesh = mesh
-	var material := ShaderMaterial.new()
-	material.shader = ROOM_SURFACE_SHADER
-	material.set_shader_parameter("base_color", Color(0.48, 0.29, 0.23))
-	material.set_shader_parameter("surface_style", ROOM_SURFACE_WOOD)
-	material.set_shader_parameter("detail_scale", 1.35)
-	material.set_shader_parameter("detail_strength", 0.28)
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color(0.48, 0.29, 0.23)
+	material.roughness = 0.9
 	panel.material_override = material
 	door.add_child(panel)
 	var handle := MeshInstance3D.new()
