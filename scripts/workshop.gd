@@ -2407,7 +2407,7 @@ func _refresh_player_avatar() -> void:
 	if old_avatar != null:
 		player.remove_child(old_avatar)
 		old_avatar.queue_free()
-	var avatar := CHARACTER_APPEARANCE_SCRIPT.create_character(player, character_appearance, "CharacterAvatar")
+	var avatar: Node3D = CHARACTER_APPEARANCE_SCRIPT.create_character(player, character_appearance, "CharacterAvatar")
 	# The local game remains first-person. The same avatar is ready for mirrors and future remote-player rendering.
 	avatar.visible = false
 	avatar.set_meta("character_appearance", character_appearance.duplicate(true))
