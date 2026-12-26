@@ -11,6 +11,12 @@ const YARN_APPEARANCE_SCRIPT: Script = preload("res://scripts/yarn_appearance.gd
 const CRAFTED_TOY_SCRIPT: Script = preload("res://scripts/crafted_toy.gd")
 const CRAFTING_STATION_SCRIPT: Script = preload("res://scripts/crafting_station.gd")
 const CUSTOMER_CAT_SCRIPT: Script = preload("res://scripts/customer_cat.gd")
+const ROOM_SURFACE_SHADER: Shader = preload("res://shaders/room_surface.gdshader")
+const ROOM_SURFACE_PLASTER: int = 0
+const ROOM_SURFACE_WOOD: int = 1
+const ROOM_SURFACE_CONCRETE: int = 2
+const ROOM_SURFACE_GRASS: int = 3
+const ROOM_SURFACE_STONE: int = 4
 
 class YarnBallIcon extends Control:
 	var yarn_colors: Array[Color] = []
@@ -257,17 +263,17 @@ func _build_environment() -> void:
 
 func _build_workshop() -> void:
 	# The workshop remains the same size and keeps all milestone-1 props.
-	_add_box(self, "Wooden floor", Vector3(0, -0.2, 0), Vector3(18, 0.4, 14), Color(0.66, 0.48, 0.34))
-	_add_box(self, "Ceiling", Vector3(0, 4.65, 0), Vector3(18, 0.3, 14), Color(0.92, 0.85, 0.75))
-	_add_box(self, "Left wall", Vector3(-9, 2.25, 0), Vector3(0.35, 4.5, 14), Color(0.91, 0.78, 0.72))
-	_add_box(self, "Right wall", Vector3(9, 2.25, 0), Vector3(0.35, 4.5, 14), Color(0.91, 0.78, 0.72))
-	_add_box(self, "Front wall left", Vector3(-5.45, 2.25, 7), Vector3(7.1, 4.5, 0.35), Color(0.94, 0.84, 0.75))
-	_add_box(self, "Front wall right window-left", Vector3(2.475, 2.25, 7), Vector3(1.05, 4.5, 0.35), Color(0.94, 0.84, 0.75))
-	_add_box(self, "Front wall right window-right", Vector3(8.0, 2.25, 7), Vector3(2.0, 4.5, 0.35), Color(0.94, 0.84, 0.75))
-	_add_box(self, "Front wall right window-sill", Vector3(5.0, 0.35, 7), Vector3(4.0, 0.7, 0.35), Color(0.94, 0.84, 0.75))
-	_add_box(self, "Front wall right window-header", Vector3(5.0, 3.75, 7), Vector3(4.0, 1.5, 0.35), Color(0.94, 0.84, 0.75))
+	_add_textured_room_box(self, "Wooden floor", Vector3(0, -0.2, 0), Vector3(18, 0.4, 14), Color(0.66, 0.48, 0.34), ROOM_SURFACE_WOOD, 0.48)
+	_add_textured_room_box(self, "Ceiling", Vector3(0, 4.65, 0), Vector3(18, 0.3, 14), Color(0.92, 0.85, 0.75), ROOM_SURFACE_PLASTER, 0.72)
+	_add_textured_room_box(self, "Left wall", Vector3(-9, 2.25, 0), Vector3(0.35, 4.5, 14), Color(0.91, 0.78, 0.72), ROOM_SURFACE_PLASTER, 0.72)
+	_add_textured_room_box(self, "Right wall", Vector3(9, 2.25, 0), Vector3(0.35, 4.5, 14), Color(0.91, 0.78, 0.72), ROOM_SURFACE_PLASTER, 0.72)
+	_add_textured_room_box(self, "Front wall left", Vector3(-5.45, 2.25, 7), Vector3(7.1, 4.5, 0.35), Color(0.94, 0.84, 0.75), ROOM_SURFACE_PLASTER, 0.72)
+	_add_textured_room_box(self, "Front wall right window-left", Vector3(2.475, 2.25, 7), Vector3(1.05, 4.5, 0.35), Color(0.94, 0.84, 0.75), ROOM_SURFACE_PLASTER, 0.72)
+	_add_textured_room_box(self, "Front wall right window-right", Vector3(8.0, 2.25, 7), Vector3(2.0, 4.5, 0.35), Color(0.94, 0.84, 0.75), ROOM_SURFACE_PLASTER, 0.72)
+	_add_textured_room_box(self, "Front wall right window-sill", Vector3(5.0, 0.35, 7), Vector3(4.0, 0.7, 0.35), Color(0.94, 0.84, 0.75), ROOM_SURFACE_PLASTER, 0.72)
+	_add_textured_room_box(self, "Front wall right window-header", Vector3(5.0, 3.75, 7), Vector3(4.0, 1.5, 0.35), Color(0.94, 0.84, 0.75), ROOM_SURFACE_PLASTER, 0.72)
 	_build_garden_showcase_window()
-	_add_box(self, "Front wall above street door", Vector3(0, 4.1, 7), Vector3(3.9, 0.8, 0.35), Color(0.94, 0.84, 0.75))
+	_add_textured_room_box(self, "Front wall above street door", Vector3(0, 4.1, 7), Vector3(3.9, 0.8, 0.35), Color(0.94, 0.84, 0.75), ROOM_SURFACE_PLASTER, 0.72)
 	_add_street_door()
 	_add_box(self, "Street door frame left", Vector3(-1.82, 1.65, 7.0), Vector3(0.18, 3.35, 0.38), Color(0.36, 0.22, 0.18))
 	_add_box(self, "Street door frame right", Vector3(1.82, 1.65, 7.0), Vector3(0.18, 3.35, 0.38), Color(0.36, 0.22, 0.18))
@@ -284,9 +290,9 @@ func _build_workshop() -> void:
 	add_child(garden_door_sign)
 
 	# Opening to the warehouse.
-	_add_box(self, "Back wall left", Vector3(-5.45, 2.25, -7), Vector3(7.1, 4.5, 0.35), Color(0.94, 0.84, 0.75))
-	_add_box(self, "Back wall right", Vector3(5.45, 2.25, -7), Vector3(7.1, 4.5, 0.35), Color(0.94, 0.84, 0.75))
-	_add_box(self, "Back wall above door", Vector3(0, 4.1, -7), Vector3(3.9, 0.8, 0.35), Color(0.94, 0.84, 0.75))
+	_add_textured_room_box(self, "Back wall left", Vector3(-5.45, 2.25, -7), Vector3(7.1, 4.5, 0.35), Color(0.94, 0.84, 0.75), ROOM_SURFACE_PLASTER, 0.72)
+	_add_textured_room_box(self, "Back wall right", Vector3(5.45, 2.25, -7), Vector3(7.1, 4.5, 0.35), Color(0.94, 0.84, 0.75), ROOM_SURFACE_PLASTER, 0.72)
+	_add_textured_room_box(self, "Back wall above door", Vector3(0, 4.1, -7), Vector3(3.9, 0.8, 0.35), Color(0.94, 0.84, 0.75), ROOM_SURFACE_PLASTER, 0.72)
 	_add_warehouse_door()
 	_add_box(self, "Door frame left", Vector3(-1.82, 1.65, -7.35), Vector3(0.18, 3.35, 0.38), Color(0.36, 0.22, 0.18))
 	_add_box(self, "Door frame right", Vector3(1.82, 1.65, -7.35), Vector3(0.18, 3.35, 0.38), Color(0.36, 0.22, 0.18))
@@ -876,21 +882,21 @@ func _add_warehouse_door() -> void:
 
 func _build_warehouse() -> void:
 	# Large connected room beyond the workshop doorway.
-	_add_box(self, "Warehouse floor", Vector3(0, -0.2, -18.75), Vector3(21, 0.4, 23.5), Color(0.48, 0.43, 0.40))
-	_add_box(self, "Warehouse left wall", Vector3(-10.5, 3.7, -18.5), Vector3(0.35, 7.4, 24), Color(0.66, 0.65, 0.61))
-	_add_box(self, "Warehouse right wall", Vector3(10.5, 3.7, -18.5), Vector3(0.35, 7.4, 24), Color(0.66, 0.65, 0.61))
-	_add_box(self, "Warehouse rear wall", Vector3(0, 3.7, -30.5), Vector3(21, 7.4, 0.35), Color(0.66, 0.65, 0.61))
+	_add_textured_room_box(self, "Warehouse floor", Vector3(0, -0.2, -18.75), Vector3(21, 0.4, 23.5), Color(0.48, 0.43, 0.40), ROOM_SURFACE_CONCRETE, 0.72)
+	_add_textured_room_box(self, "Warehouse left wall", Vector3(-10.5, 3.7, -18.5), Vector3(0.35, 7.4, 24), Color(0.66, 0.65, 0.61), ROOM_SURFACE_CONCRETE, 0.55)
+	_add_textured_room_box(self, "Warehouse right wall", Vector3(10.5, 3.7, -18.5), Vector3(0.35, 7.4, 24), Color(0.66, 0.65, 0.61), ROOM_SURFACE_CONCRETE, 0.55)
+	_add_textured_room_box(self, "Warehouse rear wall", Vector3(0, 3.7, -30.5), Vector3(21, 7.4, 0.35), Color(0.66, 0.65, 0.61), ROOM_SURFACE_CONCRETE, 0.55)
 	# Close the hangar entrance wall around the existing doorway. The center stays open for the hinged door.
-	_add_box(self, "Warehouse front wall left", Vector3(-6.225, 3.7, -7.35), Vector3(8.55, 7.4, 0.35), Color(0.66, 0.65, 0.61))
-	_add_box(self, "Warehouse front wall right", Vector3(6.225, 3.7, -7.35), Vector3(8.55, 7.4, 0.35), Color(0.66, 0.65, 0.61))
-	_add_box(self, "Warehouse front lintel", Vector3(0, 6.98, -7.35), Vector3(3.9, 0.70, 0.35), Color(0.66, 0.65, 0.61))
+	_add_textured_room_box(self, "Warehouse front wall left", Vector3(-6.225, 3.7, -7.35), Vector3(8.55, 7.4, 0.35), Color(0.66, 0.65, 0.61), ROOM_SURFACE_CONCRETE, 0.55)
+	_add_textured_room_box(self, "Warehouse front wall right", Vector3(6.225, 3.7, -7.35), Vector3(8.55, 7.4, 0.35), Color(0.66, 0.65, 0.61), ROOM_SURFACE_CONCRETE, 0.55)
+	_add_textured_room_box(self, "Warehouse front lintel", Vector3(0, 6.98, -7.35), Vector3(3.9, 0.70, 0.35), Color(0.66, 0.65, 0.61), ROOM_SURFACE_CONCRETE, 0.55)
 	# Solid wall strip connects the door lintel to the upper window sill.
-	_add_box(self, "WarehouseDoorWallInfill", Vector3(0, 4.125, -7.35), Vector3(3.9, 0.85, 0.35), Color(0.66, 0.65, 0.61))
+	_add_textured_room_box(self, "WarehouseDoorWallInfill", Vector3(0, 4.125, -7.35), Vector3(3.9, 0.85, 0.35), Color(0.66, 0.65, 0.61), ROOM_SURFACE_CONCRETE, 0.55)
 	# Upper wall infill with a window above the hangar door.
-	_add_box(self, "Warehouse upper window side left", Vector3(-1.60, 5.59, -7.35), Vector3(0.70, 2.12, 0.35), Color(0.66, 0.65, 0.61))
-	_add_box(self, "Warehouse upper window side right", Vector3(1.60, 5.59, -7.35), Vector3(0.70, 2.12, 0.35), Color(0.66, 0.65, 0.61))
-	_add_box(self, "Warehouse upper window sill", Vector3(0, 4.68, -7.35), Vector3(2.5, 0.26, 0.35), Color(0.57, 0.55, 0.51))
-	_add_box(self, "Warehouse upper window header", Vector3(0, 6.42, -7.35), Vector3(2.5, 0.46, 0.35), Color(0.57, 0.55, 0.51))
+	_add_textured_room_box(self, "Warehouse upper window side left", Vector3(-1.60, 5.59, -7.35), Vector3(0.70, 2.12, 0.35), Color(0.66, 0.65, 0.61), ROOM_SURFACE_CONCRETE, 0.55)
+	_add_textured_room_box(self, "Warehouse upper window side right", Vector3(1.60, 5.59, -7.35), Vector3(0.70, 2.12, 0.35), Color(0.66, 0.65, 0.61), ROOM_SURFACE_CONCRETE, 0.55)
+	_add_textured_room_box(self, "Warehouse upper window sill", Vector3(0, 4.68, -7.35), Vector3(2.5, 0.26, 0.35), Color(0.57, 0.55, 0.51), ROOM_SURFACE_CONCRETE, 0.55)
+	_add_textured_room_box(self, "Warehouse upper window header", Vector3(0, 6.42, -7.35), Vector3(2.5, 0.46, 0.35), Color(0.57, 0.55, 0.51), ROOM_SURFACE_CONCRETE, 0.55)
 	var upper_window := _add_box(self, "WarehouseDoorUpperWindow", Vector3(0, 5.55, -7.35), Vector3(2.5, 1.48, 0.10), Color(0.55, 0.78, 0.85))
 	var upper_glass := upper_window.get_child(1) as MeshInstance3D
 	var upper_glass_material := StandardMaterial3D.new()
@@ -907,7 +913,7 @@ func _build_warehouse() -> void:
 	_add_box(self, "Warehouse window frame bottom", Vector3(0.0, 4.70, window_frame_z), Vector3(2.88, 0.16, 0.16), window_frame_color)
 	_add_box(self, "Warehouse window mullion vertical", Vector3(0.0, 5.55, window_frame_z - 0.015), Vector3(0.075, 1.52, 0.19), Color(0.40, 0.29, 0.23))
 	_add_box(self, "Warehouse window mullion horizontal", Vector3(0.0, 5.55, window_frame_z - 0.015), Vector3(2.58, 0.075, 0.19), Color(0.40, 0.29, 0.23))
-	_add_box(self, "Warehouse roof", Vector3(0, 7.5, -18.5), Vector3(21, 0.3, 24), Color(0.55, 0.56, 0.55))
+	_add_textured_room_box(self, "Warehouse roof", Vector3(0, 7.5, -18.5), Vector3(21, 0.3, 24), Color(0.55, 0.56, 0.55), ROOM_SURFACE_CONCRETE, 0.48)
 
 	# Roof beams give the hangar a recognizable industrial silhouette.
 	for beam_z in [-10.0, -16.0, -22.0, -28.0]:
@@ -996,23 +1002,23 @@ func _add_street_door() -> void:
 
 func _build_street() -> void:
 	# A small, enclosed street outside the workshop. Collision walls keep the player in the level.
-	_add_box(self, "Street ground", Vector3(0, -0.22, 24.3), Vector3(34, 0.44, 34.6), Color(0.34, 0.52, 0.31))
-	_add_box(self, "Street walking path", Vector3(0, 0.015, 24.0), Vector3(5.2, 0.035, 33.5), Color(0.61, 0.62, 0.59))
-	_add_box(self, "Left path curb", Vector3(-2.75, 0.055, 24.0), Vector3(0.16, 0.11, 33.5), Color(0.87, 0.82, 0.71))
-	_add_box(self, "Right path curb", Vector3(2.75, 0.055, 24.0), Vector3(0.16, 0.11, 33.5), Color(0.87, 0.82, 0.71))
+	_add_textured_room_box(self, "Street ground", Vector3(0, -0.22, 24.3), Vector3(34, 0.44, 34.6), Color(0.34, 0.52, 0.31), ROOM_SURFACE_GRASS, 0.68)
+	_add_textured_room_box(self, "Street walking path", Vector3(0, 0.015, 24.0), Vector3(5.2, 0.035, 33.5), Color(0.61, 0.62, 0.59), ROOM_SURFACE_STONE, 0.80)
+	_add_textured_room_box(self, "Left path curb", Vector3(-2.75, 0.055, 24.0), Vector3(0.16, 0.11, 33.5), Color(0.87, 0.82, 0.71), ROOM_SURFACE_STONE, 0.38)
+	_add_textured_room_box(self, "Right path curb", Vector3(2.75, 0.055, 24.0), Vector3(0.16, 0.11, 33.5), Color(0.87, 0.82, 0.71), ROOM_SURFACE_STONE, 0.38)
 
 	# Complete tall garden perimeter. The front wall has a doorway aligned with the workshop exit.
-	var garden_left := _add_box(self, "Garden boundary left", Vector3(-17.0, 2.0, 24.2), Vector3(0.55, 4.0, 34.8), Color(0.52, 0.48, 0.42))
+	var garden_left := _add_textured_room_box(self, "Garden boundary left", Vector3(-17.0, 2.0, 24.2), Vector3(0.55, 4.0, 34.8), Color(0.52, 0.48, 0.42), ROOM_SURFACE_CONCRETE, 0.58)
 	garden_left.add_to_group("world_bounds")
-	var garden_right := _add_box(self, "Garden boundary right", Vector3(17.0, 2.0, 24.2), Vector3(0.55, 4.0, 34.8), Color(0.52, 0.48, 0.42))
+	var garden_right := _add_textured_room_box(self, "Garden boundary right", Vector3(17.0, 2.0, 24.2), Vector3(0.55, 4.0, 34.8), Color(0.52, 0.48, 0.42), ROOM_SURFACE_CONCRETE, 0.58)
 	garden_right.add_to_group("world_bounds")
-	var garden_back := _add_box(self, "Garden boundary back", Vector3(0, 2.0, 41.4), Vector3(34.5, 4.0, 0.55), Color(0.52, 0.48, 0.42))
+	var garden_back := _add_textured_room_box(self, "Garden boundary back", Vector3(0, 2.0, 41.4), Vector3(34.5, 4.0, 0.55), Color(0.52, 0.48, 0.42), ROOM_SURFACE_CONCRETE, 0.58)
 	garden_back.add_to_group("world_bounds")
-	var garden_front_left := _add_box(self, "Garden entrance wall left", Vector3(-13.0, 2.0, 7.0), Vector3(8.0, 4.0, 0.55), Color(0.52, 0.48, 0.42))
+	var garden_front_left := _add_textured_room_box(self, "Garden entrance wall left", Vector3(-13.0, 2.0, 7.0), Vector3(8.0, 4.0, 0.55), Color(0.52, 0.48, 0.42), ROOM_SURFACE_CONCRETE, 0.58)
 	garden_front_left.add_to_group("world_bounds")
-	var garden_front_right := _add_box(self, "Garden entrance wall right", Vector3(13.0, 2.0, 7.0), Vector3(8.0, 4.0, 0.55), Color(0.52, 0.48, 0.42))
+	var garden_front_right := _add_textured_room_box(self, "Garden entrance wall right", Vector3(13.0, 2.0, 7.0), Vector3(8.0, 4.0, 0.55), Color(0.52, 0.48, 0.42), ROOM_SURFACE_CONCRETE, 0.58)
 	garden_front_right.add_to_group("world_bounds")
-	var garden_front_lintel := _add_box(self, "Garden entrance lintel", Vector3(0, 3.8, 7.0), Vector3(3.0, 0.4, 0.55), Color(0.52, 0.48, 0.42))
+	var garden_front_lintel := _add_textured_room_box(self, "Garden entrance lintel", Vector3(0, 3.8, 7.0), Vector3(3.0, 0.4, 0.55), Color(0.52, 0.48, 0.42), ROOM_SURFACE_CONCRETE, 0.58)
 	garden_front_lintel.add_to_group("world_bounds")
 
 	# Fence rails soften the hard boundary and make the end of the playable area readable.
@@ -1353,6 +1359,22 @@ func _add_box(parent: Node3D, object_name: String, object_position: Vector3, obj
 	body.add_child(mesh_instance)
 
 	parent.add_child(body)
+	return body
+
+
+func _add_textured_room_box(parent: Node3D, object_name: String, object_position: Vector3, object_size: Vector3, color: Color, surface_style: int, texture_scale: float = 1.0) -> StaticBody3D:
+	var body := _add_box(parent, object_name, object_position, object_size, color)
+	for child in body.get_children():
+		var mesh_instance := child as MeshInstance3D
+		if mesh_instance == null:
+			continue
+		var material := ShaderMaterial.new()
+		material.shader = ROOM_SURFACE_SHADER
+		material.set_shader_parameter("base_color", color)
+		material.set_shader_parameter("surface_style", surface_style)
+		material.set_shader_parameter("detail_scale", texture_scale)
+		mesh_instance.material_override = material
+		break
 	return body
 
 

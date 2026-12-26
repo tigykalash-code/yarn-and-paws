@@ -19,6 +19,23 @@ func _run_smoke_tests() -> void:
 	await process_frame
 	await process_frame
 	print("SMOKE_STAGE: initial_scene_ready")
+	for visual_name in ["Wooden floor", "Left wall", "Warehouse floor", "Street ground", "Street walking path"]:
+		var surface_body := game.get_node_or_null(NodePath(String(visual_name))) as StaticBody3D
+		if surface_body == null:
+			_fail("A room surface is missing: %s." % visual_name)
+			return
+		var surface_mesh: MeshInstance3D
+		for surface_child in surface_body.get_children():
+			if surface_child is MeshInstance3D:
+				surface_mesh = surface_child
+				break
+		if surface_mesh == null or not (surface_mesh.material_override is ShaderMaterial):
+			_fail("A room surface is missing its stylized material: %s." % visual_name)
+			return
+		var room_material := surface_mesh.material_override as ShaderMaterial
+		if room_material.shader == null or room_material.shader.code.find("room_world_position") < 0:
+			_fail("A room surface shader did not load correctly: %s." % visual_name)
+			return
 
 	var yarn_pile_nodes := get_nodes_in_group("yarn_pile")
 	if yarn_pile_nodes.size() != 1:
