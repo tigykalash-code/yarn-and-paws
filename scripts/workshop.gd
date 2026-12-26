@@ -1272,7 +1272,7 @@ func _build_warehouse() -> void:
 		_add_wood_visual(self, "Warehouse crate lid", Vector3(side * 8.45, 0.96, -27.2), Vector3(1.20, 0.09, 1.10), Color(0.66, 0.45, 0.29), 0.9)
 		for spool_index in range(6):
 			var shelf_color: Color = [Color(0.91, 0.43, 0.53), Color(0.95, 0.71, 0.38), Color(0.45, 0.69, 0.70), Color(0.68, 0.56, 0.79), Color(0.88, 0.79, 0.65), Color(0.55, 0.72, 0.48)][spool_index]
-			var shelf_y := [1.52, 2.82][int(spool_index / 3)]
+			var shelf_y: float = [1.52, 2.82][int(spool_index / 3)]
 			var shelf_z := -22.15 + float(spool_index % 3) * 2.05
 			_add_yarn_decoration(Vector3(side * 8.55, shelf_y, shelf_z), 0.20, shelf_color)
 
