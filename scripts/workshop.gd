@@ -4,6 +4,7 @@ const PLAYER_SCENE: PackedScene = preload("res://scenes/player.tscn")
 const WAREHOUSE_DOOR_SCRIPT: Script = preload("res://scripts/warehouse_door.gd")
 const STREET_DOOR_SCRIPT: Script = preload("res://scripts/street_door.gd")
 const MIRROR_SCRIPT: Script = preload("res://scripts/mirror.gd")
+const CHARACTER_APPEARANCE_SCRIPT: Script = preload("res://scripts/character_appearance.gd")
 const SAVE_PATH: String = "user://yarn_and_paws_save.json"
 const YARN_BALL_SCRIPT: Script = preload("res://scripts/yarn_ball.gd")
 const YARN_PILE_SCRIPT: Script = preload("res://scripts/yarn_pile.gd")
@@ -191,11 +192,23 @@ var yarn_total: int = 0
 var yarn_inventory: Array[Dictionary] = []
 var collection_board_label: Label3D
 var sky_clouds: Array[Node3D] = []
+var character_appearance: Dictionary = {"gender": "male", "fur_color": 0, "hairstyle": "tuft", "accessory": "none"}
+var character_editor_panel: PanelContainer
+var character_editor_open: bool = false
+var character_editor_source: String = "menu"
+var character_preview_root: Node3D
+var character_preview_model: Node3D
+var character_gender_option: OptionButton
+var character_fur_option: OptionButton
+var character_hair_option: OptionButton
+var character_accessory_option: OptionButton
+var character_editor_status: Label
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_load_settings()
+	_load_character_appearance()
 	_setup_input_map()
 	_build_environment()
 	_build_workshop()
@@ -445,6 +458,7 @@ func _build_workshop() -> void:
 
 	var mirror := _add_box(self, "Workshop mirror", Vector3(-8.72, 1.72, -1.6), Vector3(0.13, 2.55, 1.45), Color(0.48, 0.68, 0.73))
 	mirror.set_script(MIRROR_SCRIPT)
+	mirror.set("shop_owner", self)
 	mirror.add_to_group("interactable")
 	_add_box(self, "Mirror frame top", Vector3(-8.62, 3.08, -1.6), Vector3(0.26, 0.14, 1.65), Color(0.57, 0.34, 0.23))
 	_add_box(self, "Mirror frame bottom", Vector3(-8.62, 0.36, -1.6), Vector3(0.26, 0.14, 1.65), Color(0.57, 0.34, 0.23))
@@ -1717,6 +1731,7 @@ func _spawn_player() -> void:
 	player.process_mode = Node.PROCESS_MODE_PAUSABLE
 	player.position = Vector3(0, 0.04, 4.7)
 	add_child(player)
+	_refresh_player_avatar()
 	player.connect("prompt_changed", _on_prompt_changed)
 
 
@@ -2204,7 +2219,7 @@ func _build_hud() -> void:
 		FileAccess.file_exists(SAVE_PATH)
 	)
 	_add_menu_button(menu_box, "НАСТРОЙКИ", _show_settings_placeholder)
-	_add_menu_button(menu_box, "ПЕРСОНАЖ", _show_character_editor_placeholder)
+	_add_menu_button(menu_box, "ПЕРСОНАЖ", _open_character_editor_from_menu)
 	_add_menu_button(menu_box, "ВЫХОД", func() -> void: get_tree().quit())
 
 	menu_notice_label = Label.new()
@@ -2216,7 +2231,300 @@ func _build_hud() -> void:
 	menu_notice_label.add_theme_color_override("font_color", Color(1.0, 0.84, 0.66))
 	menu_notice_label.visible = false
 	menu_box.add_child(menu_notice_label)
+	_build_character_editor(canvas)
 
+
+func _build_character_editor(canvas: CanvasLayer) -> void:
+	character_editor_panel = PanelContainer.new()
+	character_editor_panel.name = "CharacterEditorPanel"
+	character_editor_panel.set_anchors_preset(Control.PRESET_CENTER)
+	character_editor_panel.offset_left = -560
+	character_editor_panel.offset_top = -365
+	character_editor_panel.offset_right = 560
+	character_editor_panel.offset_bottom = 365
+	character_editor_panel.custom_minimum_size = Vector2(1120, 730)
+	character_editor_panel.add_theme_stylebox_override("panel", _make_panel_style())
+	character_editor_panel.process_mode = Node.PROCESS_MODE_ALWAYS
+	character_editor_panel.visible = false
+	canvas.add_child(character_editor_panel)
+
+	var layout := HBoxContainer.new()
+	layout.name = "CharacterEditorContent"
+	layout.add_theme_constant_override("separation", 22)
+	character_editor_panel.add_child(layout)
+
+	var preview_container := SubViewportContainer.new()
+	preview_container.name = "CharacterPreview"
+	preview_container.custom_minimum_size = Vector2(480, 640)
+	preview_container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	preview_container.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	preview_container.stretch = true
+	preview_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layout.add_child(preview_container)
+
+	var preview_viewport := SubViewport.new()
+	preview_viewport.name = "CharacterPreviewViewport"
+	preview_viewport.size = Vector2i(560, 680)
+	preview_viewport.own_world_3d = true
+	preview_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	preview_viewport.process_mode = Node.PROCESS_MODE_ALWAYS
+	preview_container.add_child(preview_viewport)
+
+	var preview_environment := WorldEnvironment.new()
+	var environment := Environment.new()
+	environment.background_mode = Environment.BG_COLOR
+	environment.background_color = Color(0.77, 0.72, 0.80)
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	environment.ambient_light_color = Color(1.0, 0.87, 0.78)
+	environment.ambient_light_energy = 0.85
+	preview_environment.environment = environment
+	preview_viewport.add_child(preview_environment)
+
+	var key_light := DirectionalLight3D.new()
+	key_light.rotation_degrees = Vector3(-38.0, -24.0, 0.0)
+	key_light.light_color = Color(1.0, 0.84, 0.70)
+	key_light.light_energy = 1.15
+	key_light.shadow_enabled = true
+	preview_viewport.add_child(key_light)
+
+	var fill_light := OmniLight3D.new()
+	fill_light.position = Vector3(2.1, 2.6, -1.0)
+	fill_light.light_color = Color(0.74, 0.82, 1.0)
+	fill_light.light_energy = 0.65
+	fill_light.omni_range = 5.0
+	preview_viewport.add_child(fill_light)
+
+	var preview_camera := Camera3D.new()
+	preview_camera.name = "CharacterPreviewCamera"
+	preview_camera.position = Vector3(0.0, 1.10, -3.65)
+	preview_camera.look_at(Vector3(0.0, 0.92, 0.0), Vector3.UP)
+	preview_camera.current = true
+	preview_viewport.add_child(preview_camera)
+
+	character_preview_root = Node3D.new()
+	character_preview_root.name = "CharacterPreviewRoot"
+	preview_viewport.add_child(character_preview_root)
+
+	var controls := VBoxContainer.new()
+	controls.name = "CharacterControls"
+	controls.custom_minimum_size = Vector2(520, 0)
+	controls.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	controls.add_theme_constant_override("separation", 15)
+	layout.add_child(controls)
+
+	var title := Label.new()
+	title.text = "РЕДАКТОР ПЕРСОНАЖА"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 27)
+	title.add_theme_color_override("font_color", Color(0.96, 0.78, 0.55))
+	controls.add_child(title)
+
+	var subtitle := Label.new()
+	subtitle.text = "Создай своего котика для мастерской"
+	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	subtitle.add_theme_font_size_override("font_size", 15)
+	subtitle.add_theme_color_override("font_color", Color(0.92, 0.86, 0.82))
+	controls.add_child(subtitle)
+
+	var gender_choices: Array[String] = ["Мужская моделька", "Женская моделька"]
+	character_gender_option = _add_character_option(controls, "Модель", "CharacterGenderOption", gender_choices, 0, _on_character_gender_selected)
+	var fur_choices: Array[String] = CHARACTER_APPEARANCE_SCRIPT.get_fur_names()
+	character_fur_option = _add_character_option(controls, "Цвет шерсти", "CharacterFurOption", fur_choices, 0, _on_character_fur_selected)
+	var hair_choices: Array[String] = CHARACTER_APPEARANCE_SCRIPT.get_hair_names()
+	character_hair_option = _add_character_option(controls, "Причёска", "CharacterHairOption", hair_choices, 1, _on_character_hair_selected)
+	var accessory_choices: Array[String] = CHARACTER_APPEARANCE_SCRIPT.get_accessory_names()
+	character_accessory_option = _add_character_option(controls, "Аксессуар", "CharacterAccessoryOption", accessory_choices, 0, _on_character_accessory_selected)
+
+	var hint := Label.new()
+	hint.text = "Изменения сразу видны на модели и сохраняются автоматически."
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.add_theme_font_size_override("font_size", 13)
+	hint.add_theme_color_override("font_color", Color(0.80, 0.74, 0.72))
+	controls.add_child(hint)
+
+	character_editor_status = Label.new()
+	character_editor_status.name = "CharacterEditorStatus"
+	character_editor_status.text = "Образ готов к настройке."
+	character_editor_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	character_editor_status.add_theme_color_override("font_color", Color(0.70, 0.88, 0.72))
+	controls.add_child(character_editor_status)
+
+	var save_button := Button.new()
+	save_button.name = "SaveCharacterAppearance"
+	save_button.text = "СОХРАНИТЬ ОБРАЗ"
+	save_button.custom_minimum_size = Vector2(360, 48)
+	save_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	save_button.pressed.connect(_save_character_appearance_from_button)
+	controls.add_child(save_button)
+
+	var close_button := Button.new()
+	close_button.name = "CloseCharacterEditor"
+	close_button.text = "ГОТОВО"
+	close_button.custom_minimum_size = Vector2(360, 48)
+	close_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	close_button.pressed.connect(_close_character_editor)
+	controls.add_child(close_button)
+
+	_refresh_character_preview()
+
+
+func _add_character_option(parent: VBoxContainer, label_text: String, node_name: String, choices: Array[String], selected_index: int, callback: Callable) -> OptionButton:
+	var row := VBoxContainer.new()
+	row.add_theme_constant_override("separation", 4)
+	parent.add_child(row)
+	var label := Label.new()
+	label.text = label_text
+	label.add_theme_font_size_override("font_size", 16)
+	label.add_theme_color_override("font_color", Color(1.0, 0.91, 0.79))
+	row.add_child(label)
+	var option := OptionButton.new()
+	option.name = node_name
+	option.custom_minimum_size = Vector2(440, 42)
+	option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for choice in choices:
+		option.add_item(choice)
+	option.select(clampi(selected_index, 0, maxi(0, choices.size() - 1)))
+	option.item_selected.connect(callback)
+	row.add_child(option)
+	return option
+
+
+func _refresh_character_preview() -> void:
+	if character_preview_root == null:
+		return
+	for child in character_preview_root.get_children():
+		character_preview_root.remove_child(child)
+		child.queue_free()
+	character_preview_model = CHARACTER_APPEARANCE_SCRIPT.create_character(character_preview_root, character_appearance, "CharacterPreviewModel")
+	character_preview_model.rotation.y = deg_to_rad(-7.0)
+
+
+func _refresh_player_avatar() -> void:
+	if player == null:
+		return
+	var old_avatar := player.get_node_or_null("CharacterAvatar")
+	if old_avatar != null:
+		player.remove_child(old_avatar)
+		old_avatar.queue_free()
+	var avatar := CHARACTER_APPEARANCE_SCRIPT.create_character(player, character_appearance, "CharacterAvatar")
+	# The local game remains first-person. The same avatar is ready for mirrors and future remote-player rendering.
+	avatar.visible = false
+	avatar.set_meta("character_appearance", character_appearance.duplicate(true))
+
+
+func _open_character_editor_from_menu() -> void:
+	_open_character_editor("menu")
+
+
+func open_character_editor_from_mirror() -> void:
+	if not in_main_menu:
+		_open_character_editor("mirror")
+
+
+func _open_character_editor(source: String) -> void:
+	if character_editor_panel == null:
+		return
+	character_editor_source = source
+	character_editor_open = true
+	if settings_panel != null:
+		settings_panel.visible = false
+	if source == "menu":
+		var menu_card := main_menu_panel.get_node_or_null("MenuCard") as Control
+		if menu_card != null:
+			menu_card.visible = false
+	else:
+		get_tree().paused = true
+		if player != null:
+			player.process_mode = Node.PROCESS_MODE_PAUSABLE
+		pause_panel.visible = false
+		inventory_panel.visible = false
+		craft_panel.visible = false
+	character_editor_panel.visible = true
+	_refresh_character_preview()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func _close_character_editor() -> void:
+	if not character_editor_open:
+		return
+	_save_character_appearance()
+	character_editor_open = false
+	character_editor_panel.visible = false
+	if character_editor_source == "menu":
+		var menu_card := main_menu_panel.get_node_or_null("MenuCard") as Control
+		if menu_card != null:
+			menu_card.visible = true
+		get_tree().paused = true
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	else:
+		get_tree().paused = false
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		_save_game()
+
+
+func _on_character_gender_selected(index: int) -> void:
+	character_appearance["gender"] = "female" if index == 1 else "male"
+	_apply_character_appearance()
+
+
+func _on_character_fur_selected(index: int) -> void:
+	character_appearance["fur_color"] = clampi(index, 0, CHARACTER_APPEARANCE_SCRIPT.get_fur_names().size() - 1)
+	_apply_character_appearance()
+
+
+func _on_character_hair_selected(index: int) -> void:
+	var hair_ids: Array[String] = ["none", "tuft", "swept", "bun", "curls"]
+	character_appearance["hairstyle"] = hair_ids[clampi(index, 0, hair_ids.size() - 1)]
+	_apply_character_appearance()
+
+
+func _on_character_accessory_selected(index: int) -> void:
+	var accessory_ids: Array[String] = ["none", "bow", "glasses", "scarf", "flower"]
+	character_appearance["accessory"] = accessory_ids[clampi(index, 0, accessory_ids.size() - 1)]
+	_apply_character_appearance()
+
+
+func _apply_character_appearance() -> void:
+	_refresh_character_preview()
+	_refresh_player_avatar()
+	_save_character_appearance()
+	if character_editor_status != null:
+		character_editor_status.text = "Изменения сохранены."
+
+
+func _load_character_appearance() -> void:
+	character_appearance = CHARACTER_APPEARANCE_SCRIPT.get_default_appearance()
+	var settings := ConfigFile.new()
+	if settings.load(SETTINGS_PATH) != OK:
+		return
+	character_appearance["gender"] = str(settings.get_value("character", "gender", "male"))
+	character_appearance["fur_color"] = clampi(int(settings.get_value("character", "fur_color", 0)), 0, CHARACTER_APPEARANCE_SCRIPT.get_fur_names().size() - 1)
+	var hair_ids: Array[String] = ["none", "tuft", "swept", "bun", "curls"]
+	var accessory_ids: Array[String] = ["none", "bow", "glasses", "scarf", "flower"]
+	var saved_hair := str(settings.get_value("character", "hairstyle", "tuft"))
+	var saved_accessory := str(settings.get_value("character", "accessory", "none"))
+	character_appearance["hairstyle"] = saved_hair if hair_ids.has(saved_hair) else "tuft"
+	character_appearance["accessory"] = saved_accessory if accessory_ids.has(saved_accessory) else "none"
+	if not ["male", "female"].has(str(character_appearance["gender"])):
+		character_appearance["gender"] = "male"
+
+
+func _save_character_appearance() -> void:
+	var settings := ConfigFile.new()
+	settings.load(SETTINGS_PATH)
+	settings.set_value("character", "gender", str(character_appearance.get("gender", "male")))
+	settings.set_value("character", "fur_color", int(character_appearance.get("fur_color", 0)))
+	settings.set_value("character", "hairstyle", str(character_appearance.get("hairstyle", "tuft")))
+	settings.set_value("character", "accessory", str(character_appearance.get("accessory", "none")))
+	var save_error := settings.save(SETTINGS_PATH)
+	if save_error != OK:
+		push_warning("Не удалось сохранить внешность персонажа: %s" % save_error)
+
+
+func _save_character_appearance_from_button() -> void:
+	_save_character_appearance()
+	if character_editor_status != null:
+		character_editor_status.text = "Образ сохранён!"
 
 
 func _add_menu_button(parent: Node, button_text: String, action: Callable, enabled: bool = true) -> Button:
@@ -2579,8 +2887,7 @@ func _update_settings_ui() -> void:
 		windowed_button.text = "Большое окно с рамками ✓" if window_style == "windowed" else "Большое окно с рамками"
 
 func _show_character_editor_placeholder() -> void:
-	menu_notice_label.text = "Редактор персонажа откроется при взаимодействии с зеркалом мастерской."
-	menu_notice_label.visible = true
+	_open_character_editor_from_menu()
 
 
 func _make_slot_style() -> StyleBoxFlat:
@@ -2642,6 +2949,11 @@ func _make_panel_style() -> StyleBoxFlat:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if character_editor_open:
+		if event.is_action_pressed("pause") and not event.is_echo():
+			_close_character_editor()
+			get_viewport().set_input_as_handled()
+		return
 	if in_main_menu:
 		return
 	if developer_mode_open:
@@ -4760,6 +5072,9 @@ func _show_main_menu() -> void:
 	if player != null:
 		player.process_mode = Node.PROCESS_MODE_PAUSABLE
 	main_menu_panel.visible = true
+	if character_editor_panel != null:
+		character_editor_panel.visible = false
+	character_editor_open = false
 	menu_notice_label.visible = false
 	if settings_panel != null:
 		settings_panel.visible = false
@@ -4782,6 +5097,9 @@ func _enter_game() -> void:
 	if upgrade_detail_panel != null:
 		upgrade_detail_panel.visible = false
 	main_menu_panel.visible = false
+	if character_editor_panel != null:
+		character_editor_panel.visible = false
+	character_editor_open = false
 	menu_notice_label.visible = false
 	if settings_panel != null:
 		settings_panel.visible = false

@@ -347,6 +347,29 @@ func _run_smoke_tests() -> void:
 	if game.get_node_or_null("HUD/MainMenuPanel/MenuCard/MenuButtons/НОВАЯИГРА") == null:
 		_fail("Main menu does not contain a real New Game button.")
 		return
+	if game.get_node_or_null("HUD/MainMenuPanel/MenuCard/MenuButtons/ПЕРСОНАЖ") == null:
+		_fail("The main menu is missing the Character Editor button.")
+		return
+	var character_editor := game.get_node_or_null("HUD/CharacterEditorPanel") as PanelContainer
+	if character_editor == null or character_editor.visible:
+		_fail("The character editor panel is missing or should start hidden.")
+		return
+	for option_name in ["CharacterGenderOption", "CharacterFurOption", "CharacterHairOption", "CharacterAccessoryOption"]:
+		var character_option := game.get_node_or_null("HUD/CharacterEditorPanel/CharacterEditorContent/CharacterControls/" + option_name) as OptionButton
+		if character_option == null or character_option.item_count < 2:
+			_fail("Character editor option is missing or has too few choices: " + option_name)
+			return
+	var avatar := game.get_node_or_null("Player/CharacterAvatar") as Node3D
+	if avatar == null or avatar.visible or avatar.get_node_or_null("Body") == null or avatar.get_node_or_null("Face") == null:
+		_fail("The local player has no hidden first-person-compatible cat avatar model.")
+		return
+	var mirror_editor := game.get_node_or_null("Workshop mirror")
+	if mirror_editor == null or not mirror_editor.has_method("open_character_editor_from_mirror") and not mirror_editor.has_method("interact"):
+		_fail("Workshop mirror is not connected to the character editor.")
+		return
+	if mirror_editor.get_interaction_text().find("изменить внешность") < 0:
+		_fail("Workshop mirror interaction prompt does not offer character customization.")
+		return
 	if game.get_node_or_null("CrochetWorkbench") == null:
 		_fail("Crochet workbench is missing.")
 		return
