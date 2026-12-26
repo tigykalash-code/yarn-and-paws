@@ -559,7 +559,7 @@ func _run_smoke_tests() -> void:
 	if customer_tail_mesh == null or customer_tail_mesh.height > 0.38 or customer_tail.rotation.z > deg_to_rad(-50.0):
 		_fail("Customer cat tail is too long or too vertical.")
 		return
-	for required_cat_part in ["CatChestPatch", "CatInnerEar", "CatEyeGlint", "CatWhisker", "CatMuzzleLeft", "CatMuzzleRight", "CatCollarBell", "CatFrontLegLeft", "CatFrontLegRight", "CatBackLegLeft", "CatBackLegRight", "CatFrontPawLeft", "CatFrontPawRight", "CatBackPawLeft", "CatBackPawRight"]:
+	for required_cat_part in ["CatChestPatch", "CatInnerEar", "CatEye", "CatEyeGlint", "CatWhisker", "CatMuzzleLeft", "CatMuzzleRight", "CatCollarBell", "CatFrontLegLeft", "CatFrontLegRight", "CatBackLegLeft", "CatBackLegRight", "CatFrontPawLeft", "CatFrontPawRight", "CatBackPawLeft", "CatBackPawRight"]:
 		if first_customer.get_node_or_null(required_cat_part) == null:
 			_fail("Customer cat model is missing a detail: " + required_cat_part)
 			return

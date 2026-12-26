@@ -77,6 +77,30 @@ func _process(delta: float) -> void:
 	var tail := get_node_or_null("CatTail") as Node3D
 	if tail != null:
 		tail.rotation.z = deg_to_rad(-86.0) + sin(idle_time * 2.8) * 0.07
+		var tail_tip := tail.get_node_or_null("CatTailTip") as Node3D
+		if tail_tip != null:
+			tail_tip.rotation.x = sin(idle_time * 3.4) * 0.22
+
+	# Cats blink naturally and glance around while waiting for their orders.
+	var blink_scale := 0.16 if fposmod(idle_time, 4.7) < 0.14 else 1.0
+	for face_piece in get_children():
+		if face_piece is MeshInstance3D and str(face_piece.name).begins_with("CatEye"):
+			face_piece.scale.y = blink_scale
+	if head != null:
+		head.rotation.y = sin(idle_time * 0.62) * 0.12
+
+	# Alternate diagonal legs while walking so the new body does not slide across the garden.
+	var target_preview := Vector3(wander_target.x, global_position.y, wander_target.z)
+	var is_walking := wander_pause <= 0.0 and (target_preview - global_position).length() >= 0.22
+	var leg_names := ["CatFrontLegLeft", "CatFrontLegRight", "CatBackLegLeft", "CatBackLegRight"]
+	for leg_index in range(leg_names.size()):
+		var leg := get_node_or_null(leg_names[leg_index]) as Node3D
+		if leg == null:
+			continue
+		var base_z := -0.18 if leg_index < 2 else 0.265
+		var stride_phase := idle_time * 9.5 + (0.0 if leg_index == 0 or leg_index == 3 else PI)
+		leg.position.z = base_z + (sin(stride_phase) * 0.065 if is_walking else 0.0)
+		leg.rotation.x = sin(stride_phase) * 0.16 if is_walking else 0.0
 
 	if wander_pause > 0.0:
 		wander_pause = maxf(0.0, wander_pause - delta)

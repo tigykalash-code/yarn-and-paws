@@ -3552,6 +3552,7 @@ func _spawn_customer(restore_timer: bool = false) -> void:
 		inner_ear.material_override = nose_material
 		customer.add_child(inner_ear)
 		var eye := MeshInstance3D.new()
+		eye.name = "CatEye"
 		var eye_mesh := SphereMesh.new()
 		eye_mesh.radius = 0.043
 		eye_mesh.height = 0.078
