@@ -978,20 +978,20 @@ func _run_smoke_tests() -> void:
 	var inventory_offer: Dictionary = game.call("_get_upgrade_offer", "inventory")
 	var hook_offer: Dictionary = game.call("_get_upgrade_offer", "hook")
 	var workshop_offer: Dictionary = game.call("_get_upgrade_offer", "workshop")
-	if int(waiting_offer.get("cost", 0)) != 28 or int(waiting_offer.get("reputation", 0)) != 3 or int(showcase_offer.get("cost", 0)) != 45 or int(showcase_offer.get("reputation", 0)) != 5:
+	if int(waiting_offer.get("cost", 0)) != 50 or int(waiting_offer.get("reputation", 0)) != 3 or int(showcase_offer.get("cost", 0)) != 50 or int(showcase_offer.get("reputation", 0)) != 5:
 		_fail("The garden upgrade prices were not increased consistently.")
 		return
-	if int(lamp_offer.get("cost", 0)) != 96 or int(lamp_offer.get("reputation", 0)) != 9 or int(inventory_offer.get("cost", 0)) != 28 or int(inventory_offer.get("reputation", 0)) != 3:
+	if int(lamp_offer.get("cost", 0)) != 90 or int(lamp_offer.get("reputation", 0)) != 9 or int(inventory_offer.get("cost", 0)) != 30 or int(inventory_offer.get("reputation", 0)) != 3:
 		_fail("The lamp or backpack upgrade prices were not increased consistently.")
 		return
-	if int(hook_offer.get("cost", 0)) != 84 or int(hook_offer.get("reputation", 0)) != 7 or int(workshop_offer.get("cost", 0)) != 96 or int(workshop_offer.get("reputation", 0)) != 6:
+	if int(hook_offer.get("cost", 0)) != 90 or int(hook_offer.get("reputation", 0)) != 7 or int(workshop_offer.get("cost", 0)) != 96 or int(workshop_offer.get("reputation", 0)) != 6:
 		_fail("The hook or workshop upgrade prices were not increased consistently.")
 		return
 	# Upgrades require both coins and reputation, then persist across saves.
-	game.set("coins", 80)
-	game.set("shop_reputation", 4)
+	game.set("coins", 50)
+	game.set("shop_reputation", 3)
 	game.call("_purchase_shop_upgrade", "waiting_area")
-	if not bool(game.get("has_waiting_area")) or int(game.get("coins")) != 52 or int(game.get("shop_reputation")) != 1:
+	if not bool(game.get("has_waiting_area")) or int(game.get("coins")) != 0 or int(game.get("shop_reputation")) != 0:
 		_fail("The waiting area upgrade did not charge the correct price or unlock.")
 		return
 	var waiting_visual := game.get_node_or_null("WaitingAreaUpgradeVisual") as Node3D
@@ -1002,7 +1002,7 @@ func _run_smoke_tests() -> void:
 	if not is_equal_approx(float(game.call("_get_customer_wait_time")), 90.0):
 		_fail("The waiting area upgrade did not extend the customer timer to 90 seconds.")
 		return
-	game.set("coins", 45)
+	game.set("coins", 50)
 	game.set("shop_reputation", 5)
 	game.call("_purchase_shop_upgrade", "showcase")
 	if not bool(game.get("has_showcase")) or int(game.get("coins")) != 0 or int(game.get("shop_reputation")) != 0:
@@ -1018,12 +1018,12 @@ func _run_smoke_tests() -> void:
 	var detail_buy_button := game.get("upgrade_detail_buy_button") as Button
 	var detail_title := game.get("upgrade_detail_title") as Label
 	var detail_price := game.get("upgrade_detail_price") as Label
-	if not detail_panel.visible or detail_buy_button.text != "Улучшить" or not detail_title.text.contains("Железный") or not detail_price.text.contains("84 монет"):
+	if not detail_panel.visible or detail_buy_button.text != "Улучшить" or not detail_title.text.contains("Железный") or not detail_price.text.contains("90 монет"):
 		_fail("Selecting the hook category did not show its description and iron-hook price before purchase.")
 		return
 	game.call("_close_upgrade_details")
 	game.set("shop_upgrades_open", false)
-	game.set("coins", 84)
+	game.set("coins", 90)
 	game.set("shop_reputation", 7)
 	game.call("_purchase_shop_upgrade", "hook")
 	if int(game.get("hook_upgrade_level")) != 1 or not bool(game.get("has_precision_hook")) or int(game.get("coins")) != 0 or int(game.get("shop_reputation")) != 0:
@@ -1058,7 +1058,7 @@ func _run_smoke_tests() -> void:
 	if not showcase_sale.contains("12 монет") or int(game.get("coins")) != 12:
 		_fail("The showcase did not add its two-coin bonus to a completed starter-pattern sale.")
 		return
-	game.set("coins", 96)
+	game.set("coins", 90)
 	game.set("shop_reputation", 9)
 	game.call("_purchase_shop_upgrade", "crochet_lamp")
 	var work_lamp := game.get_node("CrochetLamp") as Node3D
@@ -1074,7 +1074,7 @@ func _run_smoke_tests() -> void:
 
 	print("SMOKE_STAGE: upgrades_started")
 	# Backpack and workshop upgrades both spend coins and reputation.
-	game.set("coins", 28)
+	game.set("coins", 30)
 	game.set("shop_reputation", 3)
 	game.call("_purchase_shop_upgrade", "inventory")
 	if int(game.get("inventory_upgrade_level")) != 1 or int(game.call("_get_inventory_capacity")) != 6 or int(game.call("_get_inventory_slot_capacity")) != 2 or int(game.get("shop_reputation")) != 0:
@@ -1159,7 +1159,7 @@ func _run_smoke_tests() -> void:
 		return
 
 	# The same hook upgrade progresses through gold, diamond and enchanted tiers.
-	game.set("coins", 152)
+	game.set("coins", 150)
 	game.set("shop_reputation", 12)
 	game.call("_purchase_shop_upgrade", "hook")
 	var held_hook := player.get_node("Head/Camera3D/FirstPersonCrochetHook/WoodenCrochetHook") as MeshInstance3D
@@ -1170,14 +1170,14 @@ func _run_smoke_tests() -> void:
 	if not bool(game.call("_is_precise_stitch", 0.53)) or not bool(game.call("_is_precise_stitch", 0.97)) or bool(game.call("_is_precise_stitch", 0.50)):
 		_fail("The gold hook and work lamp did not combine their accuracy windows.")
 		return
-	game.set("coins", 247)
+	game.set("coins", 250)
 	game.set("shop_reputation", 19)
 	game.call("_purchase_shop_upgrade", "hook")
 	var diamond_material := held_hook.material_override as StandardMaterial3D
 	if int(game.get("hook_upgrade_level")) != 3 or diamond_material.albedo_color.b < 0.9 or diamond_material.emission_energy_multiplier <= 0.0:
 		_fail("The third hook upgrade did not produce the glowing diamond tier.")
 		return
-	game.set("coins", 381)
+	game.set("coins", 400)
 	game.set("shop_reputation", 28)
 	game.call("_purchase_shop_upgrade", "hook")
 	var enchanted_material := held_hook.material_override as StandardMaterial3D

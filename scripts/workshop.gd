@@ -110,10 +110,10 @@ const CUSTOMER_WAIT_TIME: float = 60.0
 const CUSTOMER_WARNING_TIME: float = 20.0
 const SHOP_SHELF_SCRIPT: Script = preload("res://scripts/shop_shelf.gd")
 const SETTINGS_PATH: String = "user://yarn_and_paws_settings.cfg"
-const INVENTORY_UPGRADE_COSTS: Array[int] = [28, 45, 67, 95, 123, 157, 196, 241, 291, 347, 409, 476, 549, 627, 711]
+const INVENTORY_UPGRADE_COSTS: Array[int] = [30, 45, 67, 95, 123, 157, 196, 241, 291, 347, 409, 476, 549, 627, 711]
 const INVENTORY_UPGRADE_REPUTATION_COSTS: Array[int] = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
 const HOOK_UPGRADE_NAMES: Array[String] = ["Железный", "Золотой", "Алмазный", "Зачарованный"]
-const HOOK_UPGRADE_COSTS: Array[int] = [84, 152, 247, 381]
+const HOOK_UPGRADE_COSTS: Array[int] = [90, 150, 250, 400]
 const HOOK_UPGRADE_REPUTATION_COSTS: Array[int] = [7, 12, 19, 28]
 const WORKSHOP_UPGRADE_COSTS: Array[int] = [96, 168, 275, 437]
 const WORKSHOP_UPGRADE_REPUTATION_COSTS: Array[int] = [6, 11, 18, 27]
@@ -2818,16 +2818,16 @@ func _update_shop_upgrades_ui() -> void:
 func _get_upgrade_offer(upgrade_id: String) -> Dictionary:
 	match upgrade_id:
 		"waiting_area":
-			return {"title": "Уютная зона ожидания", "description": "Появится крытая деревянная беседка с мягкой скамьёй, подушками и цветочными ящиками. Котики будут ждать заказ на 30 секунд дольше.", "cost": 28, "reputation": 3, "button": "Купить", "maxed": has_waiting_area}
+			return {"title": "Уютная зона ожидания", "description": "Появится крытая деревянная беседка с мягкой скамьёй, подушками и цветочными ящиками. Котики будут ждать заказ на 30 секунд дольше.", "cost": 50, "reputation": 3, "button": "Купить", "maxed": has_waiting_area}
 		"showcase":
-			return {"title": "Красивая витрина", "description": "Готовые игрушки окажутся в стеклянной витрине с деревянной рамой и тёплой подсветкой. За каждый заказ будет дополнительно начисляться 2 монеты.", "cost": 45, "reputation": 5, "button": "Купить", "maxed": has_showcase}
+			return {"title": "Красивая витрина", "description": "Готовые игрушки окажутся в стеклянной витрине с деревянной рамой и тёплой подсветкой. За каждый заказ будет дополнительно начисляться 2 монеты.", "cost": 50, "reputation": 5, "button": "Купить", "maxed": has_showcase}
 		"hook":
 			if hook_upgrade_level >= HOOK_UPGRADE_NAMES.size():
 				return {"title": "Зачарованный крючок", "description": "Это высшая ступень крючка. Его магическое сияние и широкая зона точных петель уже открыты.", "cost": 0, "reputation": 0, "button": "Максимальный уровень", "maxed": true}
 			var descriptions: Array[String] = ["Прочный металлический крючок легче контролировать. Зелёная зона точных петель станет шире.", "Золотой крючок лучше сбалансирован и ещё сильнее расширяет зону точности.", "Алмазный крючок очень лёгкий и точный. Он заметно облегчает выполнение идеальных петель.", "Зачарованный крючок светится магией и даёт самую широкую зону точности."]
 			return {"title": "Улучшить крючок: %s" % HOOK_UPGRADE_NAMES[hook_upgrade_level], "description": descriptions[hook_upgrade_level], "cost": HOOK_UPGRADE_COSTS[hook_upgrade_level], "reputation": HOOK_UPGRADE_REPUTATION_COSTS[hook_upgrade_level], "button": "Улучшить", "maxed": false}
 		"crochet_lamp":
-			return {"title": "Рабочая лампа", "description": "Настольная лампа освещает вязание и помогает точнее попадать в зелёную зону.", "cost": 96, "reputation": 9, "button": "Купить", "maxed": has_crochet_lamp}
+			return {"title": "Рабочая лампа", "description": "Настольная лампа освещает вязание и помогает точнее попадать в зелёную зону.", "cost": 90, "reputation": 9, "button": "Купить", "maxed": has_crochet_lamp}
 		"workshop":
 			if workshop_level >= WORKSHOP_UPGRADE_COSTS.size():
 				return {"title": "Мастерская мастера", "description": "Открыты все 10 схем вязания. Все улучшения мастерской уже приобретены.", "cost": 0, "reputation": 0, "button": "Максимальный уровень", "maxed": true}
@@ -2916,16 +2916,16 @@ func _purchase_shop_upgrade(upgrade_id: String) -> void:
 	if target_id == "precision_hook" or target_id == "gold_hook":
 		target_id = "hook"
 	if target_id == "waiting_area":
-		if has_waiting_area or coins < 28 or shop_reputation < 3:
+		if has_waiting_area or coins < 50 or shop_reputation < 3:
 			return
-		coins -= 28
+		coins -= 50
 		shop_reputation -= 3
 		has_waiting_area = true
 		_show_message("Готово! Котики теперь ждут на 30 секунд дольше.")
 	elif target_id == "showcase":
-		if has_showcase or coins < 45 or shop_reputation < 5:
+		if has_showcase or coins < 50 or shop_reputation < 5:
 			return
-		coins -= 45
+		coins -= 50
 		shop_reputation -= 5
 		has_showcase = true
 		_show_message("Готово! Витрина добавляет 2 монеты к оплате за заказ.")
@@ -2944,9 +2944,9 @@ func _purchase_shop_upgrade(upgrade_id: String) -> void:
 		_update_precision_hint()
 		_show_message("Крючок улучшен: %s!" % HOOK_UPGRADE_NAMES[hook_upgrade_level - 1])
 	elif target_id == "crochet_lamp":
-		if has_crochet_lamp or coins < 96 or shop_reputation < 9:
+		if has_crochet_lamp or coins < 90 or shop_reputation < 9:
 			return
-		coins -= 96
+		coins -= 90
 		shop_reputation -= 9
 		has_crochet_lamp = true
 		_update_precision_hint()
