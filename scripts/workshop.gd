@@ -2370,6 +2370,7 @@ func _build_character_editor(canvas: CanvasLayer) -> void:
 
 func _add_character_option(parent: VBoxContainer, label_text: String, node_name: String, choices: Array[String], selected_index: int, callback: Callable) -> OptionButton:
 	var row := VBoxContainer.new()
+	row.name = node_name + "Row"
 	row.add_theme_constant_override("separation", 4)
 	parent.add_child(row)
 	var label := Label.new()

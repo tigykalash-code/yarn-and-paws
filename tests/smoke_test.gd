@@ -355,7 +355,7 @@ func _run_smoke_tests() -> void:
 		_fail("The character editor panel is missing or should start hidden.")
 		return
 	for option_name in ["CharacterGenderOption", "CharacterFurOption", "CharacterHairOption", "CharacterAccessoryOption"]:
-		var character_option := game.get_node_or_null("HUD/CharacterEditorPanel/CharacterEditorContent/CharacterControls/" + option_name) as OptionButton
+		var character_option := game.get_node_or_null("HUD/CharacterEditorPanel/CharacterEditorContent/CharacterControls/" + option_name + "Row/" + option_name) as OptionButton
 		if character_option == null or character_option.item_count < 2:
 			_fail("Character editor option is missing or has too few choices: " + option_name)
 			return
