@@ -189,6 +189,8 @@ var message_time_left: float = 0.0
 var autosave_time: float = 0.0
 var yarn_total: int = 0
 var yarn_inventory: Array[Dictionary] = []
+var collection_board_label: Label3D
+var sky_clouds: Array[Node3D] = []
 
 
 func _ready() -> void:
@@ -401,6 +403,8 @@ func _build_workshop() -> void:
 	_build_crochet_lamp()
 	_build_workshop_ceiling_lamp()
 	_build_toy_display_table()
+	_build_workbench_details()
+	_build_workshop_collection()
 
 	# Storage shelf pushed against the wall; the front edge acts as the upgrade counter.
 	_add_box(self, "Shelf support", Vector3(8.55, 1.85, -1.0), Vector3(0.45, 3.3, 3.8), Color(0.55, 0.35, 0.25))
@@ -637,6 +641,231 @@ func _build_upgrade_visuals() -> void:
 	master_label.modulate = Color(1.0, 0.87, 0.64)
 	master_label.outline_modulate = Color(0.22, 0.13, 0.10)
 	level_four.add_child(master_label)
+
+
+func _build_workbench_details() -> void:
+	var basket := MeshInstance3D.new()
+	basket.name = "WorkbenchYarnBasket"
+	var basket_mesh := CylinderMesh.new()
+	basket_mesh.top_radius = 0.24
+	basket_mesh.bottom_radius = 0.18
+	basket_mesh.height = 0.28
+	basket_mesh.radial_segments = 24
+	basket.mesh = basket_mesh
+	basket.position = Vector3(1.58, 1.28, -1.36)
+	var basket_material := StandardMaterial3D.new()
+	basket_material.albedo_color = Color(0.56, 0.35, 0.24)
+	basket_material.roughness = 1.0
+	basket.material_override = basket_material
+	add_child(basket)
+	var basket_rim := MeshInstance3D.new()
+	basket_rim.name = "WorkbenchBasketRim"
+	var rim_mesh := TorusMesh.new()
+	rim_mesh.inner_radius = 0.20
+	rim_mesh.outer_radius = 0.245
+	basket_rim.mesh = rim_mesh
+	basket_rim.position = Vector3(1.58, 1.43, -1.36)
+	basket_rim.material_override = basket_material
+	add_child(basket_rim)
+	for ball_index in range(3):
+		var ball_color: Color = [Color(0.92, 0.43, 0.53), Color(0.95, 0.72, 0.39), Color(0.48, 0.69, 0.70)][ball_index]
+		_add_yarn_decoration(Vector3(1.46 + float(ball_index) * 0.12, 1.48, -1.36 + float(ball_index % 2) * 0.06), 0.14, ball_color)
+	var scissors_material := StandardMaterial3D.new()
+	scissors_material.albedo_color = Color(0.74, 0.78, 0.80)
+	scissors_material.metallic = 0.58
+	scissors_material.roughness = 0.32
+	for blade_index in range(2):
+		var blade := MeshInstance3D.new()
+		blade.name = "WorkbenchScissorBlade"
+		var blade_mesh := CapsuleMesh.new()
+		blade_mesh.radius = 0.018
+		blade_mesh.height = 0.34
+		blade.mesh = blade_mesh
+		blade.position = Vector3(-1.30 + float(blade_index) * 0.08, 1.16, -1.30 + float(blade_index) * 0.05)
+		blade.rotation.z = deg_to_rad(35.0 if blade_index == 0 else -35.0)
+		blade.material_override = scissors_material
+		add_child(blade)
+	var scissors_pivot := MeshInstance3D.new()
+	scissors_pivot.name = "WorkbenchScissorPivot"
+	var pivot_mesh := SphereMesh.new()
+	pivot_mesh.radius = 0.055
+	pivot_mesh.height = 0.07
+	scissors_pivot.mesh = pivot_mesh
+	scissors_pivot.position = Vector3(-1.28, 1.17, -1.27)
+	scissors_pivot.material_override = scissors_material
+	add_child(scissors_pivot)
+
+
+func _build_workshop_collection() -> void:
+	for shelf_y in [0.82, 1.62]:
+		_add_wood_visual(self, "Toy collection shelf", Vector3(-8.42, shelf_y, -4.45), Vector3(0.56, 0.13, 2.85), Color(0.54, 0.34, 0.23), 1.0)
+	for support_z in [-5.78, -4.45, -3.12]:
+		_add_wood_visual(self, "Toy collection shelf bracket", Vector3(-8.56, 1.20, support_z), Vector3(0.28, 0.82, 0.12), Color(0.39, 0.25, 0.18), 1.0)
+	var keepsake_colors: Array[Color] = [Color(0.86, 0.58, 0.68), Color(0.62, 0.66, 0.82), Color(0.92, 0.72, 0.43)]
+	for keepsake_index in range(3):
+		var keepsake_z := -5.35 + float(keepsake_index) * 0.90
+		var plush_material := StandardMaterial3D.new()
+		plush_material.albedo_color = keepsake_colors[keepsake_index]
+		plush_material.roughness = 1.0
+		var body := MeshInstance3D.new()
+		body.name = "CollectionPlushBody"
+		var body_mesh := SphereMesh.new()
+		body_mesh.radius = 0.19
+		body_mesh.height = 0.28
+		body.mesh = body_mesh
+		body.position = Vector3(-8.12, 1.05, keepsake_z)
+		body.scale = Vector3(0.72, 1.0, 1.0)
+		body.material_override = plush_material
+		add_child(body)
+		var head := MeshInstance3D.new()
+		head.name = "CollectionPlushHead"
+		var head_mesh := SphereMesh.new()
+		head_mesh.radius = 0.16
+		head_mesh.height = 0.26
+		head.mesh = head_mesh
+		head.position = Vector3(-8.08, 1.32, keepsake_z)
+		head.material_override = plush_material
+		add_child(head)
+		for side in [-1.0, 1.0]:
+			var ear := MeshInstance3D.new()
+			ear.name = "CollectionPlushEar"
+			var ear_mesh := SphereMesh.new()
+			ear_mesh.radius = 0.065
+			ear_mesh.height = 0.12
+			ear.mesh = ear_mesh
+			ear.position = Vector3(-8.06, 1.46, keepsake_z + side * 0.10)
+			ear.scale = Vector3(0.75, 1.0, 0.8)
+			ear.material_override = plush_material
+			add_child(ear)
+			var eye := MeshInstance3D.new()
+			eye.name = "CollectionPlushEye"
+			var eye_mesh := SphereMesh.new()
+			eye_mesh.radius = 0.018
+			eye_mesh.height = 0.03
+			eye.mesh = eye_mesh
+			eye.position = Vector3(-7.91, 1.34, keepsake_z + side * 0.055)
+			var eye_material := StandardMaterial3D.new()
+			eye_material.albedo_color = Color(0.18, 0.14, 0.16)
+			eye.material_override = eye_material
+			add_child(eye)
+	_add_wood_visual(self, "WorkshopAchievementBoard", Vector3(-8.69, 3.05, -4.45), Vector3(0.14, 1.45, 2.85), Color(0.36, 0.22, 0.16), 0.9)
+	_add_wood_visual(self, "WorkshopAchievementBoardFace", Vector3(-8.60, 3.05, -4.45), Vector3(0.035, 1.30, 2.68), Color(0.78, 0.63, 0.46), 0.7)
+	collection_board_label = Label3D.new()
+	collection_board_label.name = "WorkshopAchievementStats"
+	collection_board_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	collection_board_label.position = Vector3(-8.53, 3.20, -4.45)
+	collection_board_label.font_size = 22
+	collection_board_label.outline_size = 4
+	collection_board_label.modulate = Color(0.28, 0.17, 0.13)
+	collection_board_label.outline_modulate = Color(1.0, 0.88, 0.68)
+	add_child(collection_board_label)
+	_add_wood_visual(self, "WorkshopWallPictureFrame", Vector3(8.70, 3.20, 3.45), Vector3(0.16, 1.35, 1.75), Color(0.43, 0.27, 0.19), 1.0)
+	_add_wood_visual(self, "WorkshopWallPictureCanvas", Vector3(8.60, 3.20, 3.45), Vector3(0.035, 1.18, 1.58), Color(0.91, 0.79, 0.67), 0.65)
+	var picture_caption := Label3D.new()
+	picture_caption.name = "WorkshopWallPictureCaption"
+	picture_caption.text = "ВЯЖЕМ С ЛЮБОВЬЮ"
+	picture_caption.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	picture_caption.position = Vector3(8.53, 3.18, 3.45)
+	picture_caption.font_size = 20
+	picture_caption.outline_size = 4
+	picture_caption.modulate = Color(0.40, 0.24, 0.20)
+	picture_caption.outline_modulate = Color(1.0, 0.91, 0.77)
+	add_child(picture_caption)
+	_update_collection_board()
+
+
+func _update_collection_board() -> void:
+	if collection_board_label == null:
+		return
+	var recipe_count := _get_unlocked_recipes().size()
+	collection_board_label.text = "УСПЕХИ МАГАЗИНА\nИгрушки: %d\nКотики: %d\nСхемы: %d / 10\nРепутация: %d" % [crafted_toys.size(), customers_served, recipe_count, shop_reputation]
+
+
+func _build_garden_detailing() -> void:
+	for print_index in range(7):
+		var paw := Node3D.new()
+		paw.name = "GardenPawPrint"
+		var sign := -1.0 if print_index % 2 == 0 else 1.0
+		paw.position = Vector3(sign * 1.55, 0.055, 12.5 + float(print_index) * 3.65)
+		paw.rotation.y = deg_to_rad(12.0 * sign)
+		add_child(paw)
+		var paw_material := StandardMaterial3D.new()
+		paw_material.albedo_color = Color(0.78, 0.70, 0.59, 0.72)
+		paw_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		paw_material.roughness = 1.0
+		var pad := MeshInstance3D.new()
+		var pad_mesh := SphereMesh.new()
+		pad_mesh.radius = 0.17
+		pad_mesh.height = 0.10
+		pad.mesh = pad_mesh
+		pad.scale = Vector3(1.0, 0.28, 0.88)
+		pad.position = Vector3(0.0, 0.0, 0.04)
+		pad.material_override = paw_material
+		paw.add_child(pad)
+		for toe_index in range(3):
+			var toe := MeshInstance3D.new()
+			var toe_mesh := SphereMesh.new()
+			toe_mesh.radius = 0.075
+			toe_mesh.height = 0.08
+			toe.mesh = toe_mesh
+			toe.scale = Vector3(1.0, 0.30, 0.85)
+			toe.position = Vector3(-0.13 + float(toe_index) * 0.13, 0.01, -0.13)
+			toe.material_override = paw_material
+			paw.add_child(toe)
+	for pot_position in [Vector3(-9.4, 0.0, 11.2), Vector3(9.4, 0.0, 14.0), Vector3(-9.4, 0.0, 34.0), Vector3(9.4, 0.0, 36.0)]:
+		var pot := MeshInstance3D.new()
+		pot.name = "GardenFlowerPot"
+		var pot_mesh := CylinderMesh.new()
+		pot_mesh.top_radius = 0.24
+		pot_mesh.bottom_radius = 0.18
+		pot_mesh.height = 0.42
+		pot.mesh = pot_mesh
+		pot.position = pot_position + Vector3(0.0, 0.21, 0.0)
+		var pot_material := StandardMaterial3D.new()
+		pot_material.albedo_color = Color(0.67, 0.41, 0.31)
+		pot_material.roughness = 1.0
+		pot.material_override = pot_material
+		add_child(pot)
+		for flower_index in range(3):
+			var flower := MeshInstance3D.new()
+			flower.name = "GardenFlowerPotBloom"
+			var flower_mesh := SphereMesh.new()
+			flower_mesh.radius = 0.105
+			flower_mesh.height = 0.12
+			flower.mesh = flower_mesh
+			flower.position = pot_position + Vector3(-0.10 + float(flower_index) * 0.10, 0.53, 0.0)
+			var bloom_material := StandardMaterial3D.new()
+			bloom_material.albedo_color = [Color(0.93, 0.56, 0.66), Color(0.98, 0.78, 0.40), Color(0.72, 0.65, 0.84)][flower_index]
+			bloom_material.roughness = 1.0
+			flower.material_override = bloom_material
+			add_child(flower)
+
+
+func _build_sky_clouds() -> void:
+	sky_clouds.clear()
+	for cloud_index in range(4):
+		var cloud := Node3D.new()
+		cloud.name = "GardenSkyCloud_%d" % cloud_index
+		cloud.position = [Vector3(-13.0, 11.5, 16.0), Vector3(-5.0, 13.0, 27.0), Vector3(7.0, 12.0, 19.0), Vector3(14.0, 11.0, 34.0)][cloud_index]
+		cloud.set_meta("drift_speed", 0.10 + float(cloud_index) * 0.025)
+		add_child(cloud)
+		var cloud_material := StandardMaterial3D.new()
+		cloud_material.albedo_color = Color(1.0, 0.96, 0.90, 0.42)
+		cloud_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		cloud_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		cloud_material.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+		for puff_index in range(3):
+			var puff := MeshInstance3D.new()
+			puff.name = "CloudPuff"
+			var puff_mesh := SphereMesh.new()
+			puff_mesh.radius = 1.0
+			puff_mesh.height = 1.0
+			puff.mesh = puff_mesh
+			puff.scale = [Vector3(1.8, 0.65, 0.45), Vector3(1.25, 0.85, 0.50), Vector3(1.45, 0.72, 0.48)][puff_index]
+			puff.position = Vector3((float(puff_index) - 1.0) * 1.10, 0.0 if puff_index == 0 else 0.28, 0.0)
+			puff.material_override = cloud_material
+			cloud.add_child(puff)
+		sky_clouds.append(cloud)
 
 
 func _build_garden_showcase_window() -> void:
@@ -1039,6 +1268,13 @@ func _build_warehouse() -> void:
 			_add_box(self, "Warehouse storage shelf", Vector3(rack_x, shelf_y, -20.0), Vector3(1.6, 0.16, 7.0), Color(0.42, 0.34, 0.29))
 		for rack_z in [-23.2, -20.0, -16.8]:
 			_add_box(self, "Warehouse rack upright", Vector3(rack_x, 2.45, rack_z), Vector3(0.16, 4.9, 0.16), Color(0.34, 0.29, 0.26))
+		_add_wood_visual(self, "Warehouse supply crate", Vector3(side * 8.45, 0.48, -27.2), Vector3(1.15, 0.92, 1.05), Color(0.48, 0.31, 0.21), 1.1)
+		_add_wood_visual(self, "Warehouse crate lid", Vector3(side * 8.45, 0.96, -27.2), Vector3(1.20, 0.09, 1.10), Color(0.66, 0.45, 0.29), 0.9)
+		for spool_index in range(6):
+			var shelf_color: Color = [Color(0.91, 0.43, 0.53), Color(0.95, 0.71, 0.38), Color(0.45, 0.69, 0.70), Color(0.68, 0.56, 0.79), Color(0.88, 0.79, 0.65), Color(0.55, 0.72, 0.48)][spool_index]
+			var shelf_y := [1.52, 2.82][int(spool_index / 3)]
+			var shelf_z := -22.15 + float(spool_index % 3) * 2.05
+			_add_yarn_decoration(Vector3(side * 8.55, shelf_y, shelf_z), 0.20, shelf_color)
 
 
 
@@ -1123,6 +1359,8 @@ func _build_street() -> void:
 	_add_street_bench(Vector3(7.2, 0.0, 30.0))
 	_add_flower_bed(Vector3(-10.0, 0.0, 18.0), Color(0.92, 0.49, 0.58))
 	_add_flower_bed(Vector3(10.0, 0.0, 31.0), Color(0.94, 0.74, 0.38))
+	_build_garden_detailing()
+	_build_sky_clouds()
 
 	# Large wooden brand plaque above the garden entrance, facing the path outside.
 	_add_box(self, "Garden shop signboard", Vector3(0.0, 3.66, 7.38), Vector3(5.8, 1.35, 0.18), Color(0.34, 0.20, 0.15))
@@ -1900,6 +2138,23 @@ func _build_hud() -> void:
 	menu_scene_container.add_child(menu_viewport)
 	_build_main_menu_scene(menu_viewport)
 
+	# Illustrated title screen; the 3D scene remains available as a fallback.
+	var menu_background := TextureRect.new()
+	menu_background.name = "MenuIllustrationBackground"
+	menu_background.set_anchors_preset(Control.PRESET_FULL_RECT)
+	menu_background.offset_left = 0
+	menu_background.offset_top = 0
+	menu_background.offset_right = 0
+	menu_background.offset_bottom = 0
+	menu_background.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	menu_background.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	menu_background.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	menu_background.texture = load("res://assets/menu_background.svg") as Texture2D
+	main_menu_panel.add_child(menu_background)
+	if menu_background.texture != null:
+		menu_scene_container.visible = false
+		menu_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+
 	var menu_card := PanelContainer.new()
 	menu_card.name = "MenuCard"
 	menu_card.position = Vector2(42, 34)
@@ -1913,7 +2168,7 @@ func _build_hud() -> void:
 	menu_card.add_child(menu_box)
 
 	var menu_title := Label.new()
-	menu_title.text = "YARN & PAWS"
+	menu_title.text = "МУР-МОТОК"
 	menu_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	menu_title.add_theme_font_size_override("font_size", 46)
 	menu_title.add_theme_color_override("font_color", Color(1.0, 0.85, 0.62))
@@ -1923,7 +2178,7 @@ func _build_hud() -> void:
 	menu_box.add_child(menu_title)
 
 	var menu_subtitle := Label.new()
-	menu_subtitle.text = "МАСТЕРСКАЯ «МУР-МОТОК»"
+	menu_subtitle.text = "УЮТНАЯ МАСТЕРСКАЯ ПРЯЖИ"
 	menu_subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	menu_subtitle.add_theme_font_size_override("font_size", 20)
 	menu_subtitle.add_theme_color_override("font_color", Color(1.0, 0.91, 0.79))
@@ -3228,20 +3483,32 @@ func _spawn_customer(restore_timer: bool = false) -> void:
 	var body := MeshInstance3D.new()
 	body.name = "CatBody"
 	var body_mesh := SphereMesh.new()
-	body_mesh.radius = 0.39
-	body_mesh.height = 0.72
+	body_mesh.radius = 0.43
+	body_mesh.height = 0.78
 	body.mesh = body_mesh
 	body.position = Vector3(0.0, 0.36, 0.04)
+	body.scale = Vector3(1.08, 0.84, 1.22)
 	body.material_override = fur_material
 	customer.add_child(body)
+	var leg_mesh := CapsuleMesh.new()
+	leg_mesh.radius = 0.078
+	leg_mesh.height = 0.30
+	for side in [-1.0, 1.0]:
+		for is_front in [true, false]:
+			var leg := MeshInstance3D.new()
+			leg.name = ("CatFrontLegLeft" if side < 0.0 else "CatFrontLegRight") if is_front else ("CatBackLegLeft" if side < 0.0 else "CatBackLegRight")
+			leg.mesh = leg_mesh
+			leg.position = Vector3(side * 0.235, 0.205, -0.18 if is_front else 0.265)
+			leg.material_override = fur_material
+			customer.add_child(leg)
 	var chest_patch := MeshInstance3D.new()
 	chest_patch.name = "CatChestPatch"
 	var chest_mesh := SphereMesh.new()
-	chest_mesh.radius = 0.17
-	chest_mesh.height = 0.16
+	chest_mesh.radius = 0.18
+	chest_mesh.height = 0.17
 	chest_patch.mesh = chest_mesh
-	chest_patch.position = Vector3(0.0, 0.35, -0.245)
-	chest_patch.scale = Vector3(1.0, 0.88, 0.38)
+	chest_patch.position = Vector3(0.0, 0.36, -0.295)
+	chest_patch.scale = Vector3(1.0, 0.92, 0.40)
 	var chest_material := StandardMaterial3D.new()
 	chest_material.albedo_color = fur_color.lightened(0.17)
 	chest_material.roughness = 0.98
@@ -3250,62 +3517,80 @@ func _spawn_customer(restore_timer: bool = false) -> void:
 	var head := MeshInstance3D.new()
 	head.name = "CatHead"
 	var head_mesh := SphereMesh.new()
-	head_mesh.radius = 0.33
-	head_mesh.height = 0.62
+	head_mesh.radius = 0.36
+	head_mesh.height = 0.64
 	head.mesh = head_mesh
-	head.position = Vector3(0.0, 0.89, -0.12)
+	head.position = Vector3(0.0, 0.91, -0.15)
+	head.scale = Vector3(1.12, 1.0, 1.04)
 	head.material_override = fur_material
 	customer.add_child(head)
 
 	for side in [-1.0, 1.0]:
 		var ear := MeshInstance3D.new()
 		var ear_mesh := CylinderMesh.new()
-		ear_mesh.top_radius = 0.015
-		ear_mesh.bottom_radius = 0.105
-		ear_mesh.height = 0.23
-		ear_mesh.radial_segments = 12
+		ear_mesh.top_radius = 0.012
+		ear_mesh.bottom_radius = 0.12
+		ear_mesh.height = 0.27
+		ear_mesh.radial_segments = 16
 		ear.mesh = ear_mesh
-		ear.position = Vector3(side * 0.18, 1.13, -0.12)
+		ear.position = Vector3(side * 0.205, 1.145, -0.14)
+		ear.scale = Vector3(0.92, 1.0, 0.76)
 		ear.rotation.z = side * deg_to_rad(-10.0)
 		ear.material_override = fur_material
 		customer.add_child(ear)
 		var inner_ear := MeshInstance3D.new()
 		inner_ear.name = "CatInnerEar"
 		var inner_ear_mesh := CylinderMesh.new()
-		inner_ear_mesh.top_radius = 0.006
-		inner_ear_mesh.bottom_radius = 0.043
-		inner_ear_mesh.height = 0.12
-		inner_ear_mesh.radial_segments = 10
+		inner_ear_mesh.top_radius = 0.004
+		inner_ear_mesh.bottom_radius = 0.058
+		inner_ear_mesh.height = 0.17
+		inner_ear_mesh.radial_segments = 12
 		inner_ear.mesh = inner_ear_mesh
-		inner_ear.position = Vector3(side * 0.18, 1.145, -0.185)
+		inner_ear.position = Vector3(side * 0.205, 1.15, -0.205)
+		inner_ear.scale = Vector3(0.88, 0.90, 0.80)
 		inner_ear.rotation.z = side * deg_to_rad(-10.0)
 		inner_ear.material_override = nose_material
 		customer.add_child(inner_ear)
 		var eye := MeshInstance3D.new()
 		var eye_mesh := SphereMesh.new()
-		eye_mesh.radius = 0.032
-		eye_mesh.height = 0.064
+		eye_mesh.radius = 0.043
+		eye_mesh.height = 0.078
 		eye.mesh = eye_mesh
-		eye.position = Vector3(side * 0.105, 0.91, -0.385)
+		eye.position = Vector3(side * 0.125, 0.94, -0.468)
 		eye.material_override = dark_material
 		customer.add_child(eye)
 		var eye_glint := MeshInstance3D.new()
 		eye_glint.name = "CatEyeGlint"
 		var eye_glint_mesh := SphereMesh.new()
-		eye_glint_mesh.radius = 0.009
-		eye_glint_mesh.height = 0.018
+		eye_glint_mesh.radius = 0.012
+		eye_glint_mesh.height = 0.022
 		eye_glint.mesh = eye_glint_mesh
-		eye_glint.position = Vector3(side * 0.095, 0.925, -0.414)
+		eye_glint.position = Vector3(side * 0.113, 0.958, -0.505)
 		var glint_material := StandardMaterial3D.new()
 		glint_material.albedo_color = Color(1.0, 0.96, 0.88)
 		eye_glint.material_override = glint_material
 		customer.add_child(eye_glint)
+	var muzzle_material := StandardMaterial3D.new()
+	muzzle_material.albedo_color = fur_color.lightened(0.30)
+	muzzle_material.roughness = 0.98
+	for side in [-1.0, 1.0]:
+		var muzzle := MeshInstance3D.new()
+		muzzle.name = "CatMuzzleLeft" if side < 0.0 else "CatMuzzleRight"
+		var muzzle_mesh := SphereMesh.new()
+		muzzle_mesh.radius = 0.105
+		muzzle_mesh.height = 0.11
+		muzzle.mesh = muzzle_mesh
+		muzzle.position = Vector3(side * 0.065, 0.82, -0.475)
+		muzzle.scale = Vector3(1.05, 0.80, 0.62)
+		muzzle.material_override = muzzle_material
+		customer.add_child(muzzle)
 	var nose := MeshInstance3D.new()
 	var nose_mesh := SphereMesh.new()
-	nose_mesh.radius = 0.036
-	nose_mesh.height = 0.045
+	nose_mesh.radius = 0.038
+	nose_mesh.height = 0.048
 	nose.mesh = nose_mesh
-	nose.position = Vector3(0.0, 0.84, -0.403)
+	nose.position = Vector3(0.0, 0.835, -0.535)
+	nose.scale = Vector3(1.0, 0.78, 0.72)
 	nose.material_override = nose_material
 	customer.add_child(nose)
 	for side in [-1.0, 1.0]:
@@ -3315,7 +3600,7 @@ func _spawn_customer(restore_timer: bool = false) -> void:
 		mouth_mesh.radius = 0.007
 		mouth_mesh.height = 0.043
 		mouth_line.mesh = mouth_mesh
-		mouth_line.position = Vector3(side * 0.014, 0.81, -0.424)
+		mouth_line.position = Vector3(side * 0.014, 0.785, -0.535)
 		mouth_line.rotation.z = side * deg_to_rad(24.0)
 		mouth_line.material_override = dark_material
 		customer.add_child(mouth_line)
@@ -3326,7 +3611,7 @@ func _spawn_customer(restore_timer: bool = false) -> void:
 			whisker_mesh.radius = 0.004
 			whisker_mesh.height = 0.105
 			whisker.mesh = whisker_mesh
-			whisker.position = Vector3(side * (0.21 + float(whisker_index) * 0.025), 0.84 + float(whisker_index) * 0.035, -0.385)
+			whisker.position = Vector3(side * (0.205 + float(whisker_index) * 0.028), 0.835 + float(whisker_index) * 0.035, -0.49)
 			whisker.rotation.z = side * deg_to_rad(72.0 + float(whisker_index) * 12.0)
 			whisker.material_override = dark_material
 			customer.add_child(whisker)
@@ -3340,8 +3625,22 @@ func _spawn_customer(restore_timer: bool = false) -> void:
 	var scarf_material := StandardMaterial3D.new()
 	scarf_material.albedo_color = Color(0.82, 0.43, 0.60)
 	scarf_material.roughness = 0.9
+	scarf.name = "CatNeckRibbon"
 	scarf.material_override = scarf_material
 	customer.add_child(scarf)
+	var collar_bell := MeshInstance3D.new()
+	collar_bell.name = "CatCollarBell"
+	var bell_mesh := SphereMesh.new()
+	bell_mesh.radius = 0.065
+	bell_mesh.height = 0.09
+	collar_bell.mesh = bell_mesh
+	collar_bell.position = Vector3(0.0, 0.58, -0.30)
+	var bell_material := StandardMaterial3D.new()
+	bell_material.albedo_color = Color(0.96, 0.74, 0.32)
+	bell_material.metallic = 0.42
+	bell_material.roughness = 0.28
+	collar_bell.material_override = bell_material
+	customer.add_child(collar_bell)
 	var front_paw_mesh := SphereMesh.new()
 	front_paw_mesh.radius = 0.095
 	front_paw_mesh.height = 0.14
@@ -4901,6 +5200,13 @@ func _create_saved_yarn(ball_id: String, ball_position: Vector3, ball_rotation: 
 
 
 func _process(delta: float) -> void:
+	for cloud in sky_clouds:
+		if cloud != null and is_instance_valid(cloud):
+			cloud.position.x += float(cloud.get_meta("drift_speed", 0.12)) * delta
+			if cloud.position.x > 18.0:
+				cloud.position.x = -18.0
+	_update_collection_board()
+
 	if message_time_left > 0.0:
 		message_time_left -= delta
 		if message_time_left <= 0.0:

@@ -157,11 +157,48 @@ func _create_first_person_crochet_hook() -> void:
 	hand_mesh.rings = 10
 	hand.mesh = hand_mesh
 	hand.position = Vector3(0.10, 0.025, -0.01)
+	hand.scale = Vector3(1.08, 0.88, 0.80)
 	var hand_material := StandardMaterial3D.new()
 	hand_material.albedo_color = Color(0.91, 0.68, 0.55)
 	hand_material.roughness = 0.95
 	hand.material_override = hand_material
 	tool_rig.add_child(hand)
+	var cuff := MeshInstance3D.new()
+	cuff.name = "SleeveCuff"
+	var cuff_mesh := CylinderMesh.new()
+	cuff_mesh.top_radius = 0.112
+	cuff_mesh.bottom_radius = 0.112
+	cuff_mesh.height = 0.075
+	cuff_mesh.radial_segments = 24
+	cuff.mesh = cuff_mesh
+	cuff.position = Vector3(-0.055, -0.045, 0.055)
+	cuff.rotation.z = deg_to_rad(-38.0)
+	var cuff_material := StandardMaterial3D.new()
+	cuff_material.albedo_color = Color(0.56, 0.30, 0.45)
+	cuff_material.roughness = 0.94
+	cuff.material_override = cuff_material
+	tool_rig.add_child(cuff)
+	var thumb := MeshInstance3D.new()
+	thumb.name = "HandThumb"
+	var thumb_mesh := CapsuleMesh.new()
+	thumb_mesh.radius = 0.044
+	thumb_mesh.height = 0.16
+	thumb.mesh = thumb_mesh
+	thumb.position = Vector3(0.205, 0.015, -0.085)
+	thumb.rotation.z = deg_to_rad(48.0)
+	thumb.material_override = hand_material
+	tool_rig.add_child(thumb)
+	for finger_index in range(3):
+		var finger := MeshInstance3D.new()
+		finger.name = "HandFinger_%d" % finger_index
+		var finger_mesh := CapsuleMesh.new()
+		finger_mesh.radius = 0.030
+		finger_mesh.height = 0.115
+		finger.mesh = finger_mesh
+		finger.position = Vector3(0.10 + float(finger_index) * 0.055, -0.045, -0.085)
+		finger.rotation.z = deg_to_rad(-18.0 + float(finger_index) * 8.0)
+		finger.material_override = hand_material
+		tool_rig.add_child(finger)
 	var hook := MeshInstance3D.new()
 	hook.name = "WoodenCrochetHook"
 	var hook_mesh := CylinderMesh.new()

@@ -194,6 +194,10 @@ func _run_smoke_tests() -> void:
 	if player == null:
 		_fail("Player node was not created.")
 		return
+	var player_hand := player.get_node_or_null("Head/Camera3D/FirstPersonCrochetHook") as Node3D
+	if player_hand == null or player_hand.get_node_or_null("HandThumb") == null or player_hand.get_node_or_null("HandFinger_0") == null or player_hand.get_node_or_null("SleeveCuff") == null:
+		_fail("The first-person player hand is missing its fingers, thumb, or cuff.")
+		return
 	if (player.collision_mask & 4) == 0:
 		_fail("The player collision mask must include the individual yarn ball collision layer.")
 		return
@@ -238,6 +242,15 @@ func _run_smoke_tests() -> void:
 	var garden_window_mesh := garden_window.mesh as BoxMesh
 	if absf(display_case.position.z - toy_table.position.z) > 0.01 or absf(display_case.position.y - 1.02) > 0.01 or garden_window_mesh == null or garden_window_mesh.size.x < 3.7 or garden_window_mesh.size.y < 2.1 or absf(garden_window.position.y - 1.90) > 0.01:
 		_fail("The showcase is not resting on the table or aligned behind the garden-facing display window.")
+		return
+	if game.get_node_or_null("WorkshopAchievementBoard") == null or game.get_node_or_null("WorkshopAchievementStats") == null:
+		_fail("The collection shelf and achievements board are missing.")
+		return
+	if game.get_node_or_null("WorkbenchYarnBasket") == null or game.get_node_or_null("WorkbenchScissorPivot") == null:
+		_fail("The workbench is missing its craft supplies.")
+		return
+	if game.get_node_or_null("GardenPawPrint") == null or game.get_node_or_null("GardenFlowerPot") == null or game.get_node_or_null("GardenSkyCloud_0") == null:
+		_fail("The garden atmosphere details are missing.")
 		return
 	var garden_door_sign := game.get_node_or_null("GardenDoorSign") as Label3D
 	if garden_door_sign == null or garden_door_sign.text != "САД" or absf(garden_door_sign.rotation.y - PI) > 0.01:
@@ -546,7 +559,7 @@ func _run_smoke_tests() -> void:
 	if customer_tail_mesh == null or customer_tail_mesh.height > 0.38 or customer_tail.rotation.z > deg_to_rad(-50.0):
 		_fail("Customer cat tail is too long or too vertical.")
 		return
-	for required_cat_part in ["CatChestPatch", "CatInnerEar", "CatEyeGlint", "CatWhisker", "CatFrontPawLeft", "CatFrontPawRight", "CatBackPawLeft", "CatBackPawRight"]:
+	for required_cat_part in ["CatChestPatch", "CatInnerEar", "CatEyeGlint", "CatWhisker", "CatMuzzleLeft", "CatMuzzleRight", "CatCollarBell", "CatFrontLegLeft", "CatFrontLegRight", "CatBackLegLeft", "CatBackLegRight", "CatFrontPawLeft", "CatFrontPawRight", "CatBackPawLeft", "CatBackPawRight"]:
 		if first_customer.get_node_or_null(required_cat_part) == null:
 			_fail("Customer cat model is missing a detail: " + required_cat_part)
 			return
