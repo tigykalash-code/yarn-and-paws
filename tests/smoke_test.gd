@@ -350,10 +350,16 @@ func _run_smoke_tests() -> void:
 	if absf(garden_sign.rotation.y) > 0.001:
 		_fail("Garden sign is not facing the garden path.")
 		return
-	var ground_mesh := (game.get_node("Street ground").get_child(1) as MeshInstance3D)
-	var garden_ground_material := ground_mesh.material_override as StandardMaterial3D
-	var garden_path_material := (game.get_node("Street walking path").get_child(1) as MeshInstance3D).material_override as StandardMaterial3D
-	if garden_ground_material.albedo_color.g <= garden_ground_material.albedo_color.r or absf(garden_path_material.albedo_color.r - 0.61) > 0.02 or absf(garden_path_material.albedo_color.g - 0.62) > 0.02:
+	var ground_mesh := game.get_node("Street ground").get_child(1) as MeshInstance3D
+	var garden_ground_material := ground_mesh.material_override as ShaderMaterial
+	var garden_path_mesh := game.get_node("Street walking path").get_child(1) as MeshInstance3D
+	var garden_path_material := garden_path_mesh.material_override as ShaderMaterial
+	if garden_ground_material == null or garden_path_material == null:
+		_fail("The garden lawn and walkway must use the stylized room surface shader.")
+		return
+	var garden_ground_color := garden_ground_material.get_shader_parameter("base_color") as Color
+	var garden_path_color := garden_path_material.get_shader_parameter("base_color") as Color
+	if garden_ground_color.g <= garden_ground_color.r or absf(garden_path_color.r - 0.61) > 0.02 or absf(garden_path_color.g - 0.62) > 0.02:
 		_fail("The garden lawn and restored gray walkway colours are incorrect.")
 		return
 	var waiting_sign := game.get_node("WaitingAreaUpgradeVisual/WaitingAreaSign") as Label3D
