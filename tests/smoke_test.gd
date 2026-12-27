@@ -195,8 +195,9 @@ func _run_smoke_tests() -> void:
 		_fail("Player node was not created.")
 		return
 	var player_hand := player.get_node_or_null("Head/Camera3D/FirstPersonCrochetHook") as Node3D
-	if player_hand == null or player_hand.get_node_or_null("HandThumb") == null or player_hand.get_node_or_null("HandFinger_0") == null or player_hand.get_node_or_null("SleeveCuff") == null:
-		_fail("The first-person player hand is missing its fingers, thumb, or cuff.")
+	var previous_hand_mesh := player_hand.get_node_or_null("Hand") as MeshInstance3D if player_hand != null else null
+	if player_hand == null or previous_hand_mesh == null or player_hand.get_node_or_null("HandThumb") != null or player_hand.get_node_or_null("SleeveCuff") != null or not previous_hand_mesh.scale.is_equal_approx(Vector3.ONE):
+		_fail("The previous clean first-person hand model was not restored.")
 		return
 	if (player.collision_mask & 4) == 0:
 		_fail("The player collision mask must include the individual yarn ball collision layer.")
@@ -246,15 +247,22 @@ func _run_smoke_tests() -> void:
 	if game.get_node_or_null("WorkshopAchievementBoard") == null or game.get_node_or_null("WorkshopAchievementStats") == null:
 		_fail("The collection shelf and achievements board are missing.")
 		return
-	if game.get_node_or_null("WorkbenchYarnBasket") == null or game.get_node_or_null("WorkbenchScissorPivot") == null:
-		_fail("The workbench is missing its craft supplies.")
+	var achievement_text := game.get_node("WorkshopAchievementStats") as Label3D
+	if achievement_text.billboard != BaseMaterial3D.BILLBOARD_DISABLED or absf(achievement_text.rotation.y - PI * 0.5) > 0.01:
+		_fail("Achievement statistics must be fixed to the wooden board, not billboarded in the air.")
+		return
+	if game.get_node_or_null("FinishedToyDisplaySignPlaque") == null or game.get_node_or_null("GardenDoorSignPlaque") == null or game.get_node_or_null("WarehouseDoorSignPlaque") == null:
+		_fail("One or more fixed wooden sign plates are missing.")
+		return
+	if game.get_node_or_null("WorkbenchYarnBasket") == null or game.get_node_or_null("WorkbenchScissorPivot") != null or game.get_node_or_null("WorkbenchScissorBlade") != null:
+		_fail("The workbench should keep the yarn basket and remove misplaced scissors.")
 		return
 	if game.get_node_or_null("GardenPawPrint") == null or game.get_node_or_null("GardenFlowerPot") == null or game.get_node_or_null("GardenSkyCloud_0") == null:
 		_fail("The garden atmosphere details are missing.")
 		return
 	var garden_door_sign := game.get_node_or_null("GardenDoorSign") as Label3D
-	if garden_door_sign == null or garden_door_sign.text != "САД" or absf(garden_door_sign.rotation.y - PI) > 0.01:
-		_fail("The new sign above the garden door is missing.")
+	if garden_door_sign == null or garden_door_sign.text != "САД" or absf(garden_door_sign.rotation.y - PI) > 0.01 or garden_door_sign.billboard != BaseMaterial3D.BILLBOARD_DISABLED:
+		_fail("The sign above the garden door is missing or not fixed to its plaque.")
 		return
 	var ceiling_fixture := game.get_node_or_null("WorkshopCeilingLamp") as Node3D
 	if ceiling_fixture == null or ceiling_fixture.get_node_or_null("WorkshopCeilingGlow") == null:
@@ -331,6 +339,11 @@ func _run_smoke_tests() -> void:
 	var menu_viewport := game.get_node_or_null("HUD/MainMenuPanel/MenuScene3D/MenuViewport") as SubViewport
 	if menu_viewport == null:
 		_fail("High-resolution 3D main menu viewport was not created.")
+		return
+	var editor_model := game.get("character_preview_model") as Node3D
+	var editor_camera := game.get_node_or_null("HUD/CharacterEditorPanel/CharacterEditorContent/CharacterPreview/CharacterPreviewViewport/CharacterPreviewCamera") as Camera3D
+	if editor_model == null or not editor_model.visible or editor_model.get_node_or_null("Body") == null or editor_model.get_node_or_null("Face") == null or editor_camera == null or not editor_camera.current:
+		_fail("The character editor preview must render the player model in its dedicated 3D viewport.")
 		return
 	if menu_viewport.size.x < 1500 or menu_viewport.size.y < 850:
 		_fail("Main menu viewport resolution is too small.")
@@ -469,6 +482,22 @@ func _run_smoke_tests() -> void:
 	if game.get_node_or_null("WarehouseDoorUpperWindow") == null or game.get_node_or_null("WarehouseDoorWallInfill") == null:
 		_fail("The wall strip and high window above the hangar door are missing.")
 		return
+	var warehouse_stools := get_nodes_in_group("warehouse_physical_stools")
+	if warehouse_stools.size() != 2:
+		_fail("The hangar must contain two physical stools.")
+		return
+	for warehouse_stool_node in warehouse_stools:
+		var warehouse_stool := warehouse_stool_node as StaticBody3D
+		var stool_collision_count := 0
+		if warehouse_stool == null:
+			_fail("A hangar stool is not a StaticBody3D.")
+			return
+		for stool_child in warehouse_stool.get_children():
+			if stool_child is CollisionShape3D and not (stool_child as CollisionShape3D).disabled:
+				stool_collision_count += 1
+		if warehouse_stool.collision_layer == 0 or stool_collision_count < 5:
+			_fail("A hangar stool is missing seat or leg collision.")
+			return
 	for window_frame_name in ["Warehouse window frame left", "Warehouse window frame right", "Warehouse window frame top", "Warehouse window frame bottom", "Warehouse window mullion vertical", "Warehouse window mullion horizontal"]:
 		if game.get_node_or_null(window_frame_name) == null:
 			_fail("The hangar window is missing its frame component: " + window_frame_name)
@@ -574,13 +603,16 @@ func _run_smoke_tests() -> void:
 	game.set("shop_reputation", 0)
 	game.call("_update_economy_ui")
 	var first_customer := game.get("active_customer") as Node
-	if first_customer.get_node_or_null("CatTail") == null or first_customer.get_node_or_null("CatHead") == null or first_customer.get_node_or_null("CatTail/CatTailTip") == null:
-		_fail("Cat customer is missing its head or shortened tail model.")
+	var customer_tail := first_customer.get_node_or_null("CatTail") as Node3D
+	if customer_tail == null or first_customer.get_node_or_null("CatHead") == null or customer_tail.get_node_or_null("CatTailTip") == null:
+		_fail("Cat customer is missing its head or curved tail model.")
 		return
-	var customer_tail := first_customer.get_node("CatTail") as MeshInstance3D
-	var customer_tail_mesh := customer_tail.mesh as CapsuleMesh
-	if customer_tail_mesh == null or customer_tail_mesh.height > 0.38 or customer_tail.rotation.z > deg_to_rad(-50.0):
-		_fail("Customer cat tail is too long or too vertical.")
+	for segment_index in range(5):
+		if customer_tail.get_node_or_null("CatTailSegment_%d" % segment_index) == null:
+			_fail("Cat customer tail is missing a smooth curved section.")
+			return
+	if absf(customer_tail.rotation.z) > deg_to_rad(12.0):
+		_fail("Cat tail idle animation has an excessive swing.")
 		return
 	for required_cat_part in ["CatChestPatch", "CatInnerEar", "CatEye", "CatEyeGlint", "CatWhisker", "CatMuzzleLeft", "CatMuzzleRight", "CatCollarBell", "CatFrontLegLeft", "CatFrontLegRight", "CatBackLegLeft", "CatBackLegRight", "CatFrontPawLeft", "CatFrontPawRight", "CatBackPawLeft", "CatBackPawRight"]:
 		if first_customer.get_node_or_null(required_cat_part) == null:
@@ -1157,9 +1189,10 @@ func _run_smoke_tests() -> void:
 			_fail("Workshop upgrade level %d did not add its new visible equipment and decoration." % int(progression.level))
 			return
 		if int(progression.level) == 2:
-			var stool_seat := game.get_node("WorkshopLevel2Visual/WorkshopStoolSeat") as MeshInstance3D
-			if stool_seat == null or absf(stool_seat.position.x - 2.45) > 0.01:
-				_fail("The workshop stool was not moved closer to the crochet workbench.")
+			var workshop_stool := game.get_node("WorkshopLevel2Visual/WorkshopStoolPhysicsBody") as StaticBody3D
+			var stool_seat := game.get_node("WorkshopLevel2Visual/WorkshopStoolPhysicsBody/WorkshopStoolSeat") as MeshInstance3D
+			if workshop_stool == null or workshop_stool.collision_layer == 0 or stool_seat == null or absf(workshop_stool.position.x - 2.45) > 0.01 or workshop_stool.get_child_count() < 10:
+				_fail("The workshop stool is not a physical collidable object beside the crochet workbench.")
 				return
 			var storage_cabinet := game.get_node("WorkshopLevel2Visual/WorkshopStorageCabinet") as MeshInstance3D
 			var storage_top := game.get_node("WorkshopLevel2Visual/WorkshopStorageTop") as MeshInstance3D

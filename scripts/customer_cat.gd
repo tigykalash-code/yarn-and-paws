@@ -76,10 +76,11 @@ func _process(delta: float) -> void:
 		head.rotation.x = sin(idle_time * 1.4) * 0.035
 	var tail := get_node_or_null("CatTail") as Node3D
 	if tail != null:
-		tail.rotation.z = deg_to_rad(-86.0) + sin(idle_time * 2.8) * 0.07
+		tail.rotation.z = sin(idle_time * 2.8) * 0.10
+		tail.rotation.x = cos(idle_time * 1.7) * 0.035
 		var tail_tip := tail.get_node_or_null("CatTailTip") as Node3D
 		if tail_tip != null:
-			tail_tip.rotation.x = sin(idle_time * 3.4) * 0.22
+			tail_tip.rotation.y = sin(idle_time * 3.4) * 0.18
 
 	# Cats blink naturally and glance around while waiting for their orders.
 	var blink_scale := 0.16 if fposmod(idle_time, 4.7) < 0.14 else 1.0

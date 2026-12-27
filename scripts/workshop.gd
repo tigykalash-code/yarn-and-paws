@@ -372,8 +372,10 @@ func _build_workshop() -> void:
 	_add_box(self, "Street door frame left", Vector3(-1.82, 1.65, 7.0), Vector3(0.18, 3.35, 0.38), Color(0.36, 0.22, 0.18))
 	_add_box(self, "Street door frame right", Vector3(1.82, 1.65, 7.0), Vector3(0.18, 3.35, 0.38), Color(0.36, 0.22, 0.18))
 	_add_box(self, "Street door frame top", Vector3(0, 3.46, 7.0), Vector3(3.9, 0.48, 0.38), Color(0.36, 0.22, 0.18))
+	_add_upgrade_visual_box(self, "GardenDoorSignPlaque", Vector3(0.0, 3.88, 6.82), Vector3(2.45, 0.58, 0.10), Color(0.40, 0.25, 0.18))
 	var garden_door_sign := Label3D.new()
 	garden_door_sign.name = "GardenDoorSign"
+	garden_door_sign.billboard = BaseMaterial3D.BILLBOARD_DISABLED
 	garden_door_sign.text = "САД"
 	garden_door_sign.position = Vector3(0.0, 3.88, 6.72)
 	garden_door_sign.rotation.y = PI
@@ -393,8 +395,10 @@ func _build_workshop() -> void:
 	_add_box(self, "Door frame right", Vector3(1.82, 1.65, -7.35), Vector3(0.18, 3.35, 0.38), Color(0.36, 0.22, 0.18))
 	_add_box(self, "Door frame top", Vector3(0, 3.46, -7.35), Vector3(3.9, 0.48, 0.38), Color(0.36, 0.22, 0.18))
 
+	_add_upgrade_visual_box(self, "WarehouseDoorSignPlaque", Vector3(0.0, 3.66, -6.86), Vector3(2.85, 0.68, 0.10), Color(0.40, 0.25, 0.18))
 	var sign := Label3D.new()
 	sign.name = "WarehouseDoorSign"
+	sign.billboard = BaseMaterial3D.BILLBOARD_DISABLED
 	sign.text = "АНГАР"
 	sign.position = Vector3(0, 3.65, -6.72)
 	sign.font_size = 64
@@ -431,6 +435,7 @@ func _build_workshop() -> void:
 	_add_box(self, "UpgradeShelfSignBoard", Vector3(7.50, 3.72, -1.0), Vector3(0.14, 0.72, 2.6), Color(0.39, 0.25, 0.19))
 	var upgrade_sign := Label3D.new()
 	upgrade_sign.name = "UpgradeShelfSign"
+	upgrade_sign.billboard = BaseMaterial3D.BILLBOARD_DISABLED
 	upgrade_sign.text = "УЛУЧШЕНИЯ"
 	upgrade_sign.position = Vector3(7.39, 3.72, -1.0)
 	upgrade_sign.rotation.y = -PI * 0.5
@@ -548,11 +553,13 @@ func _build_upgrade_visuals() -> void:
 			flower_material.albedo_color = [Color(0.91, 0.49, 0.62), Color(0.98, 0.78, 0.37), Color(0.62, 0.75, 0.51)][flower_index]
 			flower.material_override = flower_material
 			waiting.add_child(flower)
+	_add_upgrade_visual_box(waiting, "WaitingAreaSignPlaque", Vector3(0.0, 2.26, 0.84), Vector3(3.00, 0.60, 0.10), Color(0.38, 0.24, 0.17))
 	var waiting_sign := Label3D.new()
 	waiting_sign.name = "WaitingAreaSign"
 	waiting_sign.text = "ЗОНА ОЖИДАНИЯ"
 	waiting_sign.position = Vector3(0.0, 2.26, 0.95)
-	waiting_sign.rotation.y = PI
+	waiting_sign.rotation.y = 0.0
+	waiting_sign.billboard = BaseMaterial3D.BILLBOARD_DISABLED
 	waiting_sign.font_size = 22
 	waiting_sign.outline_size = 4
 	waiting_sign.modulate = Color(1.0, 0.88, 0.68)
@@ -604,6 +611,7 @@ func _build_upgrade_visuals() -> void:
 		level_one.add_child(spool)
 	var tools_label := Label3D.new()
 	tools_label.name = "WorkshopToolsLabel"
+	tools_label.billboard = BaseMaterial3D.BILLBOARD_DISABLED
 	tools_label.text = "ИНСТРУМЕНТЫ"
 	tools_label.position = Vector3(3.55, 3.62, -6.62)
 	tools_label.font_size = 22
@@ -619,9 +627,7 @@ func _build_upgrade_visuals() -> void:
 	for bin_index in range(3):
 		_add_upgrade_visual_box(level_two, "WorkshopYarnBin", Vector3(5.35 + float(bin_index) * 0.50, 1.25, -5.96), Vector3(0.42, 0.48, 0.38), [Color(0.88, 0.49, 0.56), Color(0.94, 0.73, 0.42), Color(0.48, 0.70, 0.67)][bin_index]
 		)
-	for leg_x in [-0.23, 0.23]:
-		_add_upgrade_visual_box(level_two, "WorkshopStoolLeg", Vector3(2.45 + leg_x, 0.38, -1.10), Vector3(0.08, 0.76, 0.08), Color(0.37, 0.25, 0.19))
-	_add_upgrade_visual_box(level_two, "WorkshopStoolSeat", Vector3(2.45, 0.79, -1.10), Vector3(0.72, 0.14, 0.72), Color(0.81, 0.58, 0.49))
+	_create_physical_stool(level_two, "WorkshopStoolPhysicsBody", Vector3(2.45, 0.0, -1.10), "workshop_physical_stools", false, "WorkshopStool")
 
 	var level_three := Node3D.new()
 	level_three.name = "WorkshopLevel3Visual"
@@ -648,6 +654,7 @@ func _build_upgrade_visuals() -> void:
 		level_four.add_child(swatch)
 	var master_label := Label3D.new()
 	master_label.name = "WorkshopMasterLabel"
+	master_label.billboard = BaseMaterial3D.BILLBOARD_DISABLED
 	master_label.text = "МАСТЕРСКАЯ МАСТЕРА"
 	master_label.position = Vector3(-5.65, 3.78, -6.62)
 	master_label.font_size = 22
@@ -684,30 +691,7 @@ func _build_workbench_details() -> void:
 	for ball_index in range(3):
 		var ball_color: Color = [Color(0.92, 0.43, 0.53), Color(0.95, 0.72, 0.39), Color(0.48, 0.69, 0.70)][ball_index]
 		_add_yarn_decoration(Vector3(1.46 + float(ball_index) * 0.12, 1.48, -1.36 + float(ball_index % 2) * 0.06), 0.14, ball_color)
-	var scissors_material := StandardMaterial3D.new()
-	scissors_material.albedo_color = Color(0.74, 0.78, 0.80)
-	scissors_material.metallic = 0.58
-	scissors_material.roughness = 0.32
-	for blade_index in range(2):
-		var blade := MeshInstance3D.new()
-		blade.name = "WorkbenchScissorBlade"
-		var blade_mesh := CapsuleMesh.new()
-		blade_mesh.radius = 0.018
-		blade_mesh.height = 0.34
-		blade.mesh = blade_mesh
-		blade.position = Vector3(-1.30 + float(blade_index) * 0.08, 1.16, -1.30 + float(blade_index) * 0.05)
-		blade.rotation.z = deg_to_rad(35.0 if blade_index == 0 else -35.0)
-		blade.material_override = scissors_material
-		add_child(blade)
-	var scissors_pivot := MeshInstance3D.new()
-	scissors_pivot.name = "WorkbenchScissorPivot"
-	var pivot_mesh := SphereMesh.new()
-	pivot_mesh.radius = 0.055
-	pivot_mesh.height = 0.07
-	scissors_pivot.mesh = pivot_mesh
-	scissors_pivot.position = Vector3(-1.28, 1.17, -1.27)
-	scissors_pivot.material_override = scissors_material
-	add_child(scissors_pivot)
+	# Loose metal tools were removed so nothing floats or intersects the knitting surface.
 
 
 func _build_workshop_collection() -> void:
@@ -766,8 +750,9 @@ func _build_workshop_collection() -> void:
 	_add_wood_visual(self, "WorkshopAchievementBoardFace", Vector3(-8.60, 3.05, -4.45), Vector3(0.035, 1.30, 2.68), Color(0.78, 0.63, 0.46), 0.7)
 	collection_board_label = Label3D.new()
 	collection_board_label.name = "WorkshopAchievementStats"
-	collection_board_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	collection_board_label.position = Vector3(-8.53, 3.20, -4.45)
+	collection_board_label.billboard = BaseMaterial3D.BILLBOARD_DISABLED
+	collection_board_label.rotation.y = PI * 0.5
+	collection_board_label.position = Vector3(-8.535, 3.20, -4.45)
 	collection_board_label.font_size = 22
 	collection_board_label.outline_size = 4
 	collection_board_label.modulate = Color(0.28, 0.17, 0.13)
@@ -778,8 +763,9 @@ func _build_workshop_collection() -> void:
 	var picture_caption := Label3D.new()
 	picture_caption.name = "WorkshopWallPictureCaption"
 	picture_caption.text = "ВЯЖЕМ С ЛЮБОВЬЮ"
-	picture_caption.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	picture_caption.position = Vector3(8.53, 3.18, 3.45)
+	picture_caption.billboard = BaseMaterial3D.BILLBOARD_DISABLED
+	picture_caption.rotation.y = -PI * 0.5
+	picture_caption.position = Vector3(8.535, 3.18, 3.45)
 	picture_caption.font_size = 20
 	picture_caption.outline_size = 4
 	picture_caption.modulate = Color(0.40, 0.24, 0.20)
@@ -913,8 +899,10 @@ func _build_toy_display_table() -> void:
 	for leg_x in [-1.55, 1.55]:
 		for leg_z in [-0.76, 0.76]:
 			_add_box(self, "Finished toy display leg", Vector3(table_center.x + leg_x, 0.48, table_center.z + leg_z), Vector3(0.16, 0.96, 0.16), Color(0.42, 0.27, 0.20))
+	_add_upgrade_visual_box(self, "FinishedToyDisplaySignPlaque", Vector3(table_center.x, 1.72, table_center.z - 0.99), Vector3(2.95, 0.58, 0.10), Color(0.40, 0.25, 0.18))
 	var sign := Label3D.new()
 	sign.name = "FinishedToyDisplaySign"
+	sign.billboard = BaseMaterial3D.BILLBOARD_DISABLED
 	sign.text = "ГОТОВЫЕ ИЗДЕЛИЯ"
 	sign.position = Vector3(table_center.x, 1.72, table_center.z - 1.08)
 	sign.rotation.y = PI
@@ -1257,6 +1245,7 @@ func _build_warehouse() -> void:
 	_add_box(self, "Warehouse shop signboard", Vector3(0, 5.25, -29.94), Vector3(8.6, 1.65, 0.18), Color(0.34, 0.20, 0.15))
 	var warehouse_sign := Label3D.new()
 	warehouse_sign.name = "WarehouseShopSign"
+	warehouse_sign.billboard = BaseMaterial3D.BILLBOARD_DISABLED
 	warehouse_sign.text = "МУР-МОТОК"
 	warehouse_sign.position = Vector3(0, 5.34, -29.82)
 	warehouse_sign.rotation_degrees.y = 0.0
@@ -1266,6 +1255,7 @@ func _build_warehouse() -> void:
 	warehouse_sign.outline_modulate = Color(0.22, 0.13, 0.10)
 	add_child(warehouse_sign)
 	var warehouse_subtitle := Label3D.new()
+	warehouse_subtitle.billboard = BaseMaterial3D.BILLBOARD_DISABLED
 	warehouse_subtitle.text = "МАСТЕРСКАЯ ПРЯЖИ"
 	warehouse_subtitle.position = Vector3(0, 4.80, -29.82)
 	warehouse_subtitle.rotation_degrees.y = 0.0
@@ -1290,6 +1280,46 @@ func _build_warehouse() -> void:
 			var shelf_z := -22.15 + float(spool_index % 3) * 2.05
 			_add_yarn_decoration(Vector3(side * 8.55, shelf_y, shelf_z), 0.20, shelf_color)
 
+
+
+	_build_warehouse_stools()
+
+func _build_warehouse_stools() -> void:
+	# Two timber stools stand beside the storage area, clear of the yarn mound.
+	_create_physical_stool(self, "WarehousePhysicalStool_Left", Vector3(-8.15, 0.0, -13.25), "warehouse_physical_stools", true, "WarehouseStool")
+	_create_physical_stool(self, "WarehousePhysicalStool_Right", Vector3(8.15, 0.0, -13.25), "warehouse_physical_stools", true, "WarehouseStool")
+
+
+func _create_physical_stool(parent: Node3D, body_name: String, stool_position: Vector3, group_name: String, collision_enabled: bool, part_prefix: String) -> StaticBody3D:
+	var stool := StaticBody3D.new()
+	stool.name = body_name
+	stool.position = stool_position
+	stool.collision_layer = 1 if collision_enabled else 0
+	stool.collision_mask = 1 if collision_enabled else 0
+	stool.add_to_group("physical_stools")
+	if not group_name.is_empty():
+		stool.add_to_group(group_name)
+	parent.add_child(stool)
+	var leg_color := Color(0.39, 0.26, 0.19)
+	var seat_color := Color(0.78, 0.55, 0.43)
+	var leg_index := 0
+	for x in [-0.27, 0.27]:
+		for z in [-0.27, 0.27]:
+			_add_stool_part(stool, "%sLeg_%d" % [part_prefix, leg_index], Vector3(x, 0.34, z), Vector3(0.10, 0.68, 0.10), leg_color)
+			leg_index += 1
+	_add_stool_part(stool, "%sSeat" % part_prefix, Vector3(0.0, 0.71, 0.0), Vector3(0.82, 0.14, 0.82), seat_color)
+	return stool
+
+
+func _add_stool_part(parent: StaticBody3D, part_name: String, part_position: Vector3, part_size: Vector3, color: Color) -> void:
+	_add_upgrade_visual_box(parent, part_name, part_position, part_size, color)
+	var collision := CollisionShape3D.new()
+	collision.name = part_name + "Collision"
+	var shape := BoxShape3D.new()
+	shape.size = part_size
+	collision.shape = shape
+	collision.position = part_position
+	parent.add_child(collision)
 
 
 func _add_street_door() -> void:
@@ -1380,6 +1410,7 @@ func _build_street() -> void:
 	_add_box(self, "Garden shop signboard", Vector3(0.0, 3.66, 7.38), Vector3(5.8, 1.35, 0.18), Color(0.34, 0.20, 0.15))
 	var street_sign := Label3D.new()
 	street_sign.name = "GardenSign"
+	street_sign.billboard = BaseMaterial3D.BILLBOARD_DISABLED
 	street_sign.text = "МУР-МОТОК"
 	street_sign.position = Vector3(0.0, 3.88, 7.50)
 	street_sign.rotation_degrees.y = 0.0
@@ -1389,6 +1420,7 @@ func _build_street() -> void:
 	street_sign.outline_modulate = Color(0.22, 0.13, 0.10)
 	add_child(street_sign)
 	var garden_subtitle := Label3D.new()
+	garden_subtitle.billboard = BaseMaterial3D.BILLBOARD_DISABLED
 	garden_subtitle.text = "ВЯЗАНЫЕ ИГРУШКИ"
 	garden_subtitle.position = Vector3(0.0, 3.38, 7.50)
 	garden_subtitle.rotation_degrees.y = 0.0
@@ -2255,17 +2287,19 @@ func _build_character_editor(canvas: CanvasLayer) -> void:
 
 	var preview_container := SubViewportContainer.new()
 	preview_container.name = "CharacterPreview"
-	preview_container.custom_minimum_size = Vector2(480, 640)
+	preview_container.custom_minimum_size = Vector2(520, 640)
 	preview_container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	preview_container.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	preview_container.stretch = true
+	preview_container.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	preview_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layout.add_child(preview_container)
 
 	var preview_viewport := SubViewport.new()
 	preview_viewport.name = "CharacterPreviewViewport"
-	preview_viewport.size = Vector2i(560, 680)
+	preview_viewport.size = Vector2i(520, 640)
 	preview_viewport.own_world_3d = true
+	preview_viewport.transparent_bg = false
 	preview_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	preview_viewport.process_mode = Node.PROCESS_MODE_ALWAYS
 	preview_container.add_child(preview_viewport)
@@ -2296,10 +2330,27 @@ func _build_character_editor(canvas: CanvasLayer) -> void:
 
 	var preview_camera := Camera3D.new()
 	preview_camera.name = "CharacterPreviewCamera"
-	preview_camera.position = Vector3(0.0, 1.10, -3.65)
-	preview_camera.look_at(Vector3(0.0, 0.92, 0.0), Vector3.UP)
-	preview_camera.current = true
+	preview_camera.position = Vector3(0.0, 1.02, -3.05)
+	preview_camera.fov = 42.0
+	preview_camera.near = 0.05
+	preview_camera.far = 30.0
+	preview_camera.look_at(Vector3(0.0, 0.98, 0.0), Vector3.UP)
 	preview_viewport.add_child(preview_camera)
+	preview_camera.make_current()
+	var preview_platform := MeshInstance3D.new()
+	preview_platform.name = "CharacterPreviewPlatform"
+	var platform_mesh := CylinderMesh.new()
+	platform_mesh.top_radius = 0.72
+	platform_mesh.bottom_radius = 0.72
+	platform_mesh.height = 0.08
+	platform_mesh.radial_segments = 48
+	preview_platform.mesh = platform_mesh
+	preview_platform.position = Vector3(0.0, -0.045, 0.0)
+	var platform_material := StandardMaterial3D.new()
+	platform_material.albedo_color = Color(0.65, 0.56, 0.70)
+	platform_material.roughness = 0.9
+	preview_platform.material_override = platform_material
+	preview_viewport.add_child(preview_platform)
 
 	character_preview_root = Node3D.new()
 	character_preview_root.name = "CharacterPreviewRoot"
@@ -2396,8 +2447,12 @@ func _refresh_character_preview() -> void:
 	for child in character_preview_root.get_children():
 		character_preview_root.remove_child(child)
 		child.queue_free()
+	character_preview_root.visible = true
 	character_preview_model = CHARACTER_APPEARANCE_SCRIPT.create_character(character_preview_root, character_appearance, "CharacterPreviewModel")
-	character_preview_model.rotation.y = deg_to_rad(-7.0)
+	character_preview_model.visible = true
+	character_preview_model.position = Vector3(0.0, 0.015, 0.0)
+	character_preview_model.scale = Vector3(1.08, 1.08, 1.08)
+	character_preview_model.rotation.y = 0.0
 
 
 func _refresh_player_avatar() -> void:
@@ -2649,6 +2704,7 @@ func _build_main_menu_scene(viewport: SubViewport) -> void:
 
 	_menu_add_box(world, "ShopSignBoard", Vector3(4.6, 4.16, 0.28), Vector3(5.6, 1.02, 0.22), Color(0.35, 0.20, 0.15))
 	var shop_sign := Label3D.new()
+	shop_sign.billboard = BaseMaterial3D.BILLBOARD_DISABLED
 	shop_sign.text = "МУР-МОТОК"
 	shop_sign.position = Vector3(4.6, 4.03, 0.42)
 	shop_sign.font_size = 68
@@ -2658,6 +2714,7 @@ func _build_main_menu_scene(viewport: SubViewport) -> void:
 	world.add_child(shop_sign)
 
 	var shop_subtitle := Label3D.new()
+	shop_subtitle.billboard = BaseMaterial3D.BILLBOARD_DISABLED
 	shop_subtitle.text = "ПРЯЖА • ИГРУШКИ • УЮТ"
 	shop_subtitle.position = Vector3(4.6, 3.55, 0.42)
 	shop_subtitle.font_size = 24
@@ -2751,7 +2808,54 @@ func _menu_add_tree(parent: Node3D, position: Vector3, leaf_color: Color) -> voi
 		_menu_add_sphere(parent, "TreeCanopy", position + offset, 1.18, leaf_color)
 
 
-func _menu_add_cat(parent: Node3D, position: Vector3, fur_color: Color, scarf_color: Color, cat_name: String) -> void:
+func _create_curved_cat_tail(parent: Node3D, tail_material: Material, tail_position: Vector3) -> Node3D:
+	var tail := Node3D.new()
+	tail.name = "CatTail"
+	tail.position = tail_position
+	parent.add_child(tail)
+	var points: Array[Vector3] = [
+		Vector3.ZERO,
+		Vector3(0.10, 0.12, 0.02),
+		Vector3(0.22, 0.26, 0.03),
+		Vector3(0.25, 0.40, 0.00),
+		Vector3(0.17, 0.52, -0.04),
+		Vector3(0.02, 0.54, -0.07)
+	]
+	for segment_index in range(points.size() - 1):
+		_add_cat_tail_segment(tail, "CatTailSegment_%d" % segment_index, points[segment_index], points[segment_index + 1], 0.073, tail_material)
+	var tip := MeshInstance3D.new()
+	tip.name = "CatTailTip"
+	var tip_mesh := SphereMesh.new()
+	tip_mesh.radius = 0.067
+	tip_mesh.height = 0.13
+	tip_mesh.radial_segments = 20
+	tip_mesh.rings = 12
+	tip.mesh = tip_mesh
+	tip.position = points[points.size() - 1]
+	tip.material_override = tail_material
+	tail.add_child(tip)
+	return tail
+
+
+func _add_cat_tail_segment(parent: Node3D, object_name: String, start: Vector3, finish: Vector3, radius: float, material: Material) -> MeshInstance3D:
+	var direction := finish - start
+	var segment := MeshInstance3D.new()
+	segment.name = object_name
+	var capsule := CapsuleMesh.new()
+	capsule.radius = radius
+	capsule.height = direction.length() + radius * 2.0
+	capsule.radial_segments = 20
+	capsule.rings = 10
+	segment.mesh = capsule
+	segment.position = (start + finish) * 0.5
+	if direction.length_squared() > 0.0001:
+		segment.rotation = Quaternion(Vector3.UP, direction.normalized()).get_euler()
+	segment.material_override = material
+	parent.add_child(segment)
+	return segment
+
+
+func _menu_add_cat(parent: Node3D, position: Vector3, fur_color: Color, scarf_color: Color, cat_name: String) -> void:func _menu_add_cat(parent: Node3D, position: Vector3, fur_color: Color, scarf_color: Color, cat_name: String) -> void:
 	var cat := Node3D.new()
 	cat.name = "MenuCat_" + (cat_name if not cat_name.is_empty() else "Bench")
 	cat.position = position
@@ -2772,16 +2876,7 @@ func _menu_add_cat(parent: Node3D, position: Vector3, fur_color: Color, scarf_co
 		cat.add_child(ear)
 		_menu_add_sphere(cat, "CatEye", Vector3(side * 0.13, 1.00, -0.52), 0.035, Color(0.18, 0.14, 0.14))
 	_menu_add_sphere(cat, "CatNose", Vector3(0.0, 0.88, -0.535), 0.04, Color(0.92, 0.55, 0.63))
-	var tail := MeshInstance3D.new()
-	tail.name = "CatTail"
-	var tail_mesh := CapsuleMesh.new()
-	tail_mesh.radius = 0.075
-	tail_mesh.height = 0.36
-	tail.mesh = tail_mesh
-	tail.position = Vector3(0.34, 0.32, 0.25)
-	tail.rotation.z = deg_to_rad(-86.0)
-	tail.material_override = _menu_material(fur_color)
-	cat.add_child(tail)
+	_create_curved_cat_tail(cat, _menu_material(fur_color), Vector3(0.29, 0.34, 0.23))
 	if not cat_name.is_empty():
 		var name_label := Label3D.new()
 		name_label.text = cat_name
@@ -3483,6 +3578,11 @@ func _update_shop_upgrades_ui() -> void:
 		var level_visual := get_node_or_null("WorkshopLevel%dVisual" % level) as Node3D
 		if level_visual != null:
 			level_visual.visible = workshop_level >= level
+	var workshop_stool := get_node_or_null("WorkshopLevel2Visual/WorkshopStoolPhysicsBody") as StaticBody3D
+	if workshop_stool != null:
+		var stool_enabled := workshop_level >= 2
+		workshop_stool.collision_layer = 1 if stool_enabled else 0
+		workshop_stool.collision_mask = 1 if stool_enabled else 0
 	_update_crochet_hook_visual()
 
 func _get_upgrade_offer(upgrade_id: String) -> Dictionary:
@@ -3974,25 +4074,7 @@ func _spawn_customer(restore_timer: bool = false) -> void:
 		back_paw.position = Vector3(side * 0.23, 0.12, 0.27)
 		back_paw.material_override = fur_material
 		customer.add_child(back_paw)
-	var tail := MeshInstance3D.new()
-	tail.name = "CatTail"
-	var tail_mesh := CapsuleMesh.new()
-	tail_mesh.radius = 0.075
-	tail_mesh.height = 0.36
-	tail.mesh = tail_mesh
-	tail.position = Vector3(0.34, 0.32, 0.25)
-	tail.rotation.z = deg_to_rad(-86.0)
-	tail.material_override = fur_material
-	customer.add_child(tail)
-	var tail_tip := MeshInstance3D.new()
-	tail_tip.name = "CatTailTip"
-	var tail_tip_mesh := SphereMesh.new()
-	tail_tip_mesh.radius = 0.078
-	tail_tip_mesh.height = 0.09
-	tail_tip.mesh = tail_tip_mesh
-	tail_tip.position = Vector3(0.0, 0.17, 0.0)
-	tail_tip.material_override = fur_material
-	tail.add_child(tail_tip)
+	var tail := _create_curved_cat_tail(customer, fur_material, Vector3(0.27, 0.31, 0.25))
 
 	var name_label := Label3D.new()
 	name_label.name = "CustomerName"
