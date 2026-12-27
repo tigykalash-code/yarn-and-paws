@@ -558,7 +558,7 @@ func _build_upgrade_visuals() -> void:
 	waiting_sign.name = "WaitingAreaSign"
 	waiting_sign.text = "ЗОНА ОЖИДАНИЯ"
 	waiting_sign.position = Vector3(0.0, 2.26, 0.95)
-	waiting_sign.rotation.y = 0.0
+	waiting_sign.rotation.y = PI
 	waiting_sign.billboard = BaseMaterial3D.BILLBOARD_DISABLED
 	waiting_sign.font_size = 22
 	waiting_sign.outline_size = 4
@@ -2334,8 +2334,8 @@ func _build_character_editor(canvas: CanvasLayer) -> void:
 	preview_camera.fov = 42.0
 	preview_camera.near = 0.05
 	preview_camera.far = 30.0
-	preview_camera.look_at(Vector3(0.0, 0.98, 0.0), Vector3.UP)
 	preview_viewport.add_child(preview_camera)
+	preview_camera.look_at(Vector3(0.0, 0.98, 0.0), Vector3.UP)
 	preview_camera.make_current()
 	var preview_platform := MeshInstance3D.new()
 	preview_platform.name = "CharacterPreviewPlatform"
