@@ -2855,7 +2855,7 @@ func _add_cat_tail_segment(parent: Node3D, object_name: String, start: Vector3, 
 	return segment
 
 
-func _menu_add_cat(parent: Node3D, position: Vector3, fur_color: Color, scarf_color: Color, cat_name: String) -> void:func _menu_add_cat(parent: Node3D, position: Vector3, fur_color: Color, scarf_color: Color, cat_name: String) -> void:
+func _menu_add_cat(parent: Node3D, position: Vector3, fur_color: Color, scarf_color: Color, cat_name: String) -> void:
 	var cat := Node3D.new()
 	cat.name = "MenuCat_" + (cat_name if not cat_name.is_empty() else "Bench")
 	cat.position = position
