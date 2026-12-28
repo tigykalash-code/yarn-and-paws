@@ -195,10 +195,9 @@ func _run_smoke_tests() -> void:
 	if player == null:
 		_fail("Player node was not created.")
 		return
-	var player_hand := player.get_node_or_null("Head/Camera3D/FirstPersonCrochetHook") as Node3D
-	var previous_hand_mesh := player_hand.get_node_or_null("Hand") as MeshInstance3D if player_hand != null else null
-	if player_hand == null or previous_hand_mesh == null or player_hand.get_node_or_null("HandThumb") != null or player_hand.get_node_or_null("SleeveCuff") != null or not previous_hand_mesh.scale.is_equal_approx(Vector3.ONE):
-		_fail("The previous clean first-person hand model was not restored.")
+	var player_tool_rig := player.get_node_or_null("Head/Camera3D/FirstPersonCrochetHook") as Node3D
+	if player_tool_rig == null or player_tool_rig.get_node_or_null("WoodenCrochetHook") == null or player_tool_rig.get_node_or_null("CrochetHookTip") == null or player_tool_rig.get_node_or_null("Hand") != null or player_tool_rig.get_node_or_null("Sleeve") != null:
+		_fail("The first-person crochet hook should remain visible without a floating hand or sleeve.")
 		return
 	if (player.collision_mask & 4) == 0:
 		_fail("The player collision mask must include the individual yarn ball collision layer.")
@@ -378,6 +377,11 @@ func _run_smoke_tests() -> void:
 	if avatar == null or not avatar.visible or avatar.get_node_or_null("Body") == null or avatar.get_node_or_null("Face") == null:
 		_fail("The player's full cat avatar model is missing or hidden in the playable scene.")
 		return
+	var avatar_hook := avatar.get_node_or_null("MouthCrochetHook/HookShaft") as MeshInstance3D
+	var avatar_tail := avatar.get_node_or_null("Tail") as Node3D
+	if avatar_hook == null or avatar_tail == null or avatar.get_script() == null:
+		_fail("The avatar should hold its crochet hook in its teeth and have an animated tail.")
+		return
 	if first_person_camera == null or first_person_camera.cull_mask != 5:
 		_fail("The first-person camera must keep the avatar hidden while rendering the room walls and first-person world layer.")
 		return
@@ -396,8 +400,9 @@ func _run_smoke_tests() -> void:
 	if mirror_viewport == null or mirror_camera == null or mirror_surface == null or mirror_viewport.world_3d != game.get_viewport().world_3d:
 		_fail("The mirror reflection viewport is not connected to the active workshop world.")
 		return
-	if mirror_camera.cull_mask != 3 or mirror_surface.layers != 4:
-		_fail("The mirror camera or reflective panel is using an incorrect render layer.")
+	var mirror_material := mirror_surface.material_override as StandardMaterial3D if mirror_surface != null else null
+	if mirror_camera.cull_mask != 3 or mirror_surface.layers != 4 or mirror_material == null or mirror_material.albedo_texture != mirror_viewport.get_texture():
+		_fail("The mirror camera, reflective panel, or live viewport texture is not configured correctly.")
 		return
 	var workshop_left_wall := game.get_node("Left wall") as StaticBody3D
 	var warehouse_left_wall := game.get_node("Warehouse left wall") as StaticBody3D
@@ -411,14 +416,17 @@ func _run_smoke_tests() -> void:
 	root.add_child(accessory_test_root)
 	var bow_test: Node3D = CHARACTER_APPEARANCE_SCRIPT.create_character(accessory_test_root, {"gender":"male","fur_color":0,"hairstyle":"none","accessory":"bow"}, "BowPlacementTest")
 	var bow_knot := bow_test.get_node("Accessory/BowKnot") as MeshInstance3D
-	if bow_knot == null or bow_knot.position.y < 1.7 or bow_knot.position.z > -0.30:
-		_fail("The bow is not positioned on the front of the ear.")
+	var bow_left := bow_test.get_node("Accessory/BowLeft") as MeshInstance3D
+	var bow_right := bow_test.get_node("Accessory/BowRight") as MeshInstance3D
+	if bow_knot == null or bow_left == null or bow_right == null or bow_knot.position.y < 1.82 or bow_knot.position.z > -0.33:
+		_fail("The bow is not centered on the upper front of the left ear.")
 		return
 	var scarf_test: Node3D = CHARACTER_APPEARANCE_SCRIPT.create_character(accessory_test_root, {"gender":"male","fur_color":0,"hairstyle":"none","accessory":"scarf"}, "ScarfPlacementTest")
 	var scarf_collar := scarf_test.get_node("Accessory/ScarfCollar") as MeshInstance3D
-	var scarf_end := scarf_test.get_node("Accessory/ScarfEnd") as MeshInstance3D
-	if scarf_collar == null or scarf_end == null or (scarf_collar.mesh as TorusMesh).outer_radius < 0.39 or scarf_end.position.z > -0.37:
-		_fail("The scarf collar or hanging front strip is not placed outside the neck and on the chest.")
+	var scarf_left := scarf_test.get_node("Accessory/ScarfEndLeft") as MeshInstance3D
+	var scarf_right := scarf_test.get_node("Accessory/ScarfEndRight") as MeshInstance3D
+	if scarf_collar == null or scarf_left == null or scarf_right == null or (scarf_collar.mesh as TorusMesh).outer_radius < 0.38 or not is_equal_approx(scarf_collar.rotation.x, PI * 0.5) or scarf_left.position.z > -0.40 or scarf_right.position.z > -0.40:
+		_fail("The scarf must wrap horizontally around the neck and have two short, separate ends on the chest.")
 		return
 	accessory_test_root.queue_free()
 	if game.get_node_or_null("CrochetWorkbench") == null:

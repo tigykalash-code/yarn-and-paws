@@ -133,35 +133,9 @@ func try_interact() -> String:
 func _create_first_person_crochet_hook() -> void:
 	tool_rig = Node3D.new()
 	tool_rig.name = "FirstPersonCrochetHook"
-	tool_rig.position = Vector3(0.28, -0.34, -0.62)
+	# Keep the tool visible in first person without a floating hand or sleeve.
+	tool_rig.position = Vector3(0.18, -0.25, -0.58)
 	camera.add_child(tool_rig)
-	var sleeve := MeshInstance3D.new()
-	sleeve.name = "Sleeve"
-	var sleeve_mesh := CapsuleMesh.new()
-	sleeve_mesh.radius = 0.105
-	sleeve_mesh.height = 0.46
-	sleeve.mesh = sleeve_mesh
-	sleeve.position = Vector3(-0.06, -0.16, 0.06)
-	sleeve.rotation.z = deg_to_rad(-38.0)
-	var sleeve_material := StandardMaterial3D.new()
-	sleeve_material.albedo_color = Color(0.77, 0.52, 0.63)
-	sleeve_material.roughness = 0.92
-	sleeve.material_override = sleeve_material
-	tool_rig.add_child(sleeve)
-	var hand := MeshInstance3D.new()
-	hand.name = "Hand"
-	var hand_mesh := SphereMesh.new()
-	hand_mesh.radius = 0.125
-	hand_mesh.height = 0.25
-	hand_mesh.radial_segments = 18
-	hand_mesh.rings = 10
-	hand.mesh = hand_mesh
-	hand.position = Vector3(0.10, 0.025, -0.01)
-	var hand_material := StandardMaterial3D.new()
-	hand_material.albedo_color = Color(0.91, 0.68, 0.55)
-	hand_material.roughness = 0.95
-	hand.material_override = hand_material
-	tool_rig.add_child(hand)
 	var hook := MeshInstance3D.new()
 	hook.name = "WoodenCrochetHook"
 	var hook_mesh := CylinderMesh.new()

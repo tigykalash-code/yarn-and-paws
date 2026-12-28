@@ -1,5 +1,7 @@
 extends RefCounted
 
+const AVATAR_IDLE_SCRIPT: Script = preload("res://scripts/avatar_idle.gd")
+
 const FUR_COLORS: Array[Color] = [
 	Color(0.87, 0.48, 0.25),
 	Color(0.91, 0.83, 0.68),
@@ -39,7 +41,6 @@ static func get_default_appearance() -> Dictionary:
 static func create_character(parent: Node3D, appearance: Dictionary, node_name: String = "CharacterAvatar") -> Node3D:
 	var root := Node3D.new()
 	root.name = node_name
-	parent.add_child(root)
 
 	var color_index := clampi(int(appearance.get("fur_color", 0)), 0, FUR_COLORS.size() - 1)
 	var fur: Color = FUR_COLORS[color_index]
@@ -89,7 +90,10 @@ static func create_character(parent: Node3D, appearance: Dictionary, node_name: 
 
 	_add_tail(root, fur)
 	_add_hairstyle(root, str(appearance.get("hairstyle", "tuft")), fur_dark)
+	_add_mouth_hook(root)
 	_add_accessory(root, str(appearance.get("accessory", "none")))
+	root.set_script(AVATAR_IDLE_SCRIPT)
+	parent.add_child(root)
 	return root
 
 
@@ -135,6 +139,9 @@ static func _add_capsule(parent: Node3D, object_name: String, start: Vector3, fi
 
 
 static func _add_tail(parent: Node3D, fur: Color) -> void:
+	var tail := Node3D.new()
+	tail.name = "Tail"
+	parent.add_child(tail)
 	var points: Array[Vector3] = [
 		Vector3(0.30, 0.61, 0.20),
 		Vector3(0.45, 0.72, 0.28),
@@ -145,7 +152,45 @@ static func _add_tail(parent: Node3D, fur: Color) -> void:
 		Vector3(0.22, 0.83, -0.10)
 	]
 	for index in range(points.size() - 1):
-		_add_capsule(parent, "TailSegment_%d" % index, points[index], points[index + 1], 0.072, fur)
+		_add_capsule(tail, "TailSegment_%d" % index, points[index], points[index + 1], 0.072, fur)
+
+
+static func _add_mouth_hook(parent: Node3D) -> void:
+	var hook := Node3D.new()
+	hook.name = "MouthCrochetHook"
+	parent.add_child(hook)
+	var wood := _make_material(Color(0.60, 0.37, 0.22))
+	var shaft := MeshInstance3D.new()
+	shaft.name = "HookShaft"
+	var shaft_mesh := CapsuleMesh.new()
+	shaft_mesh.radius = 0.022
+	shaft_mesh.height = 0.66
+	shaft_mesh.radial_segments = 16
+	shaft.mesh = shaft_mesh
+	shaft.position = Vector3(0.02, 1.09, -0.755)
+	shaft.rotation.z = PI * 0.5
+	shaft.material_override = wood
+	hook.add_child(shaft)
+	var tip := MeshInstance3D.new()
+	tip.name = "HookTip"
+	var tip_mesh := SphereMesh.new()
+	tip_mesh.radius = 0.038
+	tip_mesh.height = 0.076
+	tip.mesh = tip_mesh
+	tip.position = Vector3(0.345, 1.09, -0.755)
+	tip.material_override = wood
+	hook.add_child(tip)
+	var hook_curve := MeshInstance3D.new()
+	hook_curve.name = "HookCurve"
+	var curve_mesh := CapsuleMesh.new()
+	curve_mesh.radius = 0.018
+	curve_mesh.height = 0.12
+	curve_mesh.radial_segments = 12
+	hook_curve.mesh = curve_mesh
+	hook_curve.position = Vector3(0.33, 1.135, -0.755)
+	hook_curve.rotation.z = deg_to_rad(48.0)
+	hook_curve.material_override = wood
+	hook.add_child(hook_curve)
 
 
 static func _add_hairstyle(parent: Node3D, style: String, hair_color: Color) -> void:
@@ -184,10 +229,12 @@ static func _add_accessory(parent: Node3D, accessory: String) -> void:
 	var gold := Color(0.92, 0.69, 0.34)
 	match accessory:
 		"bow":
-			# Keep the bow attached to the outer front of the left ear, clear of the face.
-			_add_ellipsoid(group, "BowLeft", Vector3(-0.51, 1.78, -0.285), Vector3(0.145, 0.095, 0.055), pink)
-			_add_ellipsoid(group, "BowRight", Vector3(-0.29, 1.78, -0.285), Vector3(0.145, 0.095, 0.055), pink)
-			_add_ellipsoid(group, "BowKnot", Vector3(-0.40, 1.78, -0.345), Vector3(0.061, 0.061, 0.043), gold)
+			# A compact soft bow sits on the upper front of the left ear.
+			var bow_left := _add_ellipsoid(group, "BowLeft", Vector3(-0.45, 1.88, -0.30), Vector3(0.115, 0.072, 0.040), pink)
+			bow_left.rotation.z = deg_to_rad(24.0)
+			var bow_right := _add_ellipsoid(group, "BowRight", Vector3(-0.22, 1.88, -0.30), Vector3(0.115, 0.072, 0.040), pink)
+			bow_right.rotation.z = deg_to_rad(-24.0)
+			_add_ellipsoid(group, "BowKnot", Vector3(-0.335, 1.88, -0.345), Vector3(0.052, 0.052, 0.038), gold)
 		"glasses":
 			for side in [-1.0, 1.0]:
 				var lens := MeshInstance3D.new()
@@ -204,21 +251,22 @@ static func _add_accessory(parent: Node3D, accessory: String) -> void:
 				group.add_child(lens)
 			_add_capsule(group, "GlassesBridge", Vector3(-0.075, 1.325, -0.666), Vector3(0.075, 1.325, -0.666), 0.012, Color(0.20, 0.16, 0.19))
 		"scarf":
-			# A wider ring sits on the outside of the neck instead of clipping into it.
+			# The collar is horizontal around the neck; two short soft ends rest neatly on the chest.
 			var collar := MeshInstance3D.new()
 			collar.name = "ScarfCollar"
 			var collar_mesh := TorusMesh.new()
 			collar_mesh.inner_radius = 0.32
-			collar_mesh.outer_radius = 0.405
-			collar_mesh.rings = 32
-			collar_mesh.ring_segments = 16
+			collar_mesh.outer_radius = 0.39
+			collar_mesh.rings = 36
+			collar_mesh.ring_segments = 18
 			collar.mesh = collar_mesh
-			collar.position = Vector3(0.0, 0.94, -0.025)
+			collar.position = Vector3(0.0, 1.015, -0.10)
+			collar.rotation.x = PI * 0.5
 			collar.material_override = _make_material(Color(0.78, 0.40, 0.53))
 			group.add_child(collar)
-			_add_ellipsoid(group, "ScarfKnot", Vector3(0.14, 0.91, -0.365), Vector3(0.13, 0.105, 0.075), Color(0.84, 0.48, 0.58))
-			_add_ellipsoid(group, "ScarfEnd", Vector3(0.16, 0.64, -0.405), Vector3(0.105, 0.285, 0.065), Color(0.84, 0.48, 0.58))
-			_add_ellipsoid(group, "ScarfTip", Vector3(0.16, 0.365, -0.405), Vector3(0.105, 0.055, 0.064), Color(0.92, 0.62, 0.68))
+			var scarf_color := Color(0.84, 0.48, 0.58)
+			_add_capsule(group, "ScarfEndLeft", Vector3(-0.17, 0.88, -0.43), Vector3(-0.12, 0.57, -0.44), 0.062, scarf_color)
+			_add_capsule(group, "ScarfEndRight", Vector3(0.02, 0.88, -0.43), Vector3(0.07, 0.57, -0.44), 0.062, scarf_color)
 		"flower":
 			for petal_index in range(5):
 				var angle := float(petal_index) * TAU / 5.0

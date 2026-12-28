@@ -17,7 +17,7 @@ func initialize_reflection() -> void:
 
 	mirror_viewport = SubViewport.new()
 	mirror_viewport.name = "MirrorReflectionViewport"
-	mirror_viewport.size = Vector2i(512, 960)
+	mirror_viewport.size = Vector2i(768, 1280)
 	mirror_viewport.world_3d = get_viewport().world_3d
 	mirror_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	mirror_viewport.gui_disable_input = true
@@ -45,7 +45,7 @@ func initialize_reflection() -> void:
 	var mirror_quad := QuadMesh.new()
 	mirror_quad.size = Vector2(1.30, 2.40)
 	reflection_surface.mesh = mirror_quad
-	reflection_surface.position = Vector3(0.14, 0.0, 0.0)
+	reflection_surface.position = Vector3(0.065, 0.0, 0.0)
 	reflection_surface.rotation = Vector3(0.0, PI * 0.5, 0.0)
 	# Keep the mirror panel out of both the player's view and its own reflection render.
 	reflection_surface.layers = 4
@@ -73,8 +73,9 @@ func _sync_reflection_camera() -> void:
 	if source_camera == null:
 		return
 
-	var plane_normal := global_transform.basis.x.normalized()
-	var plane_point := global_position
+	# Reflect from the exact plane of the visible quad, not the center of its collision box.
+	var plane_normal := reflection_surface.global_transform.basis.z.normalized()
+	var plane_point := reflection_surface.global_position
 	var source_position := source_camera.global_position
 	var reflected_position := source_position - 2.0 * plane_normal * (source_position - plane_point).dot(plane_normal)
 	var source_forward := -source_camera.global_transform.basis.z.normalized()
@@ -84,11 +85,18 @@ func _sync_reflection_camera() -> void:
 	if reflected_forward.length_squared() < 0.0001 or reflected_up.length_squared() < 0.0001:
 		return
 
+	reflection_camera.projection = source_camera.projection
 	reflection_camera.fov = source_camera.fov
+	reflection_camera.size = source_camera.size
 	reflection_camera.keep_aspect = source_camera.keep_aspect
+	reflection_camera.frustum_offset = source_camera.frustum_offset
 	reflection_camera.near = source_camera.near
 	reflection_camera.far = source_camera.far
-	reflection_camera.look_at_from_position(reflected_position, reflected_position + reflected_forward, reflected_up)
+	reflection_camera.look_at_from_position(
+		reflected_position,
+		reflected_position + reflected_forward.normalized(),
+		reflected_up.normalized()
+	)
 
 
 func is_reflection_active() -> bool:
