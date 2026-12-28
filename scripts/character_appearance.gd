@@ -184,9 +184,10 @@ static func _add_accessory(parent: Node3D, accessory: String) -> void:
 	var gold := Color(0.92, 0.69, 0.34)
 	match accessory:
 		"bow":
-			_add_ellipsoid(group, "BowLeft", Vector3(-0.34, 1.68, -0.36), Vector3(0.12, 0.085, 0.055), pink)
-			_add_ellipsoid(group, "BowRight", Vector3(-0.18, 1.68, -0.36), Vector3(0.12, 0.085, 0.055), pink)
-			_add_ellipsoid(group, "BowKnot", Vector3(-0.26, 1.68, -0.415), Vector3(0.055, 0.055, 0.035), gold)
+			# Keep the bow attached to the outer front of the left ear, clear of the face.
+			_add_ellipsoid(group, "BowLeft", Vector3(-0.51, 1.78, -0.285), Vector3(0.145, 0.095, 0.055), pink)
+			_add_ellipsoid(group, "BowRight", Vector3(-0.29, 1.78, -0.285), Vector3(0.145, 0.095, 0.055), pink)
+			_add_ellipsoid(group, "BowKnot", Vector3(-0.40, 1.78, -0.345), Vector3(0.061, 0.061, 0.043), gold)
 		"glasses":
 			for side in [-1.0, 1.0]:
 				var lens := MeshInstance3D.new()
@@ -203,18 +204,21 @@ static func _add_accessory(parent: Node3D, accessory: String) -> void:
 				group.add_child(lens)
 			_add_capsule(group, "GlassesBridge", Vector3(-0.075, 1.325, -0.666), Vector3(0.075, 1.325, -0.666), 0.012, Color(0.20, 0.16, 0.19))
 		"scarf":
+			# A wider ring sits on the outside of the neck instead of clipping into it.
 			var collar := MeshInstance3D.new()
 			collar.name = "ScarfCollar"
 			var collar_mesh := TorusMesh.new()
-			collar_mesh.inner_radius = 0.245
-			collar_mesh.outer_radius = 0.315
-			collar_mesh.rings = 24
-			collar_mesh.ring_segments = 10
+			collar_mesh.inner_radius = 0.32
+			collar_mesh.outer_radius = 0.405
+			collar_mesh.rings = 32
+			collar_mesh.ring_segments = 16
 			collar.mesh = collar_mesh
-			collar.position = Vector3(0.0, 0.93, 0.03)
+			collar.position = Vector3(0.0, 0.94, -0.025)
 			collar.material_override = _make_material(Color(0.78, 0.40, 0.53))
 			group.add_child(collar)
-			_add_ellipsoid(group, "ScarfEnd", Vector3(0.20, 0.79, -0.28), Vector3(0.085, 0.21, 0.055), Color(0.84, 0.48, 0.58))
+			_add_ellipsoid(group, "ScarfKnot", Vector3(0.14, 0.91, -0.365), Vector3(0.13, 0.105, 0.075), Color(0.84, 0.48, 0.58))
+			_add_ellipsoid(group, "ScarfEnd", Vector3(0.16, 0.64, -0.405), Vector3(0.105, 0.285, 0.065), Color(0.84, 0.48, 0.58))
+			_add_ellipsoid(group, "ScarfTip", Vector3(0.16, 0.365, -0.405), Vector3(0.105, 0.055, 0.064), Color(0.92, 0.62, 0.68))
 		"flower":
 			for petal_index in range(5):
 				var angle := float(petal_index) * TAU / 5.0

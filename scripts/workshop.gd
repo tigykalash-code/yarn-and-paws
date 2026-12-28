@@ -465,6 +465,7 @@ func _build_workshop() -> void:
 	mirror.set_script(MIRROR_SCRIPT)
 	mirror.set("shop_owner", self)
 	mirror.add_to_group("interactable")
+	mirror.call("initialize_reflection")
 	_add_box(self, "Mirror frame top", Vector3(-8.62, 3.08, -1.6), Vector3(0.26, 0.14, 1.65), Color(0.57, 0.34, 0.23))
 	_add_box(self, "Mirror frame bottom", Vector3(-8.62, 0.36, -1.6), Vector3(0.26, 0.14, 1.65), Color(0.57, 0.34, 0.23))
 	_add_box(self, "Mirror frame side A", Vector3(-8.62, 1.72, -2.39), Vector3(0.26, 2.8, 0.14), Color(0.57, 0.34, 0.23))
@@ -1272,8 +1273,26 @@ func _build_warehouse() -> void:
 			_add_box(self, "Warehouse storage shelf", Vector3(rack_x, shelf_y, -20.0), Vector3(1.6, 0.16, 7.0), Color(0.42, 0.34, 0.29))
 		for rack_z in [-23.2, -20.0, -16.8]:
 			_add_box(self, "Warehouse rack upright", Vector3(rack_x, 2.45, rack_z), Vector3(0.16, 4.9, 0.16), Color(0.34, 0.29, 0.26))
-		_add_wood_visual(self, "Warehouse supply crate", Vector3(side * 8.45, 0.48, -27.2), Vector3(1.15, 0.92, 1.05), Color(0.48, 0.31, 0.21), 1.1)
-		_add_wood_visual(self, "Warehouse crate lid", Vector3(side * 8.45, 0.96, -27.2), Vector3(1.20, 0.09, 1.10), Color(0.66, 0.45, 0.29), 0.9)
+		var supply_crate := _add_box(self, "Warehouse supply crate", Vector3(side * 8.45, 0.48, -27.2), Vector3(1.15, 0.92, 1.05), Color(0.48, 0.31, 0.21))
+		supply_crate.add_to_group("warehouse_crates")
+		var crate_mesh := supply_crate.get_child(1) as MeshInstance3D
+		var crate_material := ShaderMaterial.new()
+		crate_material.shader = ROOM_SURFACE_SHADER
+		crate_material.set_shader_parameter("base_color", Color(0.48, 0.31, 0.21))
+		crate_material.set_shader_parameter("surface_style", ROOM_SURFACE_WOOD)
+		crate_material.set_shader_parameter("detail_scale", 1.1)
+		crate_material.set_shader_parameter("detail_strength", 0.30)
+		crate_mesh.material_override = crate_material
+		var crate_lid := _add_box(self, "Warehouse crate lid", Vector3(side * 8.45, 0.96, -27.2), Vector3(1.20, 0.09, 1.10), Color(0.66, 0.45, 0.29))
+		crate_lid.add_to_group("warehouse_crates")
+		var lid_mesh := crate_lid.get_child(1) as MeshInstance3D
+		var lid_material := ShaderMaterial.new()
+		lid_material.shader = ROOM_SURFACE_SHADER
+		lid_material.set_shader_parameter("base_color", Color(0.66, 0.45, 0.29))
+		lid_material.set_shader_parameter("surface_style", ROOM_SURFACE_WOOD)
+		lid_material.set_shader_parameter("detail_scale", 0.9)
+		lid_material.set_shader_parameter("detail_strength", 0.30)
+		lid_mesh.material_override = lid_material
 		for spool_index in range(6):
 			var shelf_color: Color = [Color(0.91, 0.43, 0.53), Color(0.95, 0.71, 0.38), Color(0.45, 0.69, 0.70), Color(0.68, 0.56, 0.79), Color(0.88, 0.79, 0.65), Color(0.55, 0.72, 0.48)][spool_index]
 			var shelf_y: float = [1.52, 2.82][int(spool_index / 3)]
@@ -1281,45 +1300,6 @@ func _build_warehouse() -> void:
 			_add_yarn_decoration(Vector3(side * 8.55, shelf_y, shelf_z), 0.20, shelf_color)
 
 
-
-	_build_warehouse_stools()
-
-func _build_warehouse_stools() -> void:
-	# Two timber stools stand beside the storage area, clear of the yarn mound.
-	_create_physical_stool(self, "WarehousePhysicalStool_Left", Vector3(-8.15, 0.0, -13.25), "warehouse_physical_stools", true, "WarehouseStool")
-	_create_physical_stool(self, "WarehousePhysicalStool_Right", Vector3(8.15, 0.0, -13.25), "warehouse_physical_stools", true, "WarehouseStool")
-
-
-func _create_physical_stool(parent: Node3D, body_name: String, stool_position: Vector3, group_name: String, collision_enabled: bool, part_prefix: String) -> StaticBody3D:
-	var stool := StaticBody3D.new()
-	stool.name = body_name
-	stool.position = stool_position
-	stool.collision_layer = 1 if collision_enabled else 0
-	stool.collision_mask = 1 if collision_enabled else 0
-	stool.add_to_group("physical_stools")
-	if not group_name.is_empty():
-		stool.add_to_group(group_name)
-	parent.add_child(stool)
-	var leg_color := Color(0.39, 0.26, 0.19)
-	var seat_color := Color(0.78, 0.55, 0.43)
-	var leg_index := 0
-	for x in [-0.27, 0.27]:
-		for z in [-0.27, 0.27]:
-			_add_stool_part(stool, "%sLeg_%d" % [part_prefix, leg_index], Vector3(x, 0.34, z), Vector3(0.10, 0.68, 0.10), leg_color)
-			leg_index += 1
-	_add_stool_part(stool, "%sSeat" % part_prefix, Vector3(0.0, 0.71, 0.0), Vector3(0.82, 0.14, 0.82), seat_color)
-	return stool
-
-
-func _add_stool_part(parent: StaticBody3D, part_name: String, part_position: Vector3, part_size: Vector3, color: Color) -> void:
-	_add_upgrade_visual_box(parent, part_name, part_position, part_size, color)
-	var collision := CollisionShape3D.new()
-	collision.name = part_name + "Collision"
-	var shape := BoxShape3D.new()
-	shape.size = part_size
-	collision.shape = shape
-	collision.position = part_position
-	parent.add_child(collision)
 
 
 func _add_street_door() -> void:
@@ -2463,9 +2443,28 @@ func _refresh_player_avatar() -> void:
 		player.remove_child(old_avatar)
 		old_avatar.queue_free()
 	var avatar: Node3D = CHARACTER_APPEARANCE_SCRIPT.create_character(player, character_appearance, "CharacterAvatar")
-	# The local game remains first-person. The same avatar is ready for mirrors and future remote-player rendering.
-	avatar.visible = false
+	# Render the full avatar on its own layer: first-person view stays clear while mirrors and other players see the model.
+	avatar.visible = true
+	_set_avatar_render_layers(avatar, 2)
+	var first_person_camera := player.get_node_or_null("Head/Camera3D") as Camera3D
+	if first_person_camera != null:
+		first_person_camera.cull_mask = 1
+	_set_scene_light_layers(self, 2)
 	avatar.set_meta("character_appearance", character_appearance.duplicate(true))
+
+
+func _set_avatar_render_layers(node: Node, layer_mask: int) -> void:
+	if node is VisualInstance3D:
+		(node as VisualInstance3D).layers = layer_mask
+	for child in node.get_children():
+		_set_avatar_render_layers(child, layer_mask)
+
+
+func _set_scene_light_layers(node: Node, layer_mask: int) -> void:
+	if node is Light3D:
+		(node as Light3D).cull_mask |= layer_mask
+	for child in node.get_children():
+		_set_scene_light_layers(child, layer_mask)
 
 
 func _open_character_editor_from_menu() -> void:

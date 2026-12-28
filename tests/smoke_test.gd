@@ -1,6 +1,7 @@
 extends SceneTree
 
 const YARN_APPEARANCE_SCRIPT: Script = preload("res://scripts/yarn_appearance.gd")
+const CHARACTER_APPEARANCE_SCRIPT: Script = preload("res://scripts/character_appearance.gd")
 
 
 func _initialize() -> void:
@@ -373,16 +374,48 @@ func _run_smoke_tests() -> void:
 			_fail("Character editor option is missing or has too few choices: " + option_name)
 			return
 	var avatar := game.get_node_or_null("Player/CharacterAvatar") as Node3D
-	if avatar == null or avatar.visible or avatar.get_node_or_null("Body") == null or avatar.get_node_or_null("Face") == null:
-		_fail("The local player has no hidden first-person-compatible cat avatar model.")
+	var first_person_camera := game.get_node_or_null("Player/Head/Camera3D") as Camera3D
+	if avatar == null or not avatar.visible or avatar.get_node_or_null("Body") == null or avatar.get_node_or_null("Face") == null:
+		_fail("The player's full cat avatar model is missing or hidden in the playable scene.")
+		return
+	if first_person_camera == null or first_person_camera.cull_mask != 1:
+		_fail("The first-person camera must keep the avatar layer hidden without hiding the player's model from mirrors.")
+		return
+	var avatar_body := avatar.get_node("Body") as Node3D
+	var avatar_torso := avatar_body.get_node("Torso") as MeshInstance3D
+	if avatar_torso == null or avatar_torso.layers != 2:
+		_fail("The player avatar is not assigned to the dedicated third-person render layer.")
 		return
 	var mirror_editor := game.get_node_or_null("Workshop mirror")
-	if mirror_editor == null or not mirror_editor.has_method("open_character_editor_from_mirror") and not mirror_editor.has_method("interact"):
-		_fail("Workshop mirror is not connected to the character editor.")
+	if mirror_editor == null or not mirror_editor.has_method("interact") or not mirror_editor.call("is_reflection_active"):
+		_fail("The workshop mirror is not rendering a live reflection.")
+		return
+	var mirror_viewport := mirror_editor.get_node_or_null("MirrorReflectionViewport") as SubViewport
+	var mirror_camera := mirror_editor.get_node_or_null("MirrorReflectionViewport/MirrorReflectionCamera") as Camera3D
+	var mirror_surface := mirror_editor.get_node_or_null("MirrorReflectiveSurface") as MeshInstance3D
+	if mirror_viewport == null or mirror_camera == null or mirror_surface == null or mirror_viewport.world_3d != game.get_viewport().world_3d:
+		_fail("The mirror reflection viewport is not connected to the active workshop world.")
+		return
+	if mirror_camera.cull_mask != 3 or mirror_surface.layers != 4:
+		_fail("The mirror camera or reflective panel is using an incorrect render layer.")
 		return
 	if mirror_editor.get_interaction_text().find("изменить внешность") < 0:
 		_fail("Workshop mirror interaction prompt does not offer character customization.")
 		return
+	var accessory_test_root := Node3D.new()
+	root.add_child(accessory_test_root)
+	var bow_test := CHARACTER_APPEARANCE_SCRIPT.create_character(accessory_test_root, {"gender":"male","fur_color":0,"hairstyle":"none","accessory":"bow"}, "BowPlacementTest")
+	var bow_knot := bow_test.get_node("Accessory/BowKnot") as MeshInstance3D
+	if bow_knot == null or bow_knot.position.y < 1.7 or bow_knot.position.z > -0.30:
+		_fail("The bow is not positioned on the front of the ear.")
+		return
+	var scarf_test := CHARACTER_APPEARANCE_SCRIPT.create_character(accessory_test_root, {"gender":"male","fur_color":0,"hairstyle":"none","accessory":"scarf"}, "ScarfPlacementTest")
+	var scarf_collar := scarf_test.get_node("Accessory/ScarfCollar") as MeshInstance3D
+	var scarf_end := scarf_test.get_node("Accessory/ScarfEnd") as MeshInstance3D
+	if scarf_collar == null or scarf_end == null or (scarf_collar.mesh as TorusMesh).outer_radius < 0.39 or scarf_end.position.z > -0.37:
+		_fail("The scarf collar or hanging front strip is not placed outside the neck and on the chest.")
+		return
+	accessory_test_root.queue_free()
 	if game.get_node_or_null("CrochetWorkbench") == null:
 		_fail("Crochet workbench is missing.")
 		return
@@ -483,20 +516,24 @@ func _run_smoke_tests() -> void:
 		_fail("The wall strip and high window above the hangar door are missing.")
 		return
 	var warehouse_stools := get_nodes_in_group("warehouse_physical_stools")
-	if warehouse_stools.size() != 2:
-		_fail("The hangar must contain two physical stools.")
+	if not warehouse_stools.is_empty() or get_nodes_in_group("physical_stools").size() != 0:
+		_fail("The hangar should no longer contain the physical stools.")
 		return
-	for warehouse_stool_node in warehouse_stools:
-		var warehouse_stool := warehouse_stool_node as StaticBody3D
-		var stool_collision_count := 0
-		if warehouse_stool == null:
-			_fail("A hangar stool is not a StaticBody3D.")
+	var warehouse_crates := get_nodes_in_group("warehouse_crates")
+	if warehouse_crates.size() != 4:
+		_fail("Both hangar crates and their lids should have physical collision bodies.")
+		return
+	for crate_node in warehouse_crates:
+		var crate_body := crate_node as StaticBody3D
+		if crate_body == null or crate_body.collision_layer == 0:
+			_fail("A hangar crate is missing its solid collision body.")
 			return
-		for stool_child in warehouse_stool.get_children():
-			if stool_child is CollisionShape3D and not (stool_child as CollisionShape3D).disabled:
-				stool_collision_count += 1
-		if warehouse_stool.collision_layer == 0 or stool_collision_count < 5:
-			_fail("A hangar stool is missing seat or leg collision.")
+		var crate_collision_count := 0
+		for crate_child in crate_body.get_children():
+			if crate_child is CollisionShape3D and not (crate_child as CollisionShape3D).disabled:
+				crate_collision_count += 1
+		if crate_collision_count != 1:
+			_fail("A hangar crate or lid is missing its collision shape.")
 			return
 	for window_frame_name in ["Warehouse window frame left", "Warehouse window frame right", "Warehouse window frame top", "Warehouse window frame bottom", "Warehouse window mullion vertical", "Warehouse window mullion horizontal"]:
 		if game.get_node_or_null(window_frame_name) == null:
