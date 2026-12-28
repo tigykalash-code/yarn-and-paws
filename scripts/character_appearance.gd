@@ -1,6 +1,6 @@
 extends RefCounted
 
-const AVATAR_IDLE_SCRIPT: Script = preload("res://scripts/avatar_idle.gd")
+const AVATAR_ANIMATION_SCRIPT: Script = preload("res://scripts/avatar_idle.gd")
 
 const FUR_COLORS: Array[Color] = [
 	Color(0.87, 0.48, 0.25),
@@ -90,9 +90,8 @@ static func create_character(parent: Node3D, appearance: Dictionary, node_name: 
 
 	_add_tail(root, fur)
 	_add_hairstyle(root, str(appearance.get("hairstyle", "tuft")), fur_dark)
-	_add_mouth_hook(root)
 	_add_accessory(root, str(appearance.get("accessory", "none")))
-	root.set_script(AVATAR_IDLE_SCRIPT)
+	root.set_script(AVATAR_ANIMATION_SCRIPT)
 	parent.add_child(root)
 	return root
 
@@ -153,44 +152,6 @@ static func _add_tail(parent: Node3D, fur: Color) -> void:
 	]
 	for index in range(points.size() - 1):
 		_add_capsule(tail, "TailSegment_%d" % index, points[index], points[index + 1], 0.072, fur)
-
-
-static func _add_mouth_hook(parent: Node3D) -> void:
-	var hook := Node3D.new()
-	hook.name = "MouthCrochetHook"
-	parent.add_child(hook)
-	var wood := _make_material(Color(0.60, 0.37, 0.22))
-	var shaft := MeshInstance3D.new()
-	shaft.name = "HookShaft"
-	var shaft_mesh := CapsuleMesh.new()
-	shaft_mesh.radius = 0.022
-	shaft_mesh.height = 0.66
-	shaft_mesh.radial_segments = 16
-	shaft.mesh = shaft_mesh
-	shaft.position = Vector3(0.02, 1.09, -0.755)
-	shaft.rotation.z = PI * 0.5
-	shaft.material_override = wood
-	hook.add_child(shaft)
-	var tip := MeshInstance3D.new()
-	tip.name = "HookTip"
-	var tip_mesh := SphereMesh.new()
-	tip_mesh.radius = 0.038
-	tip_mesh.height = 0.076
-	tip.mesh = tip_mesh
-	tip.position = Vector3(0.345, 1.09, -0.755)
-	tip.material_override = wood
-	hook.add_child(tip)
-	var hook_curve := MeshInstance3D.new()
-	hook_curve.name = "HookCurve"
-	var curve_mesh := CapsuleMesh.new()
-	curve_mesh.radius = 0.018
-	curve_mesh.height = 0.12
-	curve_mesh.radial_segments = 12
-	hook_curve.mesh = curve_mesh
-	hook_curve.position = Vector3(0.33, 1.135, -0.755)
-	hook_curve.rotation.z = deg_to_rad(48.0)
-	hook_curve.material_override = wood
-	hook.add_child(hook_curve)
 
 
 static func _add_hairstyle(parent: Node3D, style: String, hair_color: Color) -> void:
