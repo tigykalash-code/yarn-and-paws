@@ -386,6 +386,19 @@ func _run_smoke_tests() -> void:
 		if avatar.get_node_or_null(limb_path) == null:
 			_fail("The avatar locomotion rig is missing a leg: " + limb_path)
 			return
+	var front_leg := avatar.get_node("Body/FrontLeg_-1.0") as Node3D
+	var leg_home := front_leg.position
+	player.velocity = Vector3(3.2, 0.0, 0.0)
+	avatar.call("_process", 0.25)
+	if front_leg.position.is_equal_approx(leg_home):
+		_fail("The avatar walk animation did not move its front paw and leg.")
+		return
+	player.velocity = Vector3(6.0, 0.0, 0.0)
+	avatar.call("_process", 0.18)
+	if not (front_leg.rotation.x != 0.0):
+		_fail("The avatar run animation did not animate its limbs.")
+		return
+	player.velocity = Vector3.ZERO
 	if first_person_camera == null or first_person_camera.cull_mask != 5:
 		_fail("The first-person camera must keep the avatar hidden while rendering the room walls and first-person world layer.")
 		return
