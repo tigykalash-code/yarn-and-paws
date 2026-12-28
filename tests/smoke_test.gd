@@ -409,12 +409,12 @@ func _run_smoke_tests() -> void:
 		return
 	var accessory_test_root := Node3D.new()
 	root.add_child(accessory_test_root)
-	var bow_test := CHARACTER_APPEARANCE_SCRIPT.create_character(accessory_test_root, {"gender":"male","fur_color":0,"hairstyle":"none","accessory":"bow"}, "BowPlacementTest")
+	var bow_test: Node3D = CHARACTER_APPEARANCE_SCRIPT.create_character(accessory_test_root, {"gender":"male","fur_color":0,"hairstyle":"none","accessory":"bow"}, "BowPlacementTest")
 	var bow_knot := bow_test.get_node("Accessory/BowKnot") as MeshInstance3D
 	if bow_knot == null or bow_knot.position.y < 1.7 or bow_knot.position.z > -0.30:
 		_fail("The bow is not positioned on the front of the ear.")
 		return
-	var scarf_test := CHARACTER_APPEARANCE_SCRIPT.create_character(accessory_test_root, {"gender":"male","fur_color":0,"hairstyle":"none","accessory":"scarf"}, "ScarfPlacementTest")
+	var scarf_test: Node3D = CHARACTER_APPEARANCE_SCRIPT.create_character(accessory_test_root, {"gender":"male","fur_color":0,"hairstyle":"none","accessory":"scarf"}, "ScarfPlacementTest")
 	var scarf_collar := scarf_test.get_node("Accessory/ScarfCollar") as MeshInstance3D
 	var scarf_end := scarf_test.get_node("Accessory/ScarfEnd") as MeshInstance3D
 	if scarf_collar == null or scarf_end == null or (scarf_collar.mesh as TorusMesh).outer_radius < 0.39 or scarf_end.position.z > -0.37:
@@ -521,7 +521,7 @@ func _run_smoke_tests() -> void:
 		_fail("The wall strip and high window above the hangar door are missing.")
 		return
 	var warehouse_stools := get_nodes_in_group("warehouse_physical_stools")
-	if not warehouse_stools.is_empty() or get_nodes_in_group("physical_stools").size() != 0:
+	if not warehouse_stools.is_empty():
 		_fail("The hangar should no longer contain the physical stools.")
 		return
 	var warehouse_crates := get_nodes_in_group("warehouse_crates")

@@ -1304,6 +1304,38 @@ func _build_warehouse() -> void:
 
 
 
+func _create_physical_stool(parent: Node3D, body_name: String, stool_position: Vector3, group_name: String, collision_enabled: bool, part_prefix: String) -> StaticBody3D:
+	var stool := StaticBody3D.new()
+	stool.name = body_name
+	stool.position = stool_position
+	stool.collision_layer = 1 if collision_enabled else 0
+	stool.collision_mask = 1 if collision_enabled else 0
+	stool.add_to_group("physical_stools")
+	if not group_name.is_empty():
+		stool.add_to_group(group_name)
+	parent.add_child(stool)
+	var leg_color := Color(0.39, 0.26, 0.19)
+	var seat_color := Color(0.78, 0.55, 0.43)
+	var leg_index := 0
+	for x in [-0.27, 0.27]:
+		for z in [-0.27, 0.27]:
+			_add_stool_part(stool, "%sLeg_%d" % [part_prefix, leg_index], Vector3(x, 0.34, z), Vector3(0.10, 0.68, 0.10), leg_color)
+			leg_index += 1
+	_add_stool_part(stool, "%sSeat" % part_prefix, Vector3(0.0, 0.71, 0.0), Vector3(0.82, 0.14, 0.82), seat_color)
+	return stool
+
+
+func _add_stool_part(parent: StaticBody3D, part_name: String, part_position: Vector3, part_size: Vector3, color: Color) -> void:
+	_add_upgrade_visual_box(parent, part_name, part_position, part_size, color)
+	var collision := CollisionShape3D.new()
+	collision.name = part_name + "Collision"
+	var shape := BoxShape3D.new()
+	shape.size = part_size
+	collision.shape = shape
+	collision.position = part_position
+	parent.add_child(collision)
+
+
 func _add_street_door() -> void:
 	var door := StaticBody3D.new()
 	door.name = "StreetDoor"
