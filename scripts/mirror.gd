@@ -173,6 +173,11 @@ func is_tracking_camera() -> bool:
 	return reflection_camera != null and is_instance_valid(reflection_camera) and _last_source_camera_instance_id != 0 and reflection_camera.current
 
 func is_reflection_active() -> bool:
+	# The mirror is created before the player. Force a first sync when queried so the
+	# first visible frame already uses the active player's camera instead of waiting
+	# for the mirror's next _process tick.
+	if _reflection_initialized:
+		_sync_reflection_camera()
 	return _reflection_initialized and mirror_viewport != null and reflection_camera != null and reflection_surface != null and reflection_camera.current and is_tracking_camera()
 
 
