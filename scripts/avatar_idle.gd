@@ -17,7 +17,7 @@ func _ready() -> void:
 		_tail_home_rotation = _tail.rotation
 
 	for side in [-1.0, 1.0]:
-		var side_name := str(side)
+		var side_name := "Left" if side < 0.0 else "Right"
 		var front_phase := 0.0 if side < 0.0 else PI
 		var rear_phase := PI if side < 0.0 else 0.0
 		_remember_limb("Body/FrontLeg_%s" % side_name, front_phase, 0.105)

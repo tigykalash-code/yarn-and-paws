@@ -382,11 +382,11 @@ func _run_smoke_tests() -> void:
 	if avatar_hook != null or avatar_tail == null or avatar.get_script() == null:
 		_fail("The avatar should not have a hook in its mouth and should have an animated tail.")
 		return
-	for limb_path in ["Body/FrontLeg_-1.0", "Body/FrontLeg_1.0", "Body/RearLeg_-1.0", "Body/RearLeg_1.0"]:
+	for limb_path in ["Body/FrontLeg_Left", "Body/FrontLeg_Right", "Body/RearLeg_Left", "Body/RearLeg_Right"]:
 		if avatar.get_node_or_null(limb_path) == null:
 			_fail("The avatar locomotion rig is missing a leg: " + limb_path)
 			return
-	var front_leg := avatar.get_node("Body/FrontLeg_-1.0") as Node3D
+	var front_leg := avatar.get_node("Body/FrontLeg_Left") as Node3D
 	var leg_home := front_leg.position
 	player.velocity = Vector3(3.2, 0.0, 0.0)
 	avatar.call("_process", 0.25)
@@ -395,7 +395,7 @@ func _run_smoke_tests() -> void:
 		return
 	player.velocity = Vector3(6.0, 0.0, 0.0)
 	avatar.call("_process", 0.18)
-	if not (front_leg.rotation.x != 0.0):
+	if is_zero_approx(front_leg.rotation.x):
 		_fail("The avatar run animation did not animate its limbs.")
 		return
 	player.velocity = Vector3.ZERO

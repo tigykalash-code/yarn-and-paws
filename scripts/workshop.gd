@@ -2502,7 +2502,7 @@ func _set_body_visual_layers(body: Node, layer_mask: int) -> void:
 
 func _set_scene_light_layers(node: Node, layer_mask: int) -> void:
 	if node is Light3D:
-		(node as Light3D).cull_mask |= layer_mask
+		(node as Light3D).light_cull_mask |= layer_mask
 	for child in node.get_children():
 		_set_scene_light_layers(child, layer_mask)
 

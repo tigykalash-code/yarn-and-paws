@@ -56,10 +56,11 @@ static func create_character(parent: Node3D, appearance: Dictionary, node_name: 
 	_add_ellipsoid(body_group, "Head", Vector3(0.0, 1.31, -0.19), Vector3(0.525, 0.50, 0.47), fur)
 
 	for side in [-1.0, 1.0]:
-		_add_ellipsoid(body_group, "FrontLeg_%s" % str(side), Vector3(side * 0.225, 0.34, -0.27), Vector3(0.155, 0.28, 0.18), fur)
-		_add_ellipsoid(body_group, "RearLeg_%s" % str(side), Vector3(side * 0.225, 0.32, 0.26), Vector3(0.17, 0.245, 0.19), fur)
-		_add_ellipsoid(body_group, "FrontPaw_%s" % str(side), Vector3(side * 0.225, 0.13, -0.34), Vector3(0.135, 0.075, 0.13), fur_light)
-		_add_ellipsoid(body_group, "RearPaw_%s" % str(side), Vector3(side * 0.225, 0.13, 0.20), Vector3(0.14, 0.075, 0.13), fur_light)
+		var side_name := "Left" if side < 0.0 else "Right"
+		_add_ellipsoid(body_group, "FrontLeg_%s" % side_name, Vector3(side * 0.225, 0.34, -0.27), Vector3(0.155, 0.28, 0.18), fur)
+		_add_ellipsoid(body_group, "RearLeg_%s" % side_name, Vector3(side * 0.225, 0.32, 0.26), Vector3(0.17, 0.245, 0.19), fur)
+		_add_ellipsoid(body_group, "FrontPaw_%s" % side_name, Vector3(side * 0.225, 0.13, -0.34), Vector3(0.135, 0.075, 0.13), fur_light)
+		_add_ellipsoid(body_group, "RearPaw_%s" % side_name, Vector3(side * 0.225, 0.13, 0.20), Vector3(0.14, 0.075, 0.13), fur_light)
 
 	var ears := Node3D.new()
 	ears.name = "Ears"
