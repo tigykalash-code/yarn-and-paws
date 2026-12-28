@@ -378,8 +378,8 @@ func _run_smoke_tests() -> void:
 	if avatar == null or not avatar.visible or avatar.get_node_or_null("Body") == null or avatar.get_node_or_null("Face") == null:
 		_fail("The player's full cat avatar model is missing or hidden in the playable scene.")
 		return
-	if first_person_camera == null or first_person_camera.cull_mask != 1:
-		_fail("The first-person camera must keep the avatar layer hidden without hiding the player's model from mirrors.")
+	if first_person_camera == null or first_person_camera.cull_mask != 5:
+		_fail("The first-person camera must keep the avatar hidden while rendering the room walls and first-person world layer.")
 		return
 	var avatar_body := avatar.get_node("Body") as Node3D
 	var avatar_torso := avatar_body.get_node("Torso") as MeshInstance3D
@@ -398,6 +398,11 @@ func _run_smoke_tests() -> void:
 		return
 	if mirror_camera.cull_mask != 3 or mirror_surface.layers != 4:
 		_fail("The mirror camera or reflective panel is using an incorrect render layer.")
+		return
+	var workshop_left_wall := game.get_node("Left wall") as StaticBody3D
+	var warehouse_left_wall := game.get_node("Warehouse left wall") as StaticBody3D
+	if (workshop_left_wall.get_child(1) as MeshInstance3D).layers != 4 or (warehouse_left_wall.get_child(1) as MeshInstance3D).layers != 4:
+		_fail("The side walls must stay visible to the player but be omitted from the mirror camera.")
 		return
 	if mirror_editor.get_interaction_text().find("изменить внешность") < 0:
 		_fail("Workshop mirror interaction prompt does not offer character customization.")

@@ -359,7 +359,8 @@ func _build_workshop() -> void:
 	# The workshop remains the same size and keeps all milestone-1 props.
 	_add_textured_room_box(self, "Wooden floor", Vector3(0, -0.2, 0), Vector3(18, 0.4, 14), Color(0.66, 0.48, 0.34), ROOM_SURFACE_WOOD, 0.48)
 	_add_textured_room_box(self, "Ceiling", Vector3(0, 4.65, 0), Vector3(18, 0.3, 14), Color(0.92, 0.85, 0.75), ROOM_SURFACE_PLASTER, 0.72)
-	_add_textured_room_box(self, "Left wall", Vector3(-9, 2.25, 0), Vector3(0.35, 4.5, 14), Color(0.91, 0.78, 0.72), ROOM_SURFACE_PLASTER, 0.72)
+	var workshop_left_wall := _add_textured_room_box(self, "Left wall", Vector3(-9, 2.25, 0), Vector3(0.35, 4.5, 14), Color(0.91, 0.78, 0.72), ROOM_SURFACE_PLASTER, 0.72)
+	_set_body_visual_layers(workshop_left_wall, 4)
 	_add_textured_room_box(self, "Right wall", Vector3(9, 2.25, 0), Vector3(0.35, 4.5, 14), Color(0.91, 0.78, 0.72), ROOM_SURFACE_PLASTER, 0.72)
 	_add_textured_room_box(self, "Front wall left", Vector3(-5.45, 2.25, 7), Vector3(7.1, 4.5, 0.35), Color(0.94, 0.84, 0.75), ROOM_SURFACE_PLASTER, 0.72)
 	_add_textured_room_box(self, "Front wall right window-left", Vector3(2.475, 2.25, 7), Vector3(1.05, 4.5, 0.35), Color(0.94, 0.84, 0.75), ROOM_SURFACE_PLASTER, 0.72)
@@ -1195,7 +1196,8 @@ func _add_warehouse_door() -> void:
 func _build_warehouse() -> void:
 	# Large connected room beyond the workshop doorway.
 	_add_textured_room_box(self, "Warehouse floor", Vector3(0, -0.2, -18.75), Vector3(21, 0.4, 23.5), Color(0.48, 0.43, 0.40), ROOM_SURFACE_CONCRETE, 0.72)
-	_add_textured_room_box(self, "Warehouse left wall", Vector3(-10.5, 3.7, -18.5), Vector3(0.35, 7.4, 24), Color(0.66, 0.65, 0.61), ROOM_SURFACE_CONCRETE, 0.55)
+	var warehouse_left_wall := _add_textured_room_box(self, "Warehouse left wall", Vector3(-10.5, 3.7, -18.5), Vector3(0.35, 7.4, 24), Color(0.66, 0.65, 0.61), ROOM_SURFACE_CONCRETE, 0.55)
+	_set_body_visual_layers(warehouse_left_wall, 4)
 	_add_textured_room_box(self, "Warehouse right wall", Vector3(10.5, 3.7, -18.5), Vector3(0.35, 7.4, 24), Color(0.66, 0.65, 0.61), ROOM_SURFACE_CONCRETE, 0.55)
 	_add_textured_room_box(self, "Warehouse rear wall", Vector3(0, 3.7, -30.5), Vector3(21, 7.4, 0.35), Color(0.66, 0.65, 0.61), ROOM_SURFACE_CONCRETE, 0.55)
 	# Close the hangar entrance wall around the existing doorway. The center stays open for the hinged door.
@@ -2448,8 +2450,8 @@ func _refresh_player_avatar() -> void:
 	_set_avatar_render_layers(avatar, 2)
 	var first_person_camera := player.get_node_or_null("Head/Camera3D") as Camera3D
 	if first_person_camera != null:
-		first_person_camera.cull_mask = 1
-	_set_scene_light_layers(self, 2)
+		first_person_camera.cull_mask = 5
+	_set_scene_light_layers(self, 2 | 4)
 	avatar.set_meta("character_appearance", character_appearance.duplicate(true))
 
 
@@ -2458,6 +2460,12 @@ func _set_avatar_render_layers(node: Node, layer_mask: int) -> void:
 		(node as VisualInstance3D).layers = layer_mask
 	for child in node.get_children():
 		_set_avatar_render_layers(child, layer_mask)
+
+
+func _set_body_visual_layers(body: Node, layer_mask: int) -> void:
+	for child in body.get_children():
+		if child is VisualInstance3D:
+			(child as VisualInstance3D).layers = layer_mask
 
 
 func _set_scene_light_layers(node: Node, layer_mask: int) -> void:
