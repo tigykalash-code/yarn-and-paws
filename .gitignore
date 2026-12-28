@@ -1,0 +1,13 @@
+# Godot generated files
+.godot/
+.import/
+.export/
+
+# Build output (published separately as a GitHub Actions artifact)
+build/
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
