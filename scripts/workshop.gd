@@ -3494,6 +3494,7 @@ func _craft_stitch() -> void:
 		craft_status_label.text = "Петля готова, но можно точнее. Попробуй попасть в зелёную зону."
 	if player.has_method("play_crochet_action"):
 		player.call("play_crochet_action")
+	_play_character_action("craft")
 	craft_loop_count += 1
 	_update_craft_progress_label()
 
@@ -4313,6 +4314,7 @@ func pick_up_crafted_toy(visual_id: String) -> String:
 			continue
 		held_toy_visual_id = visual_id
 		_attach_crafted_toy_to_hand(toy_visual)
+		_play_character_action("pickup")
 		var toy_name := "игрушку"
 		for toy in crafted_toys:
 			if str(toy.get("visual_id", "")) == visual_id:
@@ -4341,6 +4343,7 @@ func drop_held_toy() -> String:
 		collider.disabled = false
 	held_toy_visual_id = ""
 	held_toy_visual = null
+	_play_character_action("place")
 	_save_game()
 	return "Игрушка возвращена на стол готовых изделий."
 
@@ -4427,6 +4430,7 @@ func sell_toy_to_customer(customer: Node) -> String:
 	var price := _get_toy_price(quality, toy_name) + quality_bonus
 
 	var visual_id := str(toy.get("visual_id", ""))
+	_play_character_action("give")
 	var toy_visuals := get_tree().get_nodes_in_group("crafted_toys")
 	var visual_removed := false
 	for visual in toy_visuals:
@@ -4954,6 +4958,24 @@ func _restore_crafted_toys() -> void:
 				break
 
 
+func _play_character_action(action_name: String) -> void:
+	if player == null or not is_instance_valid(player):
+		return
+	match action_name:
+		"pickup":
+			if player.has_method("play_pickup_action"):
+				player.call("play_pickup_action")
+		"place":
+			if player.has_method("play_place_action"):
+				player.call("play_place_action")
+		"give":
+			if player.has_method("play_give_action"):
+				player.call("play_give_action")
+	var avatar := player.get_node_or_null("CharacterAvatar")
+	if avatar != null and avatar.has_method("play_action"):
+		avatar.call("play_action", action_name)
+
+
 func _on_prompt_changed(text: String) -> void:
 	prompt_label.text = text
 
@@ -4973,6 +4995,7 @@ func _on_yarn_collected(yarn_color: Color) -> void:
 		return
 	yarn_total = _get_inventory_total()
 	_update_inventory_ui()
+	_play_character_action("pickup")
 	if craft_panel != null and crafting_open:
 		_refresh_crafting_options()
 	call_deferred("_save_game")

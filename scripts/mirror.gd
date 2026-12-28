@@ -5,6 +5,8 @@ var mirror_viewport: SubViewport
 var reflection_camera: Camera3D
 var reflection_surface: MeshInstance3D
 var _reflection_initialized: bool = false
+var _last_source_camera_instance_id: int = 0
+var _last_reflection_side: float = 0.0
 
 
 func initialize_reflection() -> void:
@@ -20,14 +22,18 @@ func initialize_reflection() -> void:
 	mirror_viewport.size = Vector2i(650, 1200)
 	mirror_viewport.world_3d = get_viewport().world_3d
 	mirror_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	mirror_viewport.render_target_clear_mode = SubViewport.CLEAR_MODE_ALWAYS
 	mirror_viewport.gui_disable_input = true
+	mirror_viewport.handle_input_locally = false
 	add_child(mirror_viewport)
 
 	reflection_camera = Camera3D.new()
 	reflection_camera.name = "MirrorReflectionCamera"
-	reflection_camera.cull_mask = 3
-	reflection_camera.near = 0.05
+	reflection_camera.cull_mask = 3 # Room geometry + the player's dedicated avatar layer.
+	reflection_camera.near = 0.03
 	reflection_camera.far = 180.0
+	reflection_camera.current = true
+	reflection_camera.process_priority = -100
 	mirror_viewport.add_child(reflection_camera)
 	reflection_camera.make_current()
 
@@ -56,9 +62,11 @@ func initialize_reflection() -> void:
 	mirror_material.albedo_texture = mirror_viewport.get_texture()
 	mirror_material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
 	mirror_material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mirror_material.metallic = 0.18
-	mirror_material.roughness = 0.12
+	mirror_material.albedo_color = Color.WHITE
+	mirror_material.metallic = 0.0
+	mirror_material.roughness = 0.0
 	reflection_surface.material_override = mirror_material
+	reflection_surface.extra_cull_margin = 1.0
 	_sync_reflection_camera()
 
 
@@ -76,16 +84,15 @@ func _sync_reflection_camera() -> void:
 	if source_camera == null or source_camera == reflection_camera:
 		return
 
-	# The mirror's front points into the workshop. Keep the reflected view active only from that side.
-	var plane_transform := reflection_surface.global_transform
-	var plane_normal := plane_transform.basis.z.normalized()
+	# The plane is the visible glass quad. Its local +Z axis is the side facing into the room.
+	var plane_normal := reflection_surface.global_transform.basis.z.normalized()
 	var plane_point := reflection_surface.global_position
 	var source_position := source_camera.global_position
 	var signed_distance := (source_position - plane_point).dot(plane_normal)
-	if signed_distance <= 0.02:
+	if absf(signed_distance) < 0.01:
 		return
 
-	# Reflect the camera position and its complete orientation across the glass plane.
+	# Reflect the camera's position and all three orientation axes around the glass plane.
 	var reflected_position := source_position - 2.0 * signed_distance * plane_normal
 	var source_basis := source_camera.global_transform.basis.orthonormalized()
 	var reflected_right := _reflect_direction(source_basis.x, plane_normal)
@@ -94,9 +101,16 @@ func _sync_reflection_camera() -> void:
 	if reflected_right.length_squared() < 0.0001 or reflected_up.length_squared() < 0.0001 or reflected_back.length_squared() < 0.0001:
 		return
 
-	# A reflection reverses handedness. Flip the camera's right axis to build a valid camera basis,
-	# while preserving the mirrored look direction (the image is naturally reversed like a mirror).
-	var reflected_basis := Basis(-reflected_right.normalized(), reflected_up.normalized(), reflected_back.normalized()).orthonormalized()
+	# Reflection reverses handedness. Flip the right axis so the Camera3D basis remains
+	# orthonormal and right-handed; this gives the left-right reversal of an actual mirror.
+	var reflected_basis := Basis(
+		-reflected_right.normalized(),
+		reflected_up.normalized(),
+		reflected_back.normalized()
+	).orthonormalized()
+
+	# Match the source camera's lens settings while letting the mirror's tall viewport
+	# determine the narrower horizontal field of view of the actual glass.
 	reflection_camera.projection = source_camera.projection
 	reflection_camera.fov = source_camera.fov
 	reflection_camera.size = source_camera.size
@@ -107,6 +121,9 @@ func _sync_reflection_camera() -> void:
 	reflection_camera.near = maxf(0.03, source_camera.near)
 	reflection_camera.far = source_camera.far
 	reflection_camera.global_transform = Transform3D(reflected_basis, reflected_position)
+	reflection_camera.make_current()
+	_last_source_camera_instance_id = source_camera.get_instance_id()
+	_last_reflection_side = signf(signed_distance)
 
 
 func _reflect_direction(direction: Vector3, normal: Vector3) -> Vector3:
@@ -132,11 +149,31 @@ func get_reflected_camera_forward(source_camera: Camera3D = null) -> Vector3:
 	if source == null or reflection_surface == null:
 		return Vector3.ZERO
 	var normal := reflection_surface.global_transform.basis.z.normalized()
-	return _reflect_direction(-source.global_transform.basis.z.normalized(), normal).normalized()
+	var source_forward := -source.global_transform.basis.z.normalized()
+	return _reflect_direction(source_forward, normal).normalized()
 
+
+func get_reflected_camera_up(source_camera: Camera3D = null) -> Vector3:
+	var source := source_camera
+	if source == null and get_viewport() != null:
+		source = get_viewport().get_camera_3d()
+	if source == null or reflection_surface == null:
+		return Vector3.ZERO
+	var normal := reflection_surface.global_transform.basis.z.normalized()
+	return _reflect_direction(source.global_transform.basis.y.normalized(), normal).normalized()
+
+
+func get_mirror_plane_normal() -> Vector3:
+	if reflection_surface == null:
+		return Vector3.ZERO
+	return reflection_surface.global_transform.basis.z.normalized()
+
+
+func is_tracking_camera() -> bool:
+	return reflection_camera != null and is_instance_valid(reflection_camera) and _last_source_camera_instance_id != 0 and reflection_camera.current
 
 func is_reflection_active() -> bool:
-	return _reflection_initialized and mirror_viewport != null and reflection_camera != null and reflection_surface != null and reflection_camera.current
+	return _reflection_initialized and mirror_viewport != null and reflection_camera != null and reflection_surface != null and reflection_camera.current and is_tracking_camera()
 
 
 func get_interaction_text() -> String:

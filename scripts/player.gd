@@ -23,6 +23,8 @@ var _standing_capsule_height: float = 1.8
 var _crouching_capsule_height: float = 1.25
 var tool_rig: Node3D
 var tool_tween: Tween
+var tool_rest_position: Vector3 = Vector3.ZERO
+var tool_rest_rotation: Vector3 = Vector3.ZERO
 
 
 func _ready() -> void:
@@ -136,6 +138,8 @@ func _create_first_person_crochet_hook() -> void:
 	# Keep the tool visible in first person without a floating hand or sleeve.
 	tool_rig.position = Vector3(0.18, -0.25, -0.58)
 	camera.add_child(tool_rig)
+	tool_rest_position = tool_rig.position
+	tool_rest_rotation = tool_rig.rotation
 	var hook := MeshInstance3D.new()
 	hook.name = "WoodenCrochetHook"
 	var hook_mesh := CylinderMesh.new()
@@ -195,12 +199,41 @@ func set_crochet_hook_upgrade(level: int) -> void:
 	if hook_tip != null:
 		hook_tip.material_override = material
 
+func _play_tool_action(position_offset: Vector3, rotation_offset: Vector3, duration: float = 0.22) -> void:
+	if tool_rig == null:
+		return
+	if tool_tween != null and tool_tween.is_running():
+		tool_tween.kill()
+	tool_rig.position = tool_rest_position
+	tool_rig.rotation = tool_rest_rotation
+	tool_tween = create_tween()
+	tool_tween.set_parallel(true)
+	tool_tween.tween_property(tool_rig, "position", tool_rest_position + position_offset, duration * 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tool_tween.tween_property(tool_rig, "rotation", tool_rest_rotation + rotation_offset, duration * 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tool_tween.set_parallel(false)
+	tool_tween.tween_property(tool_rig, "position", tool_rest_position, duration * 0.55).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tool_tween.parallel().tween_property(tool_rig, "rotation", tool_rest_rotation, duration * 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+
+func play_pickup_action() -> void:
+	_play_tool_action(Vector3(-0.09, -0.12, 0.08), Vector3(deg_to_rad(8.0), 0.0, deg_to_rad(-10.0)), 0.24)
+
+
+func play_place_action() -> void:
+	_play_tool_action(Vector3(0.08, -0.07, -0.02), Vector3(deg_to_rad(-7.0), 0.0, deg_to_rad(9.0)), 0.22)
+
+
+func play_give_action() -> void:
+	_play_tool_action(Vector3(0.06, 0.10, -0.16), Vector3(deg_to_rad(-6.0), 0.0, deg_to_rad(7.0)), 0.28)
+
+
 func play_crochet_action() -> void:
 	if tool_rig == null:
 		return
 	if tool_tween != null and tool_tween.is_running():
 		tool_tween.kill()
-	tool_rig.rotation = Vector3.ZERO
+	tool_rig.position = tool_rest_position
+	tool_rig.rotation = tool_rest_rotation
 	tool_tween = create_tween()
 	tool_tween.tween_property(tool_rig, "rotation:z", deg_to_rad(-12.0), 0.11)
 	tool_tween.tween_property(tool_rig, "rotation:z", deg_to_rad(6.0), 0.10)

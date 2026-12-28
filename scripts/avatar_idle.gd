@@ -6,6 +6,9 @@ var _tail: Node3D
 var _body_home: Vector3
 var _tail_home_rotation: Vector3
 var _limbs: Array[Dictionary] = []
+var _action_name: String = ""
+var _action_elapsed: float = 0.0
+var _action_duration: float = 0.42
 
 
 func _ready() -> void:
@@ -39,8 +42,21 @@ func _remember_limb(node_path: String, phase: float, stride: float) -> void:
 	})
 
 
+func play_action(action_name: String) -> void:
+	if not ["pickup", "place", "give", "craft"].has(action_name):
+		return
+	_action_name = action_name
+	_action_elapsed = 0.0
+	_action_duration = 0.30 if action_name == "craft" else 0.42
+
+
 func _process(delta: float) -> void:
 	_elapsed += delta
+	if not _action_name.is_empty():
+		_action_elapsed += delta
+		if _action_elapsed >= _action_duration:
+			_action_name = ""
+			_action_elapsed = 0.0
 	var movement_speed := 0.0
 	var actor := get_parent() as CharacterBody3D
 	if actor != null:
@@ -60,8 +76,32 @@ func _process(delta: float) -> void:
 		var swing := sin(phase) * movement_weight
 		var home_position: Vector3 = limb_data.get("home_position", limb.position)
 		var home_rotation: Vector3 = limb_data.get("home_rotation", limb.rotation)
-		limb.position = home_position + Vector3(0.0, absf(swing) * 0.018, swing * float(limb_data.get("stride", 0.06)))
-		limb.rotation = home_rotation + Vector3(swing * stride_angle, 0.0, 0.0)
+		var action_lift := 0.0
+		var action_reach := 0.0
+		var action_pitch := 0.0
+		if str(limb.name).begins_with("Front") and not _action_name.is_empty():
+			var action_progress := clampf(_action_elapsed / _action_duration, 0.0, 1.0)
+			var action_curve := sin(action_progress * PI)
+			match _action_name:
+				"pickup":
+					action_lift = 0.16 * action_curve
+					action_reach = -0.10 * action_curve
+					action_pitch = -0.46 * action_curve
+				"place":
+					action_lift = 0.08 * action_curve
+					action_reach = -0.17 * action_curve
+					action_pitch = -0.30 * action_curve
+				"give":
+					action_lift = 0.12 * action_curve
+					action_reach = -0.20 * action_curve
+					action_pitch = -0.38 * action_curve
+				"craft":
+					var paw_phase := _action_elapsed * 26.0 + float(limb_data.get("phase", 0.0))
+					action_lift = 0.07 * maxf(0.0, sin(paw_phase))
+					action_reach = -0.055 * (0.5 + 0.5 * cos(paw_phase))
+					action_pitch = -0.20 * sin(paw_phase)
+		limb.position = home_position + Vector3(0.0, absf(swing) * 0.018 + action_lift, swing * float(limb_data.get("stride", 0.06)) + action_reach)
+		limb.rotation = home_rotation + Vector3(swing * stride_angle + action_pitch, 0.0, 0.0)
 
 	if _body != null and is_instance_valid(_body):
 		var idle_bob := sin(_elapsed * 1.65) * 0.012 * (1.0 - movement_weight)

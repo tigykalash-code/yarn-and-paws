@@ -379,14 +379,15 @@ func _run_smoke_tests() -> void:
 		return
 	var avatar_hook := avatar.get_node_or_null("MouthCrochetHook")
 	var avatar_tail := avatar.get_node_or_null("Tail") as Node3D
-	if avatar_hook != null or avatar_tail == null or avatar.get_script() == null:
-		_fail("The avatar should not have a hook in its mouth and should have an animated tail.")
+	if avatar_hook != null or avatar_tail == null or avatar.get_script() == null or not avatar.has_method("play_action"):
+		_fail("The avatar should not have a hook in its mouth and should support its interaction animations.")
 		return
 	for limb_path in ["Body/FrontLeg_Left", "Body/FrontLeg_Right", "Body/RearLeg_Left", "Body/RearLeg_Right"]:
 		if avatar.get_node_or_null(limb_path) == null:
 			_fail("The avatar locomotion rig is missing a leg: " + limb_path)
 			return
 	var front_leg := avatar.get_node("Body/FrontLeg_Left") as Node3D
+	var front_paw := avatar.get_node("Body/FrontPaw_Left") as Node3D
 	var leg_home := front_leg.position
 	player.velocity = Vector3(3.2, 0.0, 0.0)
 	avatar.call("_process", 0.25)
@@ -399,6 +400,13 @@ func _run_smoke_tests() -> void:
 		_fail("The avatar run animation did not animate its limbs.")
 		return
 	player.velocity = Vector3.ZERO
+	avatar.call("_process", 0.10)
+	var paw_home := front_paw.position
+	avatar.call("play_action", "pickup")
+	avatar.call("_process", 0.12)
+	if front_paw.position.is_equal_approx(paw_home):
+		_fail("The avatar pickup animation did not lift and reach with its front paws.")
+		return
 	if first_person_camera == null or first_person_camera.cull_mask != 5:
 		_fail("The first-person camera must keep the avatar hidden while rendering the room walls and first-person world layer.")
 		return
@@ -422,15 +430,28 @@ func _run_smoke_tests() -> void:
 		_fail("The mirror camera, reflective panel, or live viewport texture is not configured correctly.")
 		return
 	var main_camera := game.get_node("Player/Head/Camera3D") as Camera3D
+	var original_camera_transform := main_camera.global_transform
+	var test_camera_transform := original_camera_transform
+	test_camera_transform.origin += Vector3(0.23, 0.08, -0.17)
+	test_camera_transform.basis = (Basis(Vector3.UP, 0.21) * original_camera_transform.basis).orthonormalized()
+	main_camera.global_transform = test_camera_transform
 	mirror_editor.call("_sync_reflection_camera")
 	var mirror_plane_normal := mirror_surface.global_transform.basis.z.normalized()
 	var mirror_plane_point := mirror_surface.global_position
-	var expected_mirror_position := main_camera.global_position - 2.0 * (main_camera.global_position - mirror_plane_point).dot(mirror_plane_normal) * mirror_plane_normal
+	var signed_mirror_distance := (main_camera.global_position - mirror_plane_point).dot(mirror_plane_normal)
+	var expected_mirror_position := main_camera.global_position - 2.0 * signed_mirror_distance * mirror_plane_normal
 	var expected_mirror_forward := -main_camera.global_transform.basis.z.normalized()
 	expected_mirror_forward -= 2.0 * mirror_plane_normal * expected_mirror_forward.dot(mirror_plane_normal)
-	if not mirror_camera.global_position.is_equal_approx(expected_mirror_position) or mirror_camera.global_transform.basis.z.normalized().dot(-expected_mirror_forward.normalized()) < 0.999:
-		_fail("The mirror camera is not following the player with a correctly reflected position and viewing direction.")
+	var expected_mirror_up := main_camera.global_transform.basis.y.normalized()
+	expected_mirror_up -= 2.0 * mirror_plane_normal * expected_mirror_up.dot(mirror_plane_normal)
+	if not mirror_camera.global_position.is_equal_approx(expected_mirror_position) or mirror_camera.global_transform.basis.z.normalized().dot(-expected_mirror_forward.normalized()) < 0.999 or mirror_camera.global_transform.basis.y.normalized().dot(expected_mirror_up.normalized()) < 0.999 or mirror_camera.global_transform.basis.determinant() < 0.999:
+		_fail("The mirror camera did not mirror the moved and rotated player camera with a valid reflected orientation.")
 		return
+	if (mirror_surface.layers & main_camera.cull_mask) == 0 or (mirror_camera.cull_mask & 2) == 0 or not bool(mirror_editor.call("is_tracking_camera")):
+		_fail("The mirror glass is hidden from the player or the reflection camera is not tracking the active camera.")
+		return
+	main_camera.global_transform = original_camera_transform
+	mirror_editor.call("_sync_reflection_camera")
 	var workshop_left_wall := game.get_node("Left wall") as StaticBody3D
 	var warehouse_left_wall := game.get_node("Warehouse left wall") as StaticBody3D
 	if (workshop_left_wall.get_child(1) as MeshInstance3D).layers != 4 or (warehouse_left_wall.get_child(1) as MeshInstance3D).layers != 4:
