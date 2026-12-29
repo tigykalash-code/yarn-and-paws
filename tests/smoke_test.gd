@@ -762,7 +762,7 @@ func _run_smoke_tests() -> void:
 
 	game.call("_start_new_game")
 	print("SMOKE_STAGE: new_game_started")
-	if not bool(game.get("daytime_active")) or not is_equal_approx(float(game.get("DAY_CYCLE_DURATION")), 1440.0) or not is_equal_approx(float(game.get("day_cycle_phase")), 10.0 / 24.0):
+	if not bool(game.get("daytime_active")) or not is_equal_approx(float(game.call("_get_day_cycle_duration")), 1440.0) or not is_equal_approx(float(game.get("day_cycle_phase")), 10.0 / 24.0):
 		_fail("A new game should start at 10:00, with one real second equal to one in-game minute.")
 		return
 	if not bool(game.call("_is_daytime_phase", 10.0 / 24.0)) or not bool(game.call("_is_daytime_phase", 21.99 / 24.0)) or bool(game.call("_is_daytime_phase", 22.0 / 24.0)) or bool(game.call("_is_daytime_phase", 9.99 / 24.0)):

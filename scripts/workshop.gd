@@ -417,6 +417,10 @@ func _build_moon_visual() -> void:
 		sky_moon.add_child(crater)
 
 
+func _get_day_cycle_duration() -> float:
+	return DAY_CYCLE_DURATION
+
+
 func _is_daytime_phase(phase: float) -> bool:
 	var hour := fposmod(phase, 1.0) * 24.0
 	return hour >= 10.0 and hour < 22.0
