@@ -367,11 +367,30 @@ func _run_smoke_tests() -> void:
 	if character_editor == null or character_editor.visible:
 		_fail("The character editor panel is missing or should start hidden.")
 		return
-	for option_name in ["CharacterGenderOption", "CharacterFurOption", "CharacterHairOption", "CharacterAccessoryOption", "CharacterOutfitOption"]:
-		var character_option := game.get_node_or_null("HUD/CharacterEditorPanel/CharacterEditorContent/CharacterControls/" + option_name + "Row/" + option_name) as OptionButton
+	for option_name in ["CharacterGenderOption", "CharacterFurOption", "CharacterHairOption", "CharacterAccessoryOption", "CharacterOutfitOption", "CharacterFurPatternOption"]:
+		var character_option := game.get_node_or_null("HUD/CharacterEditorPanel/CharacterEditorContent/CharacterControlsScroll/CharacterControls/" + option_name + "Row/" + option_name) as OptionButton
 		if character_option == null or character_option.item_count < 2:
 			_fail("Character editor option is missing or has too few choices: " + option_name)
 			return
+	var fur_names: Array[String] = CHARACTER_APPEARANCE_SCRIPT.get_fur_names()
+	if fur_names.size() != 12:
+		_fail("The character editor should offer twelve coat colors.")
+		return
+	var fur_pattern_ids: Array[String] = CHARACTER_APPEARANCE_SCRIPT.get_fur_pattern_ids()
+	if fur_pattern_ids.size() != 5 or CHARACTER_APPEARANCE_SCRIPT.get_fur_pattern_names().size() != 5:
+		_fail("The character editor should offer five coat patterns.")
+		return
+	var pattern_test_root := Node3D.new()
+	root.add_child(pattern_test_root)
+	for pattern_id in fur_pattern_ids:
+		var pattern_model: Node3D = CHARACTER_APPEARANCE_SCRIPT.create_character(pattern_test_root, {"gender":"male","fur_color":0,"hairstyle":"none","accessory":"none","outfit":"none","fur_pattern":pattern_id}, "PatternTest_" + pattern_id)
+		if pattern_id == "none" and pattern_model.get_node_or_null("FurPattern") != null:
+			_fail("The plain coat option should not add pattern geometry.")
+			return
+		if pattern_id != "none" and pattern_model.get_node_or_null("FurPattern") == null:
+			_fail("A selectable coat pattern did not create visible markings: " + pattern_id)
+			return
+	pattern_test_root.queue_free()
 	var outfit_ids: Array[String] = CHARACTER_APPEARANCE_SCRIPT.get_outfit_ids()
 	if outfit_ids.size() != 4 or CHARACTER_APPEARANCE_SCRIPT.get_outfit_names().size() != 4:
 		_fail("The character editor should offer four clothing styles.")

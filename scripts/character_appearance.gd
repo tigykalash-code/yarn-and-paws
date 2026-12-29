@@ -8,15 +8,23 @@ const FUR_COLORS: Array[Color] = [
 	Color(0.43, 0.29, 0.22),
 	Color(0.56, 0.60, 0.65),
 	Color(0.25, 0.24, 0.28),
-	Color(0.82, 0.55, 0.65)
+	Color(0.82, 0.55, 0.65),
+	Color(0.94, 0.92, 0.86),
+	Color(0.12, 0.12, 0.15),
+	Color(0.72, 0.57, 0.39),
+	Color(0.62, 0.54, 0.76),
+	Color(0.45, 0.72, 0.66),
+	Color(0.48, 0.69, 0.86)
 ]
-const FUR_NAMES: Array[String] = ["Рыжий", "Кремовый", "Шоколадный", "Серый", "Графитовый", "Розовый"]
+const FUR_NAMES: Array[String] = ["Рыжий", "Кремовый", "Шоколадный", "Серый", "Графитовый", "Розовый", "Белый", "Чёрный", "Песочный", "Лавандовый", "Мятный", "Голубой"]
 const HAIR_IDS: Array[String] = ["none", "tuft", "swept", "bun", "curls"]
 const HAIR_NAMES: Array[String] = ["Без причёски", "Пушистая чёлка", "Чёлка набок", "Пучок", "Кудряшки"]
 const ACCESSORY_IDS: Array[String] = ["none", "bow", "glasses", "scarf", "flower"]
 const ACCESSORY_NAMES: Array[String] = ["Без аксессуара", "Бантик", "Очки", "Шарфик", "Цветок"]
 const OUTFIT_IDS: Array[String] = ["none", "sweater", "apron", "overalls"]
 const OUTFIT_NAMES: Array[String] = ["Без одежды", "Свитер", "Фартук", "Комбинезон"]
+const FUR_PATTERN_IDS: Array[String] = ["none", "tabby", "spots", "tuxedo", "mask"]
+const FUR_PATTERN_NAMES: Array[String] = ["Однотонный", "Полосатый", "Пятнистый", "С белой грудкой", "Тёмная маска"]
 
 
 static func get_fur_names() -> Array[String]:
@@ -39,13 +47,22 @@ static func get_outfit_names() -> Array[String]:
 	return OUTFIT_NAMES.duplicate()
 
 
+static func get_fur_pattern_ids() -> Array[String]:
+	return FUR_PATTERN_IDS.duplicate()
+
+
+static func get_fur_pattern_names() -> Array[String]:
+	return FUR_PATTERN_NAMES.duplicate()
+
+
 static func get_default_appearance() -> Dictionary:
 	return {
 		"gender": "male",
 		"fur_color": 0,
 		"hairstyle": "tuft",
 		"accessory": "none",
-		"outfit": "none"
+		"outfit": "none",
+		"fur_pattern": "none"
 	}
 
 
@@ -104,9 +121,47 @@ static func create_character(parent: Node3D, appearance: Dictionary, node_name: 
 	_add_hairstyle(root, str(appearance.get("hairstyle", "tuft")), fur_dark)
 	_add_accessory(root, str(appearance.get("accessory", "none")))
 	_add_outfit(root, str(appearance.get("outfit", "none")))
+	_add_fur_pattern(root, str(appearance.get("fur_pattern", "none")), fur)
 	root.set_script(AVATAR_ANIMATION_SCRIPT)
 	parent.add_child(root)
 	return root
+
+
+static func _add_fur_pattern(parent: Node3D, pattern: String, base_fur: Color) -> void:
+	if pattern == "none":
+		return
+	var group := Node3D.new()
+	group.name = "FurPattern"
+	parent.add_child(group)
+	var dark_marking := base_fur.darkened(0.34)
+	var light_marking := Color(0.96, 0.91, 0.82)
+	match pattern:
+		"tabby":
+			for side in [-1.0, 1.0]:
+				for stripe_index in range(3):
+					var stripe_y := 0.58 + float(stripe_index) * 0.17
+					_add_capsule(group, "TabbySide_%s_%d" % [str(side), stripe_index],
+						Vector3(side * 0.365, stripe_y - 0.075, -0.06 + float(stripe_index) * 0.12),
+						Vector3(side * 0.405, stripe_y + 0.055, 0.00 + float(stripe_index) * 0.12), 0.027, dark_marking)
+			for stripe_index in range(3):
+				_add_capsule(group, "TabbyForehead_%d" % stripe_index,
+					Vector3(-0.12 + float(stripe_index) * 0.12, 1.57, -0.625),
+					Vector3(-0.08 + float(stripe_index) * 0.12, 1.66, -0.60), 0.022, dark_marking)
+		"spots":
+			for side in [-1.0, 1.0]:
+				for spot_index in range(3):
+					var spot_y := 0.52 + float(spot_index % 2) * 0.23
+					var spot_z := -0.12 + float(spot_index) * 0.17
+					_add_ellipsoid(group, "CoatSpot_%s_%d" % [str(side), spot_index],
+						Vector3(side * 0.37, spot_y, spot_z), Vector3(0.055, 0.085, 0.045), dark_marking)
+			for side in [-1.0, 1.0]:
+				_add_ellipsoid(group, "HeadSpot_%s" % str(side), Vector3(side * 0.39, 1.49, -0.49), Vector3(0.055, 0.065, 0.035), dark_marking)
+		"tuxedo":
+			_add_ellipsoid(group, "WhiteChest", Vector3(0.0, 0.83, -0.382), Vector3(0.225, 0.30, 0.075), light_marking)
+			for side in [-1.0, 1.0]:
+				_add_ellipsoid(group, "WhiteFrontPaw_%s" % str(side), Vector3(side * 0.225, 0.135, -0.435), Vector3(0.112, 0.060, 0.055), light_marking)
+		"mask":
+			_add_ellipsoid(group, "FaceMask", Vector3(0.0, 1.36, -0.632), Vector3(0.385, 0.19, 0.045), dark_marking)
 
 
 static func _add_outfit(parent: Node3D, outfit: String) -> void:

@@ -192,7 +192,7 @@ var yarn_total: int = 0
 var yarn_inventory: Array[Dictionary] = []
 var collection_board_label: Label3D
 var sky_clouds: Array[Node3D] = []
-var character_appearance: Dictionary = {"gender": "male", "fur_color": 0, "hairstyle": "tuft", "accessory": "none", "outfit": "none"}
+var character_appearance: Dictionary = {"gender": "male", "fur_color": 0, "hairstyle": "tuft", "accessory": "none", "outfit": "none", "fur_pattern": "none"}
 var character_editor_panel: PanelContainer
 var character_editor_open: bool = false
 var character_editor_source: String = "menu"
@@ -203,6 +203,7 @@ var character_fur_option: OptionButton
 var character_hair_option: OptionButton
 var character_accessory_option: OptionButton
 var character_outfit_option: OptionButton
+var character_pattern_option: OptionButton
 var character_editor_status: Label
 var character_preview_dragging: bool = false
 var character_preview_rotation_y: float = 0.0
@@ -2374,12 +2375,20 @@ func _build_character_editor(canvas: CanvasLayer) -> void:
 	character_preview_root.name = "CharacterPreviewRoot"
 	preview_viewport.add_child(character_preview_root)
 
+	var controls_scroll := ScrollContainer.new()
+	controls_scroll.name = "CharacterControlsScroll"
+	controls_scroll.custom_minimum_size = Vector2(520, 640)
+	controls_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	controls_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	controls_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	layout.add_child(controls_scroll)
+
 	var controls := VBoxContainer.new()
 	controls.name = "CharacterControls"
-	controls.custom_minimum_size = Vector2(520, 0)
+	controls.custom_minimum_size = Vector2(500, 0)
 	controls.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	controls.add_theme_constant_override("separation", 15)
-	layout.add_child(controls)
+	controls.add_theme_constant_override("separation", 11)
+	controls_scroll.add_child(controls)
 
 	var title := Label.new()
 	title.text = "РЕДАКТОР ПЕРСОНАЖА"
@@ -2405,6 +2414,8 @@ func _build_character_editor(canvas: CanvasLayer) -> void:
 	character_accessory_option = _add_character_option(controls, "Аксессуар", "CharacterAccessoryOption", accessory_choices, 0, _on_character_accessory_selected)
 	var outfit_choices: Array[String] = CHARACTER_APPEARANCE_SCRIPT.get_outfit_names()
 	character_outfit_option = _add_character_option(controls, "Одежда", "CharacterOutfitOption", outfit_choices, 0, _on_character_outfit_selected)
+	var pattern_choices: Array[String] = CHARACTER_APPEARANCE_SCRIPT.get_fur_pattern_names()
+	character_pattern_option = _add_character_option(controls, "Рисунок шерсти", "CharacterFurPatternOption", pattern_choices, 0, _on_character_fur_pattern_selected)
 
 	var hint := Label.new()
 	hint.text = "Потяни мышью по модели, чтобы рассмотреть её со всех сторон. Изменения сохраняются автоматически."
@@ -2481,6 +2492,12 @@ func _on_character_preview_gui_input(event: InputEvent) -> void:
 	elif event is InputEventMouseMotion and character_preview_dragging and character_preview_model != null:
 		character_preview_rotation_y = wrapf(character_preview_rotation_y - event.relative.x * 0.012, -TAU, TAU)
 		character_preview_model.rotation.y = character_preview_rotation_y
+
+
+func _on_character_fur_pattern_selected(index: int) -> void:
+	var pattern_ids: Array[String] = CHARACTER_APPEARANCE_SCRIPT.get_fur_pattern_ids()
+	character_appearance["fur_pattern"] = pattern_ids[clampi(index, 0, pattern_ids.size() - 1)]
+	_apply_character_appearance()
 
 
 func _on_character_outfit_selected(index: int) -> void:
@@ -2623,6 +2640,9 @@ func _load_character_appearance() -> void:
 	character_appearance["accessory"] = saved_accessory if accessory_ids.has(saved_accessory) else "none"
 	var saved_outfit := str(settings.get_value("character", "outfit", "none"))
 	character_appearance["outfit"] = saved_outfit if outfit_ids.has(saved_outfit) else "none"
+	var pattern_ids: Array[String] = CHARACTER_APPEARANCE_SCRIPT.get_fur_pattern_ids()
+	var saved_pattern := str(settings.get_value("character", "fur_pattern", "none"))
+	character_appearance["fur_pattern"] = saved_pattern if pattern_ids.has(saved_pattern) else "none"
 	if not ["male", "female"].has(str(character_appearance["gender"])):
 		character_appearance["gender"] = "male"
 
@@ -2635,6 +2655,7 @@ func _save_character_appearance() -> void:
 	settings.set_value("character", "hairstyle", str(character_appearance.get("hairstyle", "tuft")))
 	settings.set_value("character", "accessory", str(character_appearance.get("accessory", "none")))
 	settings.set_value("character", "outfit", str(character_appearance.get("outfit", "none")))
+	settings.set_value("character", "fur_pattern", str(character_appearance.get("fur_pattern", "none")))
 	var save_error := settings.save(SETTINGS_PATH)
 	if save_error != OK:
 		push_warning("Не удалось сохранить внешность персонажа: %s" % save_error)
