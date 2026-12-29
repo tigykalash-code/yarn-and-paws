@@ -2904,6 +2904,7 @@ func _menu_add_cat(parent: Node3D, position: Vector3, fur_color: Color, scarf_co
 	_menu_add_sphere(cat, "CatScarf", Vector3(0.0, 0.63, 0.03), 0.33, scarf_color)
 	for side in [-1.0, 1.0]:
 		var ear := MeshInstance3D.new()
+		ear.name = "CatEarLeft" if side < 0.0 else "CatEarRight"
 		var ear_mesh := CylinderMesh.new()
 		ear_mesh.top_radius = 0.015
 		ear_mesh.bottom_radius = 0.12
@@ -4009,7 +4010,7 @@ func _spawn_customer(restore_timer: bool = false) -> void:
 		inner_ear.material_override = nose_material
 		customer.add_child(inner_ear)
 		var eye := MeshInstance3D.new()
-		eye.name = "CatEye"
+		eye.name = "CatEye" if side < 0.0 else "CatEyeRight"
 		var eye_mesh := SphereMesh.new()
 		eye_mesh.radius = 0.043
 		eye_mesh.height = 0.078
@@ -4018,7 +4019,7 @@ func _spawn_customer(restore_timer: bool = false) -> void:
 		eye.material_override = dark_material
 		customer.add_child(eye)
 		var eye_glint := MeshInstance3D.new()
-		eye_glint.name = "CatEyeGlint"
+		eye_glint.name = "CatEyeGlint" if side < 0.0 else "CatEyeGlintRight"
 		var eye_glint_mesh := SphereMesh.new()
 		eye_glint_mesh.radius = 0.012
 		eye_glint_mesh.height = 0.022

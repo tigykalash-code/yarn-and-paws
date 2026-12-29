@@ -727,6 +727,19 @@ func _run_smoke_tests() -> void:
 		if first_customer.get_node_or_null(required_cat_part) == null:
 			_fail("Customer cat model is missing a detail: " + required_cat_part)
 			return
+
+	var customer_front_leg := first_customer.get_node("CatFrontLegLeft") as Node3D
+	first_customer.set("_current_speed", float(first_customer.get("walk_speed")))
+	first_customer.set("_gait_phase", 0.0)
+	first_customer.set("wander_pause", 0.0)
+	first_customer.set("wander_target", first_customer.global_position + Vector3(2.0, 0.0, -2.0))
+	first_customer.call("_process", 0.12)
+	if not bool(first_customer.call("is_walking")) or float(first_customer.call("get_gait_weight")) <= 0.9 or customer_front_leg.position.y <= 0.205:
+		_fail("The customer gait does not lift its paws while walking.")
+		return
+	if first_customer.get_node_or_null("CatEarLeft") == null or first_customer.get_node_or_null("CatEarRight") == null:
+		_fail("The customer model is missing named animated ears.")
+		return
 	if is_equal_approx(float(game.get("customer_time_left")), 0.0) or first_customer.get_node_or_null("CustomerTimer") == null:
 		_fail("Customer timer did not start or its 3D display is missing.")
 		return
@@ -1268,6 +1281,27 @@ func _run_smoke_tests() -> void:
 	if showcase_buyer == null or str(showcase_buyer.get("preferred_recipe_id")) != "plush_cat":
 		_fail("The next customer did not receive the unlocked starter kitten order.")
 		return
+
+	showcase_buyer.global_position = Vector3(5.0, 0.0, 7.82)
+	showcase_buyer.set("walking_to_showcase", true)
+	showcase_buyer.call("_choose_wander_target")
+	if not bool(showcase_buyer.call("is_showcase_inspecting")) or not bool(showcase_buyer.call("is_showcase_focused_on_toy")):
+		_fail("A cat arriving at the showcase did not begin inspecting the crafted toy.")
+		return
+	var expected_toy_focus: Vector3 = game.call("_get_toy_display_position", "smoke_sale_cat")
+	var actual_toy_focus: Vector3 = showcase_buyer.call("get_showcase_look_target")
+	if actual_toy_focus.distance_to(expected_toy_focus + Vector3(0.0, 0.20, 0.0)) > 0.01:
+		_fail("The customer's showcase gaze did not target the actual displayed toy.")
+		return
+	var showcase_head := showcase_buyer.get_node("CatHead") as Node3D
+	showcase_buyer.call("_process", 0.20)
+	if absf(showcase_head.rotation.y) < 0.05:
+		_fail("The customer did not turn its head toward the toy on display.")
+		return
+	showcase_buyer.set("_showcase_inspecting", false)
+	showcase_buyer.set("_showcase_focus_is_toy", false)
+	showcase_buyer.set("_showcase_look_target", Vector3.ZERO)
+	showcase_buyer.set("wander_pause", 0.0)
 	var kitten_pickup_message := str(game.call("pick_up_crafted_toy", "smoke_sale_cat"))
 	if not kitten_pickup_message.contains("Игрушка в руках"):
 		_fail("The knitted kitten could not be picked up before the customer sale.")
