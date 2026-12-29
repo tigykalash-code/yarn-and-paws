@@ -39,6 +39,12 @@ var _timeout_reaction_active: bool = false
 var _timeout_reaction_elapsed: float = 0.0
 var _delivery_reaction_duration: float = 1.15
 var _showcase_focus_quality: String = ""
+var _personality_action: String = ""
+var _personality_action_elapsed: float = 0.0
+var _personality_action_duration: float = 0.0
+var _personality_action_cooldown: float = 0.0
+var _personality_scan_timer: float = 0.0
+var _personality_scan_index: int = 0
 const DELIVERY_REACTION_DURATION: float = 1.15
 const TIMEOUT_REACTION_DURATION: float = 1.35
 const SHOWCASE_INSPECTION_MIN: float = 4.5
@@ -97,6 +103,12 @@ func configure(owner: Node, display_name: String, color: Color, recipe_id: Strin
 	walking_to_showcase = false
 	_showcase_inspecting = false
 	_current_speed = 0.0
+	_personality_action = ""
+	_personality_action_elapsed = 0.0
+	_personality_action_duration = 0.0
+	_personality_action_cooldown = randf_range(4.0, 7.0)
+	_personality_scan_timer = 0.0
+	_personality_scan_index = 0
 	match personality_name:
 		"Весельчак":
 			walk_speed = 0.82
@@ -131,6 +143,8 @@ func set_emotion(emotion_name: String, duration: float = 0.0) -> void:
 	var allowed_emotions := ["neutral", "curious", "happy", "excited", "amazed", "impatient", "disappointed", "surprised", "content"]
 	if not allowed_emotions.has(emotion_name):
 		return
+	if emotion_name == "impatient" and not _personality_action.is_empty():
+		_clear_personality_action()
 	_emotion = emotion_name
 	_emotion_time_left = maxf(0.0, duration)
 	_refresh_emotion_mark()
@@ -142,6 +156,90 @@ func get_emotion() -> String:
 
 func get_emotion_mark_text() -> String:
 	return _emotion_mark.text if _emotion_mark != null else ""
+
+
+func get_personality_behavior_name() -> String:
+	match personality_name:
+		"Мечтатель":
+			return "Мечтатель — задумывается и любуется"
+		"Коллекционер":
+			return "Коллекционер — рассматривает разные игрушки"
+		"Практик":
+			return "Практик — спокойно проверяет заказ"
+		"Перфекционист":
+			return "Перфекционист — изучает детали и петли"
+		"Весельчак":
+			return "Весельчак — подпрыгивает и играет"
+		"Модница":
+			return "Модница — позирует и любуется витриной"
+		_:
+			return "Обычный посетитель"
+
+
+func get_personality_idle_action() -> String:
+	match personality_name:
+		"Мечтатель":
+			return "daydream"
+		"Коллекционер":
+			return "scan_surroundings"
+		"Практик":
+			return "check_order"
+		"Перфекционист":
+			return "inspect_paws"
+		"Весельчак":
+			return "playful_hop"
+		"Модница":
+			return "pose"
+		_:
+			return "look_around"
+
+
+func get_personality_action_name() -> String:
+	return _personality_action
+
+
+func is_inspecting_details() -> bool:
+	return _personality_action == "inspect_details" or _personality_action == "inspect_paws"
+
+
+func _start_personality_action(action_name: String, duration: float, pause_customer: bool = true) -> void:
+	_personality_action = action_name
+	_personality_action_elapsed = 0.0
+	_personality_action_duration = maxf(0.1, duration)
+	_personality_scan_timer = 0.0
+	if pause_customer:
+		wander_pause = maxf(wander_pause, _personality_action_duration)
+
+
+func _clear_personality_action() -> void:
+	_personality_action = ""
+	_personality_action_elapsed = 0.0
+	_personality_action_duration = 0.0
+	_personality_scan_timer = 0.0
+
+
+func _tick_personality_behavior(delta: float) -> void:
+	_personality_action_cooldown = maxf(0.0, _personality_action_cooldown - delta)
+	if not _personality_action.is_empty():
+		_personality_action_elapsed += delta
+		if _personality_action == "browse_collection":
+			_personality_scan_timer += delta
+			if _personality_scan_timer >= 1.65 and _showcase_inspecting:
+				_personality_scan_timer = 0.0
+				_personality_scan_index += 1
+				_showcase_look_target = _find_showcase_look_target()
+				if _showcase_focus_quality == "Идеальное":
+					set_emotion("amazed", 1.35)
+				elif _showcase_focus_quality == "Отличное":
+					set_emotion("surprised", 1.1)
+		if _personality_action_elapsed >= _personality_action_duration and not _showcase_inspecting:
+			_clear_personality_action()
+			_personality_action_cooldown = randf_range(5.5, 8.5)
+	if _showcase_inspecting or not _personality_action.is_empty() or _emotion == "impatient":
+		return
+	if _personality_action_cooldown > 0.0 or _current_speed > 0.10 or wander_pause < 0.20:
+		return
+	_start_personality_action(get_personality_idle_action(), 1.35 if personality_name == "Практик" else 1.7, true)
 
 
 func _refresh_emotion_mark() -> void:
@@ -185,6 +283,7 @@ func play_delivery_reaction(quality: String = "Хорошее") -> void:
 	_delivery_reaction_duration = 1.45 if quality == "Идеальное" else DELIVERY_REACTION_DURATION
 	wander_pause = _delivery_reaction_duration
 	_showcase_inspecting = false
+	_clear_personality_action()
 	var final_emotion := "content"
 	match quality:
 		"Идеальное":
@@ -209,6 +308,7 @@ func play_timeout_reaction() -> void:
 	_timeout_reaction_elapsed = 0.0
 	_delivery_reaction_active = false
 	_showcase_inspecting = false
+	_clear_personality_action()
 	_current_speed = 0.0
 	set_emotion("disappointed", TIMEOUT_REACTION_DURATION)
 
@@ -254,6 +354,7 @@ func _find_showcase_look_target() -> Vector3:
 	if shop_owner != null and is_instance_valid(shop_owner):
 		var toys: Variant = shop_owner.get("crafted_toys")
 		if toys is Array:
+			var display_candidates: Array[Dictionary] = []
 			for toy_data in toys:
 				if not (toy_data is Dictionary):
 					continue
@@ -261,17 +362,40 @@ func _find_showcase_look_target() -> Vector3:
 				if not visual_id.is_empty() and shop_owner.has_method("_get_toy_display_position"):
 					var toy_position: Variant = shop_owner.call("_get_toy_display_position", visual_id)
 					if toy_position is Vector3:
-						_showcase_focus_is_toy = true
-						_showcase_focus_quality = str(toy_data.get("quality", ""))
-						return toy_position + Vector3(0.0, 0.20, 0.0)
+						display_candidates.append({
+							"position": toy_position + Vector3(0.0, 0.20, 0.0),
+							"quality": str(toy_data.get("quality", ""))
+						})
+			if not display_candidates.is_empty():
+				var focus_index := 0
+				if personality_name == "Коллекционер":
+					focus_index = posmod(_personality_scan_index, display_candidates.size())
+				var selected_toy: Dictionary = display_candidates[focus_index]
+				_showcase_focus_is_toy = true
+				_showcase_focus_quality = str(selected_toy.get("quality", ""))
+				return selected_toy.get("position", Vector3(5.0, 1.35, 6.65))
 	return Vector3(5.0, 1.35, 6.65)
 
 
 func _start_showcase_inspection() -> void:
 	_showcase_inspecting = true
 	_showcase_inspection_time = randf_range(SHOWCASE_INSPECTION_MIN, SHOWCASE_INSPECTION_MAX)
+	_personality_scan_index = maxi(0, visit_number - 1) if personality_name == "Коллекционер" else 0
 	_showcase_look_target = _find_showcase_look_target()
 	wander_pause = _showcase_inspection_time
+	var showcase_action := "admire_display"
+	match personality_name:
+		"Коллекционер":
+			showcase_action = "browse_collection"
+		"Практик":
+			showcase_action = "inspect_quality"
+		"Перфекционист":
+			showcase_action = "inspect_details"
+		"Весельчак":
+			showcase_action = "playful_hop"
+		"Модница":
+			showcase_action = "pose_showcase"
+	_start_personality_action(showcase_action, _showcase_inspection_time, false)
 	match _showcase_focus_quality:
 		"Идеальное":
 			set_emotion("amazed", 2.2)
@@ -424,8 +548,32 @@ func _animate_face_and_tail(delta: float, is_walking_now: bool) -> void:
 	var tail := get_node_or_null("CatTail") as Node3D
 	var desired_yaw := sin(idle_time * 0.62) * 0.12
 	var desired_pitch := sin(idle_time * 1.4) * 0.035
+	var personality_head_roll := 0.0
 	var gaze_x := 0.0
 	var gaze_y := 0.0
+	match _personality_action:
+		"daydream", "admire_display":
+			desired_yaw += 0.30 + sin(idle_time * 0.75) * 0.08
+			desired_pitch -= 0.16
+		"scan_surroundings", "browse_collection":
+			desired_yaw += sin(_personality_action_elapsed * 2.8) * (0.24 if _personality_action == "scan_surroundings" else 0.10)
+			desired_pitch -= 0.015
+		"check_order", "inspect_quality":
+			desired_pitch += 0.12 + sin(_personality_action_elapsed * 3.0) * 0.025
+			desired_yaw += sin(_personality_action_elapsed * 2.0) * 0.045
+		"inspect_paws":
+			desired_pitch += 0.20
+			desired_yaw -= 0.08
+		"inspect_details":
+			desired_pitch += 0.17 + sin(_personality_action_elapsed * 4.0) * 0.025
+			desired_yaw += sin(_personality_action_elapsed * 3.2) * 0.13
+			gaze_x = sin(_personality_action_elapsed * 4.2) * 0.018
+		"playful_hop":
+			desired_yaw += sin(_personality_action_elapsed * 5.2) * 0.18
+		"pose", "pose_showcase":
+			desired_yaw += 0.18
+			personality_head_roll = -0.13
+			desired_pitch -= 0.035
 	if _showcase_inspecting:
 		var local_target := to_local(_showcase_look_target)
 		var horizontal_distance := maxf(0.15, Vector2(local_target.x, local_target.z).length())
@@ -438,7 +586,7 @@ func _animate_face_and_tail(delta: float, is_walking_now: bool) -> void:
 	if head != null:
 		head.rotation.y = lerp_angle(head.rotation.y, desired_yaw, minf(1.0, delta * (5.0 if _showcase_inspecting else 2.8)))
 		head.rotation.x = lerpf(head.rotation.x, desired_pitch, minf(1.0, delta * 3.5))
-		head.rotation.z = sin(idle_time * 1.15) * 0.018
+		head.rotation.z = sin(idle_time * 1.15) * 0.018 + personality_head_roll
 
 	for eye_name in _eye_home_positions:
 		var eye := get_node_or_null(str(eye_name)) as Node3D
@@ -466,8 +614,20 @@ func _animate_face_and_tail(delta: float, is_walking_now: bool) -> void:
 	if tail != null:
 		var tail_rate := 2.8 + (1.6 if _showcase_inspecting else 0.0) + (1.0 if is_walking_now else 0.0)
 		var tail_sway := 0.10 + (0.07 if _showcase_inspecting else 0.0) + (0.04 if is_walking_now else 0.0)
+		if personality_name == "Практик":
+			tail_sway *= 0.58
+		elif personality_name == "Весельчак":
+			tail_rate *= 1.35
+			tail_sway += 0.055
+		elif personality_name == "Модница":
+			tail_sway += 0.025
+		elif personality_name == "Перфекционист" and _personality_action == "inspect_details":
+			tail_sway *= 0.55
 		tail.rotation = _tail_home_rotation
 		tail.rotation.z += sin(idle_time * tail_rate) * tail_sway
+		if _personality_action in ["pose", "pose_showcase"]:
+			tail.rotation.x -= 0.10
+			tail.rotation.z += 0.10
 		tail.rotation.x += cos(idle_time * 1.7) * 0.035
 		if _emotion == "impatient":
 			tail.rotation.z += sin(idle_time * 10.0) * 0.10
@@ -484,6 +644,17 @@ func _animate_body_and_legs(delta: float, gait_weight: float) -> void:
 	_gait_phase += delta * (7.8 + _current_speed * 2.7) * gait
 	var breathing := sin(idle_time * 2.2) * 0.018 * (1.0 - gait)
 	var bounce := absf(sin(_gait_phase * 2.0)) * 0.055 * gait
+	var personality_bounce := 0.0
+	var personality_roll := 0.0
+	var personality_lean := 0.0
+	if _personality_action == "playful_hop":
+		personality_bounce = absf(sin(_personality_action_elapsed * 8.5)) * 0.085
+	elif _personality_action in ["pose", "pose_showcase"]:
+		personality_roll = sin(_personality_action_elapsed * 2.0) * 0.065
+	elif _personality_action in ["inspect_details", "inspect_quality"]:
+		personality_lean = -0.035
+	elif _personality_action == "daydream":
+		personality_roll = 0.035
 	var mood_bounce := 0.0
 	var mood_drop := 0.0
 	if _emotion in ["happy", "excited", "amazed"]:
@@ -491,8 +662,8 @@ func _animate_body_and_legs(delta: float, gait_weight: float) -> void:
 	elif _emotion == "disappointed":
 		mood_drop = -0.035
 	if body != null:
-		body.position = _body_home_position + Vector3(0.0, breathing + bounce + mood_bounce + mood_drop, 0.0)
-		body.rotation = _body_home_rotation + Vector3(0.035 * gait + (0.055 if _emotion == "disappointed" else 0.0), 0.0, sin(_gait_phase) * 0.045 * gait)
+		body.position = _body_home_position + Vector3(0.0, breathing + bounce + mood_bounce + mood_drop + personality_bounce, personality_lean)
+		body.rotation = _body_home_rotation + Vector3(0.035 * gait + (0.055 if _emotion == "disappointed" else 0.0), 0.0, sin(_gait_phase) * 0.045 * gait + personality_roll)
 
 	var leg_names := ["CatFrontLegLeft", "CatFrontLegRight", "CatBackLegLeft", "CatBackLegRight"]
 	var paw_names := ["CatFrontPawLeft", "CatFrontPawRight", "CatBackPawLeft", "CatBackPawRight"]
@@ -507,6 +678,8 @@ func _animate_body_and_legs(delta: float, gait_weight: float) -> void:
 			lift += absf(sin(idle_time * 9.0)) * 0.035
 		elif _emotion in ["excited", "amazed"] and front:
 			lift += maxf(0.0, sin(idle_time * 7.0 + phase_offset)) * 0.025
+		if _personality_action == "inspect_paws" and leg_index == 0:
+			lift += 0.07
 		var leg := get_node_or_null(leg_names[leg_index]) as Node3D
 		var paw := get_node_or_null(paw_names[leg_index]) as Node3D
 		var base_leg_y := 0.205
@@ -518,7 +691,7 @@ func _animate_body_and_legs(delta: float, gait_weight: float) -> void:
 			leg.rotation.x = cos(phase) * 0.19 * gait
 		if paw != null:
 			paw.position = Vector3(-0.23 if leg_index == 0 or leg_index == 2 else 0.23, base_paw_y + lift, base_paw_z + swing * 0.075)
-			paw.rotation.x = cos(phase) * 0.12 * gait
+			paw.rotation.x = -0.24 if _personality_action == "inspect_paws" and leg_index == 0 else cos(phase) * 0.12 * gait
 
 
 func _process(delta: float) -> void:
@@ -545,9 +718,13 @@ func _process(delta: float) -> void:
 			_showcase_focus_is_toy = false
 			_showcase_look_target = Vector3.ZERO
 			_showcase_focus_quality = ""
+			_clear_personality_action()
+			_personality_action_cooldown = randf_range(8.0, 12.0)
 			if _emotion in ["curious", "surprised", "amazed"]:
 				set_emotion("neutral")
 			showcase_visit_cooldown = randf_range(22.0, 36.0)
+
+	_tick_personality_behavior(delta)
 
 	var flat_target := Vector3(wander_target.x, global_position.y, wander_target.z)
 	var offset := flat_target - global_position

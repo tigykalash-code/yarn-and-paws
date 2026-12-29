@@ -736,6 +736,39 @@ func _run_smoke_tests() -> void:
 		_fail("A newly arrived cat did not show its curious arrival expression.")
 		return
 
+	var saved_personality := str(first_customer.get("personality_name"))
+	var personality_cases: Array[Dictionary] = [
+		{"name": "Мечтатель", "action": "daydream"},
+		{"name": "Коллекционер", "action": "scan_surroundings"},
+		{"name": "Практик", "action": "check_order"},
+		{"name": "Перфекционист", "action": "inspect_paws"},
+		{"name": "Весельчак", "action": "playful_hop"},
+		{"name": "Модница", "action": "pose"}
+	]
+	var seen_personality_actions: Dictionary = {}
+	for personality_case in personality_cases:
+		first_customer.set("personality_name", str(personality_case.get("name", "")))
+		var expected_action := str(personality_case.get("action", ""))
+		if str(first_customer.call("get_personality_idle_action")) != expected_action or str(first_customer.call("get_personality_behavior_name")).is_empty():
+			_fail("One of the six cat personalities does not have its own behavior profile.")
+			return
+		seen_personality_actions[expected_action] = true
+	if seen_personality_actions.size() != 6:
+		_fail("Two customer personalities share the same idle behavior.")
+		return
+	first_customer.set("personality_name", saved_personality)
+	first_customer.set("_current_speed", 0.0)
+	first_customer.call("_start_personality_action", "daydream", 1.0, false)
+	if str(first_customer.call("get_personality_action_name")) != "daydream":
+		_fail("The dreamer did not enter its characteristic daydream action.")
+		return
+	first_customer.call("_process", 0.25)
+	var dreamer_head := first_customer.get_node("CatHead") as Node3D
+	if dreamer_head.rotation.x >= 0.0:
+		_fail("The dreamer did not tilt its head upward while daydreaming.")
+		return
+	first_customer.call("_clear_personality_action")
+
 	var customer_front_leg := first_customer.get_node("CatFrontLegLeft") as Node3D
 	first_customer.set("_current_speed", float(first_customer.get("walk_speed")))
 	first_customer.set("_gait_phase", 0.0)
