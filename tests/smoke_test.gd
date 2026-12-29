@@ -1354,6 +1354,7 @@ func _run_smoke_tests() -> void:
 	var premium_displayed_toy: Dictionary = displayed_toys_for_emotion[0]
 	premium_displayed_toy["quality"] = "Отличное"
 	displayed_toys_for_emotion[0] = premium_displayed_toy
+	showcase_buyer.set("personality_name", "Перфекционист")
 	showcase_buyer.set("walking_to_showcase", true)
 	showcase_buyer.call("_choose_wander_target")
 	if str(showcase_buyer.call("get_emotion")) != "surprised" or str(showcase_buyer.call("get_emotion_mark_text")) != "!":
@@ -1361,6 +1362,9 @@ func _run_smoke_tests() -> void:
 		return
 	if not bool(showcase_buyer.call("is_showcase_inspecting")) or not bool(showcase_buyer.call("is_showcase_focused_on_toy")):
 		_fail("A cat arriving at the showcase did not begin inspecting the crafted toy.")
+		return
+	if not bool(showcase_buyer.call("is_inspecting_details")) or str(showcase_buyer.call("get_personality_action_name")) != "inspect_details":
+		_fail("The perfectionist did not switch to its detailed stitch-inspection behavior at the showcase.")
 		return
 	var displayed_toys: Array = game.get("crafted_toys")
 	if displayed_toys.is_empty():

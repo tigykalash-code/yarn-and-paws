@@ -583,6 +583,23 @@ func _animate_face_and_tail(delta: float, is_walking_now: bool) -> void:
 		gaze_y = clampf((local_target.y - 0.91) / horizontal_distance, -1.0, 1.0) * 0.012
 	elif not is_walking_now:
 		desired_pitch += sin(idle_time * 1.75) * 0.025
+	if _showcase_inspecting:
+		match _personality_action:
+			"admire_display":
+				desired_yaw += sin(_personality_action_elapsed * 0.9) * 0.055
+				desired_pitch -= 0.025
+			"browse_collection":
+				desired_yaw += sin(_personality_action_elapsed * 2.8) * 0.11
+			"inspect_quality":
+				desired_pitch += 0.045
+			"inspect_details":
+				desired_yaw += sin(_personality_action_elapsed * 3.2) * 0.12
+				desired_pitch += 0.035
+				gaze_x += sin(_personality_action_elapsed * 4.2) * 0.018
+			"playful_hop":
+				desired_yaw += sin(_personality_action_elapsed * 5.2) * 0.09
+			"pose_showcase":
+				desired_yaw += 0.045
 	if head != null:
 		head.rotation.y = lerp_angle(head.rotation.y, desired_yaw, minf(1.0, delta * (5.0 if _showcase_inspecting else 2.8)))
 		head.rotation.x = lerpf(head.rotation.x, desired_pitch, minf(1.0, delta * 3.5))
