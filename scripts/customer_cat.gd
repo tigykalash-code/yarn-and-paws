@@ -14,6 +14,9 @@ var wander_pause: float = 0.0
 var walk_speed: float = 0.72
 var showcase_visit_cooldown: float = 12.0
 var walking_to_showcase: bool = false
+var _delivery_reaction_active: bool = false
+var _delivery_reaction_elapsed: float = 0.0
+const DELIVERY_REACTION_DURATION: float = 1.15
 
 
 func configure(owner: Node, display_name: String, color: Color, recipe_id: String = "plush_cat", recipe_name: String = "Вязаный котик", quality: String = "Отличное", personality: String = "Мечтатель", visit: int = 1) -> void:
@@ -49,6 +52,41 @@ func interact() -> String:
 	return "Покупатель пока не готов к покупке."
 
 
+func play_delivery_reaction() -> void:
+	_delivery_reaction_active = true
+	_delivery_reaction_elapsed = 0.0
+	wander_pause = DELIVERY_REACTION_DURATION
+
+
+func is_delivery_reaction_active() -> bool:
+	return _delivery_reaction_active
+
+
+func _process_delivery_reaction(delta: float) -> void:
+	_delivery_reaction_elapsed += delta
+	var progress := clampf(_delivery_reaction_elapsed / DELIVERY_REACTION_DURATION, 0.0, 1.0)
+	var envelope := sin(progress * PI)
+	var body := get_node_or_null("CatBody") as Node3D
+	if body != null:
+		body.position.y = 0.36 + absf(sin(_delivery_reaction_elapsed * 11.5)) * 0.095 * envelope
+	var head := get_node_or_null("CatHead") as Node3D
+	if head != null:
+		head.rotation.x = sin(_delivery_reaction_elapsed * 7.8) * 0.14 * envelope
+		head.rotation.y = sin(_delivery_reaction_elapsed * 9.2) * 0.17 * envelope
+	var tail := get_node_or_null("CatTail") as Node3D
+	if tail != null:
+		tail.rotation.z = sin(_delivery_reaction_elapsed * 18.0) * 0.30 * envelope
+		tail.rotation.x = cos(_delivery_reaction_elapsed * 13.0) * 0.09 * envelope
+	for leg_name in ["CatFrontLegLeft", "CatFrontLegRight"]:
+		var leg := get_node_or_null(leg_name) as Node3D
+		if leg != null:
+			var offset := 0.0 if leg_name.ends_with("Left") else PI
+			leg.position.y = 0.205 + maxf(0.0, sin(_delivery_reaction_elapsed * 12.5 + offset)) * 0.09 * envelope
+			leg.rotation.x = -0.25 * envelope
+	if _delivery_reaction_elapsed >= DELIVERY_REACTION_DURATION:
+		queue_free()
+
+
 func _choose_wander_target() -> void:
 	if walking_to_showcase:
 		walking_to_showcase = false
@@ -67,6 +105,9 @@ func _choose_wander_target() -> void:
 
 func _process(delta: float) -> void:
 	idle_time += delta
+	if _delivery_reaction_active:
+		_process_delivery_reaction(delta)
+		return
 	showcase_visit_cooldown = maxf(0.0, showcase_visit_cooldown - delta)
 	var body := get_node_or_null("CatBody") as Node3D
 	if body != null:

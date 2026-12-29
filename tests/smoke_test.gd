@@ -415,6 +415,17 @@ func _run_smoke_tests() -> void:
 	if avatar_torso == null or avatar_torso.layers != 2:
 		_fail("The player avatar is not assigned to the dedicated third-person render layer.")
 		return
+	var avatar_body_home := avatar_body.position
+	avatar.call("set_crafting_pose", true)
+	avatar.call("_process", 0.18)
+	if not bool(avatar.call("is_crafting_pose_enabled")) or avatar_body.position.y >= avatar_body_home.y - 0.025:
+		_fail("The avatar did not lower its body into the sustained workbench crafting pose.")
+		return
+	avatar.call("set_crafting_pose", false)
+	avatar.call("_process", 0.30)
+	if avatar_body.position.y < avatar_body_home.y - 0.02:
+		_fail("The avatar did not smoothly return from the crafting pose.")
+		return
 	var mirror_editor := game.get_node_or_null("Workshop mirror")
 	if mirror_editor == null or not mirror_editor.has_method("interact") or not mirror_editor.call("is_reflection_active"):
 		_fail("The workshop mirror is not rendering a live reflection.")
@@ -865,6 +876,9 @@ func _run_smoke_tests() -> void:
 	if not bool(game.get("crafting_open")):
 		_fail("Crafting panel did not open.")
 		return
+	if not bool(avatar.call("is_crafting_pose_enabled")):
+		_fail("Opening the crafting panel did not put the avatar into its sustained workbench pose.")
+		return
 	var recipe_picker: OptionButton = game.get("craft_recipe_option")
 	if recipe_picker == null or recipe_picker.item_count != 1 or int(game.get("craft_loop_target")) != 10:
 		_fail("A new workshop should begin with only the knitted-kitten pattern unlocked.")
@@ -956,6 +970,9 @@ func _run_smoke_tests() -> void:
 		_fail("Knitted kitten tail tip is not aligned with the short sideways tail.")
 		return
 	game.call("_close_crafting")
+	if bool(avatar.call("is_crafting_pose_enabled")):
+		_fail("Closing the crafting panel did not release the avatar's workbench pose.")
+		return
 	print("SMOKE_STAGE: crafting_complete")
 
 	player.global_position = Vector3(3.0, 0.04, 12.0)
@@ -1086,6 +1103,18 @@ func _run_smoke_tests() -> void:
 		return
 	if int(game.get("coins")) != 30 or int(game.get("customers_served")) != 1 or not str(game.get("held_toy_visual_id")).is_empty():
 		_fail("Coins or customers served did not update after the ideal-quality sale, or the sold item remained in hand.")
+		return
+	if buyer.is_in_group("customers") or buyer.is_in_group("interactable") or int(buyer.get("collision_layer")) != 0 or not bool(buyer.call("is_delivery_reaction_active")):
+		_fail("A successfully served cat remained interactable instead of entering its short farewell reaction.")
+		return
+	var buyer_reaction_body := buyer.get_node("CatBody") as Node3D
+	buyer.call("_process", 0.12)
+	if buyer_reaction_body.position.y <= 0.36:
+		_fail("The customer did not perform its happy bounce after receiving the knitted toy.")
+		return
+	buyer.call("_process", 1.20)
+	if not buyer.is_queued_for_deletion():
+		_fail("The happy customer did not leave after its reaction animation.")
 		return
 	if game.get("pending_order_queue").size() != 3:
 		_fail("The customer queue was not replenished after a completed sale.")

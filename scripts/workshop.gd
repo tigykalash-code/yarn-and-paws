@@ -3274,6 +3274,9 @@ func _on_crafting_requested() -> void:
 		_show_message("Стол готовых изделий заполнен. Возьми игрушку в руки или продай её котику.")
 		return
 	crafting_open = true
+	if player != null and is_instance_valid(player):
+		player.velocity = Vector3.ZERO
+	_set_character_crafting_pose(true)
 	inventory_open = false
 	inventory_panel.visible = false
 	pause_panel.visible = false
@@ -3293,6 +3296,7 @@ func _on_crafting_requested() -> void:
 func _close_crafting() -> void:
 	crafting_open = false
 	craft_panel.visible = false
+	_set_character_crafting_pose(false)
 	get_tree().paused = false
 	player.process_mode = Node.PROCESS_MODE_PAUSABLE
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -4478,8 +4482,17 @@ func sell_toy_to_customer(customer: Node) -> String:
 	if not pending_order_queue.is_empty():
 		pending_order_queue.pop_front()
 	_ensure_order_queue()
+	customer.remove_from_group("customers")
+	customer.remove_from_group("interactable")
+	var customer_body := customer as CollisionObject3D
+	if customer_body != null:
+		customer_body.collision_layer = 0
+		customer_body.collision_mask = 0
+	if customer.has_method("play_delivery_reaction"):
+		customer.call("play_delivery_reaction")
+	else:
+		customer.queue_free()
 	active_customer = null
-	customer.queue_free()
 	customer_time_left = 0.0
 	customer_spawn_cooldown = 12.0
 	_update_customer_timer_display()
@@ -4956,6 +4969,14 @@ func _restore_crafted_toys() -> void:
 			if str(node.get_meta("visual_id", "")) == held_toy_visual_id:
 				_attach_crafted_toy_to_hand(node as StaticBody3D)
 				break
+
+
+func _set_character_crafting_pose(enabled: bool) -> void:
+	if player == null or not is_instance_valid(player):
+		return
+	var avatar := player.get_node_or_null("CharacterAvatar")
+	if avatar != null and avatar.has_method("set_crafting_pose"):
+		avatar.call("set_crafting_pose", enabled)
 
 
 func _play_character_action(action_name: String) -> void:
