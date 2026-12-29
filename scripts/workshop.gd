@@ -2037,6 +2037,7 @@ func _build_hud() -> void:
 	canvas.add_child(pause_panel)
 
 	var pause_box := VBoxContainer.new()
+	pause_box.name = "PauseContent"
 	pause_box.add_theme_constant_override("separation", 12)
 	pause_panel.add_child(pause_box)
 

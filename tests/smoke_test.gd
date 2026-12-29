@@ -371,7 +371,7 @@ func _run_smoke_tests() -> void:
 	if settings_panel == null or settings_panel.visible or settings_panel.get_node_or_null("SettingsScroll/SettingsContent/MouseSensitivitySlider") == null or settings_panel.get_node_or_null("SettingsScroll/SettingsContent/MasterVolumeSlider") == null:
 		_fail("The shared settings panel should exist, start hidden, and expose mouse sensitivity and master volume.")
 		return
-	if game.get_node_or_null("HUD/PausePanel/PauseSettingsButton") == null:
+	if game.get_node_or_null("HUD/PausePanel/PauseContent/PauseSettingsButton") == null:
 		_fail("The pause menu is missing its settings button.")
 		return
 	game.call("_open_settings", "menu")
@@ -712,6 +712,30 @@ func _run_smoke_tests() -> void:
 
 	game.call("_start_new_game")
 	print("SMOKE_STAGE: new_game_started")
+	game.call("_toggle_pause")
+	var pause_settings_panel := game.get_node("HUD/SettingsPanel") as PanelContainer
+	if not (game.get_tree().paused) or not (game.get_node("HUD/PausePanel") as Control).visible:
+		_fail("The pause menu did not open before settings were tested.")
+		return
+	game.call("_open_settings", "pause")
+	if not pause_settings_panel.visible or (game.get_node("HUD/PausePanel") as Control).visible:
+		_fail("Opening settings from the pause menu did not replace the pause panel.")
+		return
+	var sensitivity_slider := game.get_node("HUD/SettingsPanel/SettingsScroll/SettingsContent/MouseSensitivitySlider") as HSlider
+	var volume_slider := game.get_node("HUD/SettingsPanel/SettingsScroll/SettingsContent/MasterVolumeSlider") as HSlider
+	sensitivity_slider.value = 150.0
+	volume_slider.value = 65.0
+	if not is_equal_approx(player.mouse_sensitivity, 0.0027) or int(game.get("mouse_sensitivity_percent")) != 150 or int(game.get("master_volume_percent")) != 65:
+		_fail("Mouse sensitivity or master volume sliders did not apply their values.")
+		return
+	game.call("_close_settings")
+	if pause_settings_panel.visible or not (game.get_node("HUD/PausePanel") as Control).visible or not game.get_tree().paused:
+		_fail("Returning from pause settings did not restore the paused game.")
+		return
+	game.call("_toggle_pause")
+	if game.get_tree().paused:
+		_fail("The game did not resume after closing pause settings.")
+		return
 	# New Game replaces the initial cluster; all pickup/save checks use the active pile.
 	if int(game.call("_map_previous_dense_yarn_index", 23549)) != 618:
 		_fail("The newest old-format yarn index did not map to the last new mountain ball.")
