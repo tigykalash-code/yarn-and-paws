@@ -97,18 +97,21 @@ func _sync_reflection_camera() -> void:
 	# Reflect the camera's position and all three orientation axes around the glass plane.
 	var reflected_position := source_position - 2.0 * signed_distance * plane_normal
 	var source_basis := source_camera.global_transform.basis.orthonormalized()
-	var reflected_right := _reflect_direction(source_basis.x, plane_normal)
-	var reflected_up := _reflect_direction(source_basis.y, plane_normal)
-	var reflected_back := _reflect_direction(source_basis.z, plane_normal)
-	if reflected_right.length_squared() < 0.0001 or reflected_up.length_squared() < 0.0001 or reflected_back.length_squared() < 0.0001:
+	var reflected_forward := _reflect_direction(-source_basis.z, plane_normal).normalized()
+	var reflected_up := _reflect_direction(source_basis.y, plane_normal).normalized()
+	if reflected_forward.length_squared() < 0.0001 or reflected_up.length_squared() < 0.0001:
 		return
 
-	# Reflection reverses handedness. Flip the right axis so the Camera3D basis remains
-	# orthonormal and right-handed; this gives the left-right reversal of an actual mirror.
+	# A plane reflection reverses handedness. Rebuild the basis from forward and up,
+	# explicitly reversing the horizontal axis like a real mirror while preserving roll.
+	reflected_up = (reflected_up - reflected_forward * reflected_up.dot(reflected_forward)).normalized()
+	var reflected_right := reflected_up.cross(reflected_forward).normalized()
+	if reflected_right.length_squared() < 0.0001 or reflected_up.length_squared() < 0.0001:
+		return
 	var reflected_basis := Basis(
-		-reflected_right.normalized(),
-		reflected_up.normalized(),
-		reflected_back.normalized()
+		reflected_right,
+		reflected_up,
+		-reflected_forward
 	).orthonormalized()
 
 	# Match the source camera's lens settings while letting the mirror's tall viewport

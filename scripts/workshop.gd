@@ -236,8 +236,8 @@ var wall_clock_elapsed: float = 0.0
 var wall_clock_last_tick: int = -1
 var audio_zone_refresh_timer: float = 0.0
 var customer_warning_sound_played: bool = false
-const DAY_CYCLE_DURATION: float = 600.0
-var day_cycle_phase: float = 0.25
+const DAY_CYCLE_DURATION: float = 1440.0
+var day_cycle_phase: float = 10.0 / 24.0
 var daytime_active: bool = true
 var day_status_label: Label
 var day_night_environment: Environment
@@ -331,8 +331,8 @@ func _build_sun_visual() -> void:
 	sun.name = "SkySun"
 	sun.position = Vector3(-80.0, 105.0, 135.0)
 	var sun_mesh := SphereMesh.new()
-	sun_mesh.radius = 2.15
-	sun_mesh.height = 4.3
+	sun_mesh.radius = 2.85
+	sun_mesh.height = 5.7
 	sun_mesh.radial_segments = 32
 	sun_mesh.rings = 16
 	sun.mesh = sun_mesh
@@ -352,8 +352,8 @@ func _build_sun_visual() -> void:
 	halo.position = sun.position
 	halo.scale = Vector3(1.35, 1.35, 1.0)
 	var halo_mesh := SphereMesh.new()
-	halo_mesh.radius = 2.15
-	halo_mesh.height = 4.3
+	halo_mesh.radius = 2.85
+	halo_mesh.height = 5.7
 	halo.mesh = halo_mesh
 	var halo_material := StandardMaterial3D.new()
 	halo_material.albedo_color = Color(1.0, 0.78, 0.40, 0.16)
@@ -371,8 +371,8 @@ func _build_moon_visual() -> void:
 	sky_moon = MeshInstance3D.new()
 	sky_moon.name = "SkyMoon"
 	var moon_mesh := SphereMesh.new()
-	moon_mesh.radius = 1.8
-	moon_mesh.height = 3.6
+	moon_mesh.radius = 2.55
+	moon_mesh.height = 5.1
 	moon_mesh.radial_segments = 32
 	moon_mesh.rings = 16
 	sky_moon.mesh = moon_mesh
@@ -388,8 +388,8 @@ func _build_moon_visual() -> void:
 	sky_moon_halo = MeshInstance3D.new()
 	sky_moon_halo.name = "SkyMoonHalo"
 	var halo_mesh := SphereMesh.new()
-	halo_mesh.radius = 2.45
-	halo_mesh.height = 4.9
+	halo_mesh.radius = 3.25
+	halo_mesh.height = 6.5
 	sky_moon_halo.mesh = halo_mesh
 	var halo_material := StandardMaterial3D.new()
 	halo_material.albedo_color = Color(0.55, 0.70, 1.0, 0.14)
@@ -417,26 +417,48 @@ func _build_moon_visual() -> void:
 		sky_moon.add_child(crater)
 
 
+func _is_daytime_phase(phase: float) -> bool:
+	var hour := fposmod(phase, 1.0) * 24.0
+	return hour >= 10.0 and hour < 22.0
+
+
 func _update_day_night_visuals() -> void:
-	var angle := day_cycle_phase * TAU
-	var daylight := maxf(0.0, sin(angle))
+	var total_minutes := posmod(int(floor(day_cycle_phase * 1440.0)), 1440)
+	var hour := float(total_minutes) / 60.0
+	daytime_active = _is_daytime_phase(day_cycle_phase)
+	var day_progress := 0.0
+	var night_progress := 0.0
+	var daylight := 0.0
+	var moonlight := 0.0
+	if daytime_active:
+		day_progress = clampf((hour - 10.0) / 12.0, 0.0, 1.0)
+		daylight = sin(day_progress * PI)
+	else:
+		night_progress = fposmod(hour - 22.0, 24.0) / 12.0
+		moonlight = sin(clampf(night_progress, 0.0, 1.0) * PI)
 	var night_strength := 1.0 - daylight
-	var sun_orbit_x := cos(angle) * 112.0
-	var sun_height := sin(angle) * 94.0 + 7.0
-	var moon_orbit_x := -sun_orbit_x
-	var moon_height := -sin(angle) * 94.0 + 7.0
+	var sun_angle := day_progress * PI
+	var moon_angle := night_progress * PI
+	var sun_orbit_x := cos(sun_angle) * 112.0
+	var sun_height := sin(sun_angle) * 94.0 + 7.0
+	var moon_orbit_x := cos(moon_angle) * 112.0
+	var moon_height := sin(moon_angle) * 94.0 + 7.0
 	if sky_sun != null:
 		sky_sun.position = Vector3(sun_orbit_x, sun_height, 138.0)
-		sky_sun.visible = daylight > 0.015
+		sky_sun.visible = daytime_active
 	if sky_sun_halo != null:
 		sky_sun_halo.position = sky_sun.position
-		sky_sun_halo.visible = daylight > 0.025
+		sky_sun_halo.visible = daytime_active
 	if sky_moon != null:
 		sky_moon.position = Vector3(moon_orbit_x, moon_height, 138.0)
-		sky_moon.visible = night_strength > 0.12
+		sky_moon.visible = not daytime_active
 	if sky_moon_halo != null:
 		sky_moon_halo.position = sky_moon.position
-		sky_moon_halo.visible = night_strength > 0.18
+		sky_moon_halo.visible = not daytime_active
+	if sky_moon != null and sky_moon.material_override is StandardMaterial3D:
+		(sky_moon.material_override as StandardMaterial3D).emission_energy_multiplier = lerpf(0.30, 0.82, moonlight)
+	if sky_moon_halo != null and sky_moon_halo.material_override is StandardMaterial3D:
+		(sky_moon_halo.material_override as StandardMaterial3D).emission_energy_multiplier = lerpf(0.10, 0.42, moonlight)
 	if sun_light != null:
 		sun_light.rotation_degrees = Vector3(lerpf(-48.0, -132.0, night_strength), -28.0 + day_cycle_phase * 360.0, 0.0)
 		sun_light.light_color = Color(1.0, 0.91, 0.78).lerp(Color(0.42, 0.56, 0.88), night_strength)
@@ -454,10 +476,8 @@ func _update_day_night_visuals() -> void:
 			var globe_material := globe_mesh.material_override as StandardMaterial3D
 			globe_material.emission_energy_multiplier = lerpf(0.08, 0.86, night_strength)
 	if day_status_label != null:
-		var total_minutes := posmod(int(floor(day_cycle_phase * 1440.0)), 1440)
-		var hour := int(total_minutes / 60)
 		var minute := total_minutes % 60
-		day_status_label.text = "%s  %02d:%02d" % ["☀ ДЕНЬ" if daytime_active else "☾ НОЧЬ", hour, minute]
+		day_status_label.text = "%s  %02d:%02d" % ["☀ ДЕНЬ" if daytime_active else "☾ НОЧЬ", int(hour), minute]
 		day_status_label.add_theme_color_override("font_color", Color(1.0, 0.93, 0.76) if daytime_active else Color(0.72, 0.82, 1.0))
 		day_status_label.visible = not in_main_menu
 
@@ -465,7 +485,6 @@ func _update_day_night_visuals() -> void:
 func _advance_day_cycle(delta: float) -> void:
 	var was_daytime := daytime_active
 	day_cycle_phase = fposmod(day_cycle_phase + delta / DAY_CYCLE_DURATION, 1.0)
-	daytime_active = sin(day_cycle_phase * TAU) > 0.035
 	_update_day_night_visuals()
 	if was_daytime != daytime_active:
 		if daytime_active:
@@ -542,7 +561,7 @@ func _skip_night_for_all_players(active_players: Array[Node]) -> void:
 	for sleeper in active_players:
 		if bool(sleeper.get("is_sleeping")) and sleeper.has_method("leave_resting_place"):
 			sleeper.call("leave_resting_place")
-	day_cycle_phase = 0.25
+	day_cycle_phase = 10.0 / 24.0
 	daytime_active = true
 	_update_day_night_visuals()
 	customer_spawn_cooldown = 0.0
@@ -967,7 +986,9 @@ func _build_upgrade_visuals() -> void:
 	for bin_index in range(3):
 		_add_upgrade_visual_box(level_two, "WorkshopYarnBin", Vector3(5.35 + float(bin_index) * 0.50, 1.25, -5.96), Vector3(0.42, 0.48, 0.38), [Color(0.88, 0.49, 0.56), Color(0.94, 0.73, 0.42), Color(0.48, 0.70, 0.67)][bin_index]
 		)
-	_create_physical_stool(level_two, "WorkshopStoolPhysicsBody", Vector3(2.45, 0.0, -1.10), "workshop_physical_stools", false, "WorkshopStool")
+	var level_two_stool := _create_physical_stool(level_two, "WorkshopStoolPhysicsBody", Vector3(2.45, 0.0, -1.10), "workshop_physical_stools", false, "WorkshopStool")
+	level_two_stool.set_script(SEAT_INTERACT_SCRIPT)
+	level_two_stool.call("configure", self, Vector3(2.45, 0.04, -1.10), Vector3(3.35, 0.04, -1.10), -PI * 0.5)
 
 	var level_three := Node3D.new()
 	level_three.name = "WorkshopLevel3Visual"
@@ -1878,7 +1899,7 @@ func _add_street_bench(bench_position: Vector3) -> void:
 func _build_garden_cottage() -> void:
 	var cottage := Node3D.new()
 	cottage.name = "GardenCraftCottage"
-	cottage.position = Vector3(10.2, 0.0, 20.8)
+	cottage.position = Vector3(10.2, 0.25, 20.8)
 	add_child(cottage)
 
 	_add_textured_room_box(cottage, "Cottage floor", Vector3(0.0, -0.12, 0.0), Vector3(5.8, 0.24, 5.0), Color(0.52, 0.34, 0.25), ROOM_SURFACE_WOOD, 0.55)
@@ -1930,14 +1951,15 @@ func _build_garden_cottage() -> void:
 		for vertical in [-1.0, 1.0]:
 			_add_upgrade_visual_box(cottage, "CottageWindowTrim", Vector3(side * 1.92 + vertical * 0.50, 1.74, -2.58), Vector3(0.08, 1.02, 0.08), Color(0.38, 0.24, 0.17))
 		_add_upgrade_visual_box(cottage, "CottageWindowTrim", Vector3(side * 1.92, 1.74, -2.58), Vector3(1.08, 0.08, 0.08), Color(0.38, 0.24, 0.17))
-	_add_box(cottage, "CottagePorchStep", Vector3(0.0, 0.12, -2.85), Vector3(2.2, 0.24, 0.85), Color(0.49, 0.32, 0.23))
-	_add_box(cottage, "CottageDoorMat", Vector3(0.0, 0.245, -2.86), Vector3(1.0, 0.03, 0.48), Color(0.78, 0.57, 0.47))
+	_add_box(cottage, "CottagePorchStep", Vector3(0.0, -0.125, -2.85), Vector3(2.2, 0.25, 0.85), Color(0.49, 0.32, 0.23))
+	_add_box(cottage, "CottageDoorMat", Vector3(0.0, 0.015, -2.86), Vector3(1.0, 0.03, 0.48), Color(0.78, 0.57, 0.47))
 	_add_upgrade_visual_box(cottage, "CottageNamePlaque", Vector3(0.0, 3.00, -2.57), Vector3(2.35, 0.48, 0.10), Color(0.36, 0.22, 0.16))
 	var cottage_sign := Label3D.new()
 	cottage_sign.name = "CottageNameSign"
 	cottage_sign.text = "ИЗБУШКА МАСТЕРА"
 	cottage_sign.billboard = BaseMaterial3D.BILLBOARD_DISABLED
 	cottage_sign.position = Vector3(0.0, 3.0, -2.65)
+	cottage_sign.rotation.y = PI
 	cottage_sign.font_size = 25
 	cottage_sign.outline_size = 5
 	cottage_sign.modulate = Color(1.0, 0.88, 0.67)
@@ -1968,14 +1990,14 @@ func _build_garden_cottage() -> void:
 	cottage.add_child(lantern_glass)
 
 	# Small craft table with colorful handmade objects, tools and accessories.
-	_add_box(cottage, "Cottage craft table top", Vector3(-0.72, 0.96, 0.88), Vector3(2.15, 0.16, 1.0), Color(0.48, 0.29, 0.20))
+	_add_box(cottage, "Cottage craft table top", Vector3(-0.72, 0.96, -0.75), Vector3(2.15, 0.16, 1.0), Color(0.48, 0.29, 0.20))
 	for leg_x in [-1.62, 0.18]:
-		for leg_z in [0.48, 1.28]:
+		for leg_z in [-1.15, -0.35]:
 			_add_box(cottage, "Cottage craft table leg", Vector3(leg_x, 0.47, leg_z), Vector3(0.13, 0.94, 0.13), Color(0.34, 0.21, 0.16))
-	_add_upgrade_visual_box(cottage, "CottageCraftMat", Vector3(-0.72, 1.055, 0.88), Vector3(1.55, 0.025, 0.66), Color(0.82, 0.63, 0.65))
-	_add_yarn_decoration(Vector3(9.55, 1.22, 21.4), 0.18, Color(0.92, 0.45, 0.50))
-	_add_yarn_decoration(Vector3(10.05, 1.22, 21.25), 0.17, Color(0.96, 0.75, 0.36))
-	_add_yarn_decoration(Vector3(10.55, 1.22, 21.4), 0.17, Color(0.48, 0.70, 0.78))
+	_add_upgrade_visual_box(cottage, "CottageCraftMat", Vector3(-0.72, 1.055, -0.75), Vector3(1.55, 0.025, 0.66), Color(0.82, 0.63, 0.65))
+	_add_yarn_decoration(Vector3(9.55, 1.47, 20.05), 0.18, Color(0.92, 0.45, 0.50))
+	_add_yarn_decoration(Vector3(10.05, 1.47, 19.95), 0.17, Color(0.96, 0.75, 0.36))
+	_add_yarn_decoration(Vector3(10.55, 1.47, 20.05), 0.17, Color(0.48, 0.70, 0.78))
 
 	# A wall shelf holds miniature figures, bows, scarves and crochet tools.
 	_add_box(cottage, "Cottage display shelf", Vector3(2.48, 1.72, 0.55), Vector3(0.46, 0.12, 3.35), Color(0.43, 0.27, 0.19))
@@ -1986,16 +2008,6 @@ func _build_garden_cottage() -> void:
 	_add_cottage_tool(cottage, Vector3(2.18, 1.07, -0.55), Color(0.72, 0.74, 0.82))
 	_add_cottage_tool(cottage, Vector3(2.18, 1.07, 0.25), Color(0.90, 0.67, 0.35))
 	_add_upgrade_visual_box(cottage, "CottageRibbonAccessory", Vector3(2.17, 1.10, 1.18), Vector3(0.10, 0.20, 0.38), Color(0.88, 0.49, 0.65))
-	var collection_sign := Label3D.new()
-	collection_sign.text = "ПОДЕЛКИ • ИНСТРУМЕНТЫ • ФИГУРКИ"
-	collection_sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	collection_sign.position = Vector3(0.7, 2.45, 2.05)
-	collection_sign.font_size = 20
-	collection_sign.outline_size = 5
-	collection_sign.modulate = Color(1.0, 0.88, 0.71)
-	collection_sign.outline_modulate = Color(0.22, 0.13, 0.10)
-	cottage.add_child(collection_sign)
-
 	# A broad bed with two sleeping places leaves space for future multiplayer.
 	var bed := StaticBody3D.new()
 	bed.name = "CottageBed"
@@ -6309,7 +6321,7 @@ func _start_new_game() -> void:
 	inventory_upgrade_level = 0
 	workshop_level = 0
 	toy_visual_serial = 0
-	day_cycle_phase = 0.25
+	day_cycle_phase = 10.0 / 24.0
 	daytime_active = true
 	_update_day_night_visuals()
 	customer_time_left = _get_customer_wait_time()
@@ -6469,8 +6481,8 @@ func _load_game() -> bool:
 		return false
 
 	var data: Dictionary = parsed
-	day_cycle_phase = fposmod(float(data.get("day_cycle_phase", 0.25)), 1.0)
-	daytime_active = sin(day_cycle_phase * TAU) > 0.035
+	day_cycle_phase = fposmod(float(data.get("day_cycle_phase", 10.0 / 24.0)), 1.0)
+	daytime_active = _is_daytime_phase(day_cycle_phase)
 	_update_day_night_visuals()
 	_clear_active_customer()
 	coins = maxi(0, int(data.get("coins", 0)))

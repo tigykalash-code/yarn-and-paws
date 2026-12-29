@@ -36,6 +36,24 @@ func _run_smoke_tests() -> void:
 	if sun_light == null or moon == null or cottage == null or chair == null or bed == null:
 		_fail("The sun, moon, knitting chair, garden cottage, or cottage bed is missing.")
 		return
+	var sun := game.get_node_or_null("SkySun") as MeshInstance3D
+	var cottage_floor := game.get_node_or_null("GardenCraftCottage/Cottage floor") as StaticBody3D
+	var cottage_step := game.get_node_or_null("GardenCraftCottage/CottagePorchStep") as StaticBody3D
+	var cottage_sign := game.get_node_or_null("GardenCraftCottage/CottageNameSign") as Label3D
+	var cottage_table := game.get_node_or_null("GardenCraftCottage/Cottage craft table top") as StaticBody3D
+	if sun == null or cottage_floor == null or cottage_step == null or cottage_sign == null or cottage_table == null:
+		_fail("The sun or the repaired cottage floor, step, name sign, or craft table is missing.")
+		return
+	var floor_shape := cottage_floor.get_node("CollisionShape3D").shape as BoxShape3D
+	var step_shape := cottage_step.get_node("CollisionShape3D").shape as BoxShape3D
+	var floor_top := cottage.position.y + cottage_floor.position.y + floor_shape.size.y * 0.5
+	var step_top := cottage.position.y + cottage_step.position.y + step_shape.size.y * 0.5
+	if absf(cottage.position.y - 0.25) > 0.001 or absf(floor_top - step_top) > 0.01 or absf(cottage_sign.rotation.y - PI) > 0.01 or cottage.get_node_or_null("Label3D") != null or absf(cottage_table.position.z - float(bed.position.z)) < 1.0:
+		_fail("The cottage floor and porch step are not aligned, its title is not mirrored, or the table/sign layout is incorrect.")
+		return
+	if (sun.mesh as SphereMesh).radius <= 2.5 or (moon.mesh as SphereMesh).radius <= 2.2:
+		_fail("The sun and moon should be larger and more readable in the sky.")
+		return
 	if not (game.get_node_or_null("players") == null):
 		_fail("The players group should be a scene group, not a separate root node.")
 		return
@@ -744,11 +762,13 @@ func _run_smoke_tests() -> void:
 
 	game.call("_start_new_game")
 	print("SMOKE_STAGE: new_game_started")
-	if not bool(game.get("daytime_active")):
-		_fail("A new game should begin during daytime.")
+	if not bool(game.get("daytime_active")) or not is_equal_approx(float(game.get("DAY_CYCLE_DURATION")), 1440.0) or not is_equal_approx(float(game.get("day_cycle_phase")), 10.0 / 24.0):
+		_fail("A new game should start at 10:00, with one real second equal to one in-game minute.")
 		return
-	game.set("day_cycle_phase", 0.75)
-	game.set("daytime_active", false)
+	if not bool(game.call("_is_daytime_phase", 10.0 / 24.0)) or not bool(game.call("_is_daytime_phase", 21.99 / 24.0)) or bool(game.call("_is_daytime_phase", 22.0 / 24.0)) or bool(game.call("_is_daytime_phase", 9.99 / 24.0)):
+		_fail("The day/night boundaries should be exactly 10:00 and 22:00.")
+		return
+	game.set("day_cycle_phase", 23.0 / 24.0)
 	game.call("_update_day_night_visuals")
 	if bool(game.get("daytime_active")) or not moon.visible or sun_light.light_energy >= 0.2:
 		_fail("The night cycle did not show the moon and reduce daylight.")
@@ -758,11 +778,10 @@ func _run_smoke_tests() -> void:
 	if game.get("active_customer") != null:
 		_fail("A new customer appeared during the night.")
 		return
-	game.set("day_cycle_phase", 0.25)
-	game.set("daytime_active", true)
+	game.set("day_cycle_phase", 10.0 / 24.0)
 	game.call("_update_day_night_visuals")
-	if not moon.visible == false:
-		_fail("The moon should disappear during the day.")
+	if not bool(game.get("daytime_active")) or moon.visible or not sun.visible:
+		_fail("The moon should disappear and the sun should be visible from 10:00.")
 		return
 	var player_for_rest := game.get_node("Player")
 	player_for_rest.call("sit_down", Vector3(0.2, 0.04, 0.75), 0.0, Vector3(0.2, 0.04, 1.78))
@@ -773,11 +792,10 @@ func _run_smoke_tests() -> void:
 	if bool(player_for_rest.get("is_seated")):
 		_fail("The player could not stand up from the workbench chair.")
 		return
-	game.set("day_cycle_phase", 0.75)
-	game.set("daytime_active", false)
+	game.set("day_cycle_phase", 23.0 / 24.0)
 	game.call("_update_day_night_visuals")
 	var sleep_reply: String = game.call("request_player_sleep", player_for_rest, bed)
-	if bool(player_for_rest.get("is_sleeping")) or not bool(game.get("daytime_active")) or sleep_reply.find("утро") < 0:
+	if bool(player_for_rest.get("is_sleeping")) or not bool(game.get("daytime_active")) or sleep_reply.find("утро") < 0 or not is_equal_approx(float(game.get("day_cycle_phase")), 10.0 / 24.0) or not str((game.get("day_status_label") as Label).text).contains("10:00"):
 		_fail("The single-player bed interaction did not skip the night and wake the player.")
 		return
 	game.call("_toggle_pause")
@@ -1637,8 +1655,16 @@ func _run_smoke_tests() -> void:
 		if int(progression.level) == 2:
 			var workshop_stool := game.get_node("WorkshopLevel2Visual/WorkshopStoolPhysicsBody") as StaticBody3D
 			var stool_seat := game.get_node("WorkshopLevel2Visual/WorkshopStoolPhysicsBody/WorkshopStoolSeat") as MeshInstance3D
-			if workshop_stool == null or workshop_stool.collision_layer == 0 or stool_seat == null or absf(workshop_stool.position.x - 2.45) > 0.01 or workshop_stool.get_child_count() < 10:
-				_fail("The workshop stool is not a physical collidable object beside the crochet workbench.")
+			if workshop_stool == null or workshop_stool.collision_layer == 0 or stool_seat == null or absf(workshop_stool.position.x - 2.45) > 0.01 or workshop_stool.get_child_count() < 10 or not workshop_stool.has_method("interact_by"):
+				_fail("The workshop stool is not a physical, interactable seat beside the crochet workbench.")
+				return
+			var stool_reply := str(workshop_stool.call("interact_by", player_for_rest))
+			if not bool(player_for_rest.get("is_seated")) or not stool_reply.contains("сел"):
+				_fail("The purchased workshop stool did not let the player sit down.")
+				return
+			player_for_rest.call("leave_resting_place")
+			if bool(player_for_rest.get("is_seated")):
+				_fail("The player could not stand up from the purchased workshop stool.")
 				return
 			var storage_cabinet := game.get_node("WorkshopLevel2Visual/WorkshopStorageCabinet") as MeshInstance3D
 			var storage_top := game.get_node("WorkshopLevel2Visual/WorkshopStorageTop") as MeshInstance3D
