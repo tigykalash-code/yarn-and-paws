@@ -3985,6 +3985,7 @@ func _spawn_customer(restore_timer: bool = false) -> void:
 
 	for side in [-1.0, 1.0]:
 		var ear := MeshInstance3D.new()
+		ear.name = "CatEarLeft" if side < 0.0 else "CatEarRight"
 		var ear_mesh := CylinderMesh.new()
 		ear_mesh.top_radius = 0.012
 		ear_mesh.bottom_radius = 0.12
