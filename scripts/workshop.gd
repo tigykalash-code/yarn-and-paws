@@ -547,6 +547,7 @@ func _skip_night_for_all_players(active_players: Array[Node]) -> void:
 	_update_day_night_visuals()
 	customer_spawn_cooldown = 0.0
 	customer_time_left = 0.0
+	_spawn_customer()
 	AudioManager.play_sound("wake_up", "Effects", -5.0)
 	_save_game()
 
