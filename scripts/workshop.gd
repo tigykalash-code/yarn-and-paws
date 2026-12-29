@@ -4176,6 +4176,17 @@ func _spawn_customer(restore_timer: bool = false) -> void:
 	name_label.outline_modulate = Color(0.20, 0.14, 0.16)
 	customer.add_child(name_label)
 
+	var greeting_label := Label3D.new()
+	greeting_label.name = "CustomerGreeting"
+	greeting_label.text = str(customer.call("get_greeting_line"))
+	greeting_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	greeting_label.position = Vector3(0.0, 1.94, 0.0)
+	greeting_label.font_size = 12
+	greeting_label.outline_size = 4
+	greeting_label.modulate = Color(1.0, 0.91, 0.76)
+	greeting_label.outline_modulate = Color(0.20, 0.14, 0.16)
+	customer.add_child(greeting_label)
+
 	var speech := Label3D.new()
 	speech.name = "CustomerOrder"
 	var repeat_visit_note := "\nСнова в гостях!" if visit_number > 1 else ""
@@ -4421,6 +4432,15 @@ func _get_held_toy_record() -> Dictionary:
 	return {}
 
 
+func _customer_dialogue_reply(customer: Node, topic: String, item_name: String = "", item_quality: String = "", required_quality: String = "") -> String:
+	var reply := "Сначала посмотри на мой заказ, пожалуйста."
+	if customer != null and customer.has_method("get_conversation_line"):
+		reply = str(customer.call("get_conversation_line", topic, item_name, item_quality, required_quality))
+	if customer != null and customer.has_method("say_dialogue_line"):
+		customer.call("say_dialogue_line", reply, 3.6, "curious")
+	return reply
+
+
 func get_customer_interaction_text(customer: Node) -> String:
 	if customer == null:
 		return "ПКМ — посмотреть заказ"
@@ -4440,16 +4460,19 @@ func sell_toy_to_customer(customer: Node) -> String:
 	if customer == null or customer != active_customer or not is_instance_valid(customer):
 		return "Этот котик уже ушёл за покупкой."
 	if crafted_toys.is_empty():
-		return "У тебя пока нет готовых изделий. Свяжи заказ котика и возвращайся!"
+		var empty_stock_reply := _customer_dialogue_reply(customer, "empty_hands")
+		return "%s: %s" % [str(customer.get("customer_name")), empty_stock_reply]
 	if held_toy_visual_id.is_empty():
-		return "Сначала возьми готовую игрушку со стола. Котикам можно продавать только то, что у тебя в руках."
+		var empty_hands_reply := _customer_dialogue_reply(customer, "empty_hands")
+		return "%s: %s" % [str(customer.get("customer_name")), empty_hands_reply]
 	var held_index := -1
 	for index in range(crafted_toys.size()):
 		if str(crafted_toys[index].get("visual_id", "")) == held_toy_visual_id:
 			held_index = index
 			break
 	if held_index < 0:
-		return "Игрушка в руках потерялась. Возьми другую со стола."
+		var lost_toy_reply := _customer_dialogue_reply(customer, "empty_hands")
+		return "%s: %s" % [str(customer.get("customer_name")), lost_toy_reply]
 	var held_toy: Dictionary = crafted_toys[held_index]
 	var requested_recipe := str(customer.get("preferred_recipe_id"))
 	var requested_name := str(customer.get("preferred_recipe_name"))
@@ -4457,9 +4480,12 @@ func sell_toy_to_customer(customer: Node) -> String:
 	if required_quality.is_empty():
 		required_quality = "Простое"
 	if str(held_toy.get("recipe_id", "")) != requested_recipe:
-		return "%s заказал «%s», но у тебя в руках «%s». Нужную игрушку нужно взять отдельно." % [str(customer.get("customer_name")), requested_name, str(held_toy.get("name", "другое изделие"))]
-	if _quality_rank(str(held_toy.get("quality", "Простое"))) < _quality_rank(required_quality):
-		return "%s просит «%s» качества не ниже «%s». В руках сейчас качество «%s»." % [str(customer.get("customer_name")), requested_name, required_quality, str(held_toy.get("quality", "Простое"))]
+		var wrong_item_reply := _customer_dialogue_reply(customer, "wrong_item", str(held_toy.get("name", "другое изделие")))
+		return "%s: %s" % [str(customer.get("customer_name")), wrong_item_reply]
+	var held_quality := str(held_toy.get("quality", "Простое"))
+	if _quality_rank(held_quality) < _quality_rank(required_quality):
+		var low_quality_reply := _customer_dialogue_reply(customer, "low_quality", "", held_quality, required_quality)
+		return "%s: %s" % [str(customer.get("customer_name")), low_quality_reply]
 
 	var matching_toy_index := held_index
 
@@ -4470,19 +4496,9 @@ func sell_toy_to_customer(customer: Node) -> String:
 	var personality_name := str(customer.get("personality_name"))
 	var quality_bonus := 0
 	var reaction := "Спасибо! Это именно то, что я заказывал."
-	match personality_name:
-		"Мечтатель":
-			reaction = "Какое чудесное изделие! Я буду его беречь."
-		"Коллекционер":
-			reaction = "Отличное пополнение моей коллекции!"
-		"Практик":
-			reaction = "Качественная вещь — прослужит долго."
-		"Перфекционист":
-			reaction = "Аккуратные петли, всё безупречно!"
-		"Весельчак":
-			reaction = "Ура! Это поднимает настроение!"
-		"Модница":
-			reaction = "Очень стильная вещица!"
+	if customer.has_method("get_delivery_line"):
+		reaction = str(customer.call("get_delivery_line", quality, toy_name))
+	var spoken_reaction := reaction
 	if _quality_rank(quality) > _quality_rank(required_quality):
 		quality_bonus = 2
 		if personality_name == "Коллекционер" and quality == "Отличное":
@@ -4548,6 +4564,8 @@ func sell_toy_to_customer(customer: Node) -> String:
 	if customer_body != null:
 		customer_body.collision_layer = 0
 		customer_body.collision_mask = 0
+	if customer.has_method("say_dialogue_line"):
+		customer.call("say_dialogue_line", spoken_reaction, 1.5, "excited")
 	if customer.has_method("play_delivery_reaction"):
 		customer.call("play_delivery_reaction", quality)
 	else:

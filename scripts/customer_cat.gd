@@ -45,6 +45,9 @@ var _personality_action_duration: float = 0.0
 var _personality_action_cooldown: float = 0.0
 var _personality_scan_timer: float = 0.0
 var _personality_scan_index: int = 0
+var _dialogue_label: Label3D
+var _dialogue_time_left: float = 0.0
+const ARRIVAL_GREETING_DURATION: float = 5.0
 const DELIVERY_REACTION_DURATION: float = 1.15
 const TIMEOUT_REACTION_DURATION: float = 1.35
 const SHOWCASE_INSPECTION_MIN: float = 4.5
@@ -86,6 +89,11 @@ func _ready() -> void:
 	_emotion_mark.outline_size = 5
 	_emotion_mark.outline_modulate = Color(0.20, 0.14, 0.16)
 	add_child(_emotion_mark)
+	_dialogue_label = get_node_or_null("CustomerGreeting") as Label3D
+	if _dialogue_label != null:
+		_dialogue_label.text = get_greeting_line()
+		_dialogue_label.visible = true
+		_dialogue_time_left = ARRIVAL_GREETING_DURATION
 	set_emotion("curious", 2.8)
 
 
@@ -123,6 +131,146 @@ func configure(owner: Node, display_name: String, color: Color, recipe_id: Strin
 func get_order_description() -> String:
 	var return_note := ", повторный визит" if visit_number > 1 else ""
 	return "%s — качество не ниже «%s» (%s%s)" % [preferred_recipe_name, required_quality, personality_name, return_note]
+
+
+func get_greeting_line() -> String:
+	if visit_number > 1:
+		match personality_name:
+			"Мечтатель":
+				return "Снова здесь! Я уже мечтал вернуться."
+			"Коллекционер":
+				return "Я вернулся! Покажешь новинки?"
+			"Практик":
+				return "Здравствуйте снова. У меня новый заказ."
+			"Перфекционист":
+				return "Я снова здесь. Проверим качество?"
+			"Весельчак":
+				return "Мяу! Второй раунд веселья!"
+			"Модница":
+				return "Я опять у тебя! Что сегодня в моде?"
+	match personality_name:
+		"Мечтатель":
+			return "Привет! Здесь так уютно, почти как в мечте."
+		"Коллекционер":
+			return "Привет! Что новенького появилось?"
+		"Практик":
+			return "Здравствуйте! Я ценю прочные вещи."
+		"Перфекционист":
+			return "Привет. Сегодня проверим каждую петельку!"
+		"Весельчак":
+			return "Мяу! Я готов к сюрпризу!"
+		"Модница":
+			return "Привет! Подберём что-нибудь стильное?"
+		_:
+			return "Привет! Я пришёл за игрушкой."
+
+
+func get_conversation_line(topic: String, item_name: String = "", item_quality: String = "", required_quality: String = "") -> String:
+	match topic:
+		"empty_hands":
+			match personality_name:
+				"Мечтатель":
+					return "Сначала возьми игрушку со стола — хочу увидеть твою работу!"
+				"Коллекционер":
+					return "Сначала возьми игрушку со стола: коллекции нужен новый экземпляр!"
+				"Практик":
+					return "Сначала возьми готовую игрушку со стола, и я проверю заказ."
+				"Перфекционист":
+					return "Сначала возьми изделие со стола — без него петли не рассмотреть."
+				"Весельчак":
+					return "А где сюрприз? Сначала возьми игрушку со стола!"
+				"Модница":
+					return "Покажи свою работу! Сначала возьми игрушку со стола."
+		"wrong_item":
+			match personality_name:
+				"Мечтатель":
+					return "Это не та мечта, но у тебя в руках «%s». Мой заказ другой." % item_name
+				"Коллекционер":
+					return "Любопытная находка, но у тебя в руках «%s», а я заказал другое." % item_name
+				"Практик":
+					return "Это не мой заказ, но у тебя в руках «%s». Проверь название." % item_name
+				"Перфекционист":
+					return "Работа интересная, но у тебя в руках «%s», а нужна другая модель." % item_name
+				"Весельчак":
+					return "Ха, сюрприз, но у тебя в руках «%s», а я ждал другое." % item_name
+				"Модница":
+					return "Симпатично, но у тебя в руках «%s» — это не мой заказ." % item_name
+		"low_quality":
+			match personality_name:
+				"Мечтатель":
+					return "Почти волшебно! Сейчас качество «%s», а нужно не ниже «%s»." % [item_quality, required_quality]
+				"Коллекционер":
+					return "Для моей коллекции нужно качество не ниже «%s», а сейчас «%s»." % [required_quality, item_quality]
+				"Практик":
+					return "Пока качество «%s». По заказу нужно не ниже «%s»." % [item_quality, required_quality]
+				"Перфекционист":
+					return "Я заметил недочёты: качество «%s», требуется не ниже «%s»." % [item_quality, required_quality]
+				"Весельчак":
+					return "Мне нравится, но качество «%s», а надо не ниже «%s»!" % [item_quality, required_quality]
+				"Модница":
+					return "Почти подходит! Нужно качество не ниже «%s», сейчас «%s»." % [required_quality, item_quality]
+	return "Спасибо! Давай ещё раз посмотрим на заказ."
+
+
+func get_delivery_line(quality: String, item_name: String) -> String:
+	var lines_by_personality: Dictionary = {
+		"Мечтатель": {
+			"Идеальное": "«%s» словно сошла со страницы моей мечты!",
+			"Отличное": "Какая чудесная работа — «%s»!",
+			"Хорошее": "«%s» получилась очень уютной.",
+			"Простое": "Какой милый подарок — «%s»!"
+		},
+		"Коллекционер": {
+			"Идеальное": "«%s» станет жемчужиной моей коллекции!",
+			"Отличное": "Превосходный экземпляр — «%s»!",
+			"Хорошее": "Добавлю «%s» к своим сокровищам.",
+			"Простое": "Новая находка для коллекции — «%s»!"
+		},
+		"Практик": {
+			"Идеальное": "«%s» сделана на совесть. Вот это качество!",
+			"Отличное": "Аккуратная работа — «%s»!",
+			"Хорошее": "«%s» выглядит надёжно и удобно.",
+			"Простое": "Простая, но полезная вещь — «%s»."
+		},
+		"Перфекционист": {
+			"Идеальное": "Ни одной лишней петли — «%s» безупречна!",
+			"Отличное": "Очень ровная работа — «%s»!",
+			"Хорошее": "Петли хорошие. «%s» принимается!",
+			"Простое": "Есть что улучшить, но «%s» мне нравится."
+		},
+		"Весельчак": {
+			"Идеальное": "Ура! «%s» — настоящий праздник!",
+			"Отличное": "Ха! От «%s» невозможно не улыбнуться!",
+			"Хорошее": "«%s» уже подняла мне настроение!",
+			"Простое": "Мяу! «%s» теперь мой любимчик!"
+		},
+		"Модница": {
+			"Идеальное": "Великолепно! «%s» — настоящая звезда!",
+			"Отличное": "«%s» отлично подходит к моему образу!",
+			"Хорошее": "«%s» — очень милый аксессуар!",
+			"Простое": "Даже простая «%s» выглядит очаровательно!"
+		}
+	}
+	var personality_lines: Dictionary = lines_by_personality.get(personality_name, {})
+	var template := str(personality_lines.get(quality, "Спасибо за «%s»!"))
+	return template % item_name
+
+
+func say_dialogue_line(line: String, duration: float = 3.5, emotion_name: String = "curious") -> void:
+	if _dialogue_label != null and is_instance_valid(_dialogue_label):
+		_dialogue_label.text = line
+		_dialogue_label.visible = true
+	_dialogue_time_left = maxf(0.0, duration)
+	_clear_personality_action()
+	wander_pause = maxf(wander_pause, minf(maxf(0.0, duration), 1.25))
+	set_emotion(emotion_name, duration)
+
+
+func dismiss_dialogue_line() -> void:
+	_dialogue_time_left = 0.0
+	if _dialogue_label != null and is_instance_valid(_dialogue_label):
+		_dialogue_label.visible = false
+	_refresh_emotion_mark()
 
 
 func get_interaction_text() -> String:
@@ -274,7 +422,7 @@ func _refresh_emotion_mark() -> void:
 			mark_color = Color(0.78, 0.88, 0.75)
 	_emotion_mark.text = mark
 	_emotion_mark.modulate = mark_color
-	_emotion_mark.visible = not mark.is_empty()
+	_emotion_mark.visible = not mark.is_empty() and _dialogue_time_left <= 0.0
 
 
 func play_delivery_reaction(quality: String = "Хорошее") -> void:
@@ -304,6 +452,7 @@ func is_delivery_reaction_active() -> bool:
 
 
 func play_timeout_reaction() -> void:
+	dismiss_dialogue_line()
 	_timeout_reaction_active = true
 	_timeout_reaction_elapsed = 0.0
 	_delivery_reaction_active = false
@@ -426,11 +575,17 @@ func _process_delivery_reaction(delta: float) -> void:
 	var body := get_node_or_null("CatBody") as Node3D
 	if body != null:
 		var jump_strength := 0.15 if _emotion == "amazed" else 0.095
+		if personality_name == "Весельчак":
+			jump_strength *= 1.30
+		elif personality_name == "Практик":
+			jump_strength *= 0.72
 		body.position.y = _body_home_position.y + absf(sin(_delivery_reaction_elapsed * 11.5)) * jump_strength * envelope
 	var head := get_node_or_null("CatHead") as Node3D
 	if head != null:
-		head.rotation.x = sin(_delivery_reaction_elapsed * 7.8) * 0.14 * envelope
-		head.rotation.y = sin(_delivery_reaction_elapsed * 9.2) * 0.17 * envelope
+		head.rotation.x = sin(_delivery_reaction_elapsed * 7.8) * (0.10 if personality_name == "Практик" else 0.14) * envelope
+		head.rotation.y = sin(_delivery_reaction_elapsed * 9.2) * (0.23 if personality_name == "Модница" else 0.17) * envelope
+		if personality_name == "Перфекционист":
+			head.rotation.x += 0.035 * envelope
 	var tail := get_node_or_null("CatTail") as Node3D
 	if tail != null:
 		tail.rotation.z = _tail_home_rotation.z + sin(_delivery_reaction_elapsed * 18.0) * 0.30 * envelope
@@ -713,6 +868,11 @@ func _animate_body_and_legs(delta: float, gait_weight: float) -> void:
 
 func _process(delta: float) -> void:
 	idle_time += delta
+	if _dialogue_time_left > 0.0 and not _delivery_reaction_active and not _timeout_reaction_active:
+		_dialogue_time_left = maxf(0.0, _dialogue_time_left - delta)
+		if _dialogue_time_left <= 0.0 and _dialogue_label != null:
+			_dialogue_label.visible = false
+			_refresh_emotion_mark()
 	if _timeout_reaction_active:
 		_process_timeout_reaction(delta)
 		return

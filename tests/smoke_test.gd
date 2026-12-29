@@ -735,6 +735,18 @@ func _run_smoke_tests() -> void:
 	if str(first_customer.call("get_emotion")) != "curious" or not str(first_customer.call("get_emotion_mark_text")).contains("?"):
 		_fail("A newly arrived cat did not show its curious arrival expression.")
 		return
+	var greeting_label := first_customer.get_node_or_null("CustomerGreeting") as Label3D
+	if greeting_label == null or not greeting_label.visible or greeting_label.text != str(first_customer.call("get_greeting_line")):
+		_fail("A customer did not display its own short arrival greeting.")
+		return
+	first_customer.call("say_dialogue_line", "Проверка реплики", 1.0, "curious")
+	if greeting_label.text != "Проверка реплики" or not greeting_label.visible:
+		_fail("A customer could not display a short dialogue line to the player.")
+		return
+	first_customer.call("dismiss_dialogue_line")
+	if greeting_label.visible:
+		_fail("The customer dialogue bubble did not hide when dismissed.")
+		return
 
 	var saved_personality := str(first_customer.get("personality_name"))
 	var personality_cases: Array[Dictionary] = [
@@ -746,15 +758,30 @@ func _run_smoke_tests() -> void:
 		{"name": "Модница", "action": "pose"}
 	]
 	var seen_personality_actions: Dictionary = {}
+	var seen_greetings: Dictionary = {}
+	var seen_dialogues: Dictionary = {}
+	var seen_delivery_lines: Dictionary = {}
 	for personality_case in personality_cases:
-		first_customer.set("personality_name", str(personality_case.get("name", "")))
+		var personality_to_check := str(personality_case.get("name", ""))
+		first_customer.set("personality_name", personality_to_check)
 		var expected_action := str(personality_case.get("action", ""))
 		if str(first_customer.call("get_personality_idle_action")) != expected_action or str(first_customer.call("get_personality_behavior_name")).is_empty():
 			_fail("One of the six cat personalities does not have its own behavior profile.")
 			return
+		var greeting := str(first_customer.call("get_greeting_line"))
+		var empty_hands_line := str(first_customer.call("get_conversation_line", "empty_hands"))
+		var wrong_item_line := str(first_customer.call("get_conversation_line", "wrong_item", "Мини-шарфик"))
+		var low_quality_line := str(first_customer.call("get_conversation_line", "low_quality", "", "Хорошее", "Отличное"))
+		var delivery_line := str(first_customer.call("get_delivery_line", "Идеальное", "Вязаный котик"))
+		if greeting.is_empty() or not empty_hands_line.contains("возьми") or not wrong_item_line.contains("но у тебя в руках") or not low_quality_line.contains("не ниже") or delivery_line.is_empty():
+			_fail("A customer personality is missing one of its player-facing dialogue situations.")
+			return
 		seen_personality_actions[expected_action] = true
-	if seen_personality_actions.size() != 6:
-		_fail("Two customer personalities share the same idle behavior.")
+		seen_greetings[greeting] = true
+		seen_dialogues[empty_hands_line] = true
+		seen_delivery_lines[delivery_line] = true
+	if seen_personality_actions.size() != 6 or seen_greetings.size() != 6 or seen_dialogues.size() != 6 or seen_delivery_lines.size() != 6:
+		_fail("Customer personalities do not have six distinct greetings, replies, and ideal-quality delivery lines.")
 		return
 	first_customer.set("personality_name", saved_personality)
 	first_customer.set("_current_speed", 0.0)
@@ -1108,7 +1135,7 @@ func _run_smoke_tests() -> void:
 	var saved_quality := str(game.get("crafted_toys")[0].get("quality", ""))
 	var saved_visual_id := str(game.get("crafted_toys")[0].get("visual_id", ""))
 	var empty_hand_message := str(game.call("sell_toy_to_customer", buyer))
-	if not empty_hand_message.contains("возьми") or game.get("crafted_toys").size() != 1:
+	if not empty_hand_message.contains("возьми") or not empty_hand_message.contains(str(buyer.get("customer_name"))) or game.get("crafted_toys").size() != 1:
 		_fail("A customer sale was accepted while the player's hands were empty.")
 		return
 	var pickup_message := str(game.call("pick_up_crafted_toy", saved_visual_id))
@@ -1163,6 +1190,10 @@ func _run_smoke_tests() -> void:
 		return
 	if str(buyer.call("get_emotion")) != "amazed" or str(buyer.call("get_emotion_mark_text")) != "★":
 		_fail("An ideal-quality toy did not trigger the special amazed customer reaction.")
+	var goodbye_bubble := buyer.get_node_or_null("CustomerGreeting") as Label3D
+	var expected_goodbye := str(buyer.call("get_delivery_line", saved_quality, "Вязаный котик"))
+	if goodbye_bubble == null or goodbye_bubble.text != expected_goodbye or not goodbye_bubble.visible:
+		_fail("The customer did not say its own ideal-quality thank-you line before leaving.")
 		return
 	var buyer_reaction_body := buyer.get_node("CatBody") as Node3D
 	buyer.call("_process", 0.12)
