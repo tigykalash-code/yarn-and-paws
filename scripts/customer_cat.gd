@@ -27,7 +27,20 @@ var _body_home_rotation: Vector3 = Vector3.ZERO
 var _tail_home_rotation: Vector3 = Vector3.ZERO
 var _ear_home_rotations: Dictionary = {}
 var _eye_home_positions: Dictionary = {}
+var _eye_home_scales: Dictionary = {}
+var _brow_home_rotations: Dictionary = {}
+var _brow_home_positions: Dictionary = {}
+var _mouth_home_rotations: Dictionary = {}
+var _mouth_home_positions: Dictionary = {}
+var _emotion: String = "curious"
+var _emotion_time_left: float = 0.0
+var _emotion_mark: Label3D
+var _timeout_reaction_active: bool = false
+var _timeout_reaction_elapsed: float = 0.0
+var _delivery_reaction_duration: float = 1.15
+var _showcase_focus_quality: String = ""
 const DELIVERY_REACTION_DURATION: float = 1.15
+const TIMEOUT_REACTION_DURATION: float = 1.35
 const SHOWCASE_INSPECTION_MIN: float = 4.5
 const SHOWCASE_INSPECTION_MAX: float = 7.0
 
@@ -48,6 +61,26 @@ func _ready() -> void:
 		var eye := get_node_or_null(eye_name) as Node3D
 		if eye != null:
 			_eye_home_positions[eye_name] = eye.position
+			_eye_home_scales[eye_name] = eye.scale
+	for brow_name in ["CatBrowLeft", "CatBrowRight"]:
+		var brow := get_node_or_null(brow_name) as Node3D
+		if brow != null:
+			_brow_home_rotations[brow_name] = brow.rotation
+			_brow_home_positions[brow_name] = brow.position
+	for mouth_name in ["CatMouth", "CatMouthRight"]:
+		var mouth := get_node_or_null(mouth_name) as Node3D
+		if mouth != null:
+			_mouth_home_rotations[mouth_name] = mouth.rotation
+			_mouth_home_positions[mouth_name] = mouth.position
+	_emotion_mark = Label3D.new()
+	_emotion_mark.name = "CatEmotionMark"
+	_emotion_mark.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_emotion_mark.position = Vector3(0.0, 1.88, 0.03)
+	_emotion_mark.font_size = 30
+	_emotion_mark.outline_size = 5
+	_emotion_mark.outline_modulate = Color(0.20, 0.14, 0.16)
+	add_child(_emotion_mark)
+	set_emotion("curious", 2.8)
 
 
 func configure(owner: Node, display_name: String, color: Color, recipe_id: String = "plush_cat", recipe_name: String = "Вязаный котик", quality: String = "Отличное", personality: String = "Мечтатель", visit: int = 1) -> void:
@@ -94,15 +127,94 @@ func interact() -> String:
 	return "Покупатель пока не готов к покупке."
 
 
-func play_delivery_reaction() -> void:
+func set_emotion(emotion_name: String, duration: float = 0.0) -> void:
+	var allowed_emotions := ["neutral", "curious", "happy", "excited", "amazed", "impatient", "disappointed", "surprised", "content"]
+	if not allowed_emotions.has(emotion_name):
+		return
+	_emotion = emotion_name
+	_emotion_time_left = maxf(0.0, duration)
+	_refresh_emotion_mark()
+
+
+func get_emotion() -> String:
+	return _emotion
+
+
+func get_emotion_mark_text() -> String:
+	return _emotion_mark.text if _emotion_mark != null else ""
+
+
+func _refresh_emotion_mark() -> void:
+	if _emotion_mark == null or not is_instance_valid(_emotion_mark):
+		return
+	var mark := ""
+	var mark_color := Color(1.0, 0.94, 0.84)
+	match _emotion:
+		"curious":
+			mark = "?"
+			mark_color = Color(1.0, 0.91, 0.57)
+		"happy":
+			mark = ":)"
+			mark_color = Color(1.0, 0.66, 0.73)
+		"excited":
+			mark = "!!"
+			mark_color = Color(1.0, 0.79, 0.37)
+		"amazed":
+			mark = "★"
+			mark_color = Color(1.0, 0.82, 0.35)
+		"impatient":
+			mark = "..."
+			mark_color = Color(1.0, 0.52, 0.42)
+		"disappointed":
+			mark = ":("
+			mark_color = Color(0.69, 0.77, 0.91)
+		"surprised":
+			mark = "!"
+			mark_color = Color(1.0, 0.84, 0.50)
+		"content":
+			mark = "~"
+			mark_color = Color(0.78, 0.88, 0.75)
+	_emotion_mark.text = mark
+	_emotion_mark.modulate = mark_color
+	_emotion_mark.visible = not mark.is_empty()
+
+
+func play_delivery_reaction(quality: String = "Хорошее") -> void:
 	_delivery_reaction_active = true
 	_delivery_reaction_elapsed = 0.0
-	wander_pause = DELIVERY_REACTION_DURATION
+	_delivery_reaction_duration = 1.45 if quality == "Идеальное" else DELIVERY_REACTION_DURATION
+	wander_pause = _delivery_reaction_duration
 	_showcase_inspecting = false
+	var final_emotion := "content"
+	match quality:
+		"Идеальное":
+			final_emotion = "amazed"
+		"Отличное":
+			final_emotion = "excited"
+		"Хорошее":
+			final_emotion = "happy"
+		"Простое":
+			final_emotion = "content"
+		_:
+			final_emotion = "happy"
+	set_emotion(final_emotion)
 
 
 func is_delivery_reaction_active() -> bool:
 	return _delivery_reaction_active
+
+
+func play_timeout_reaction() -> void:
+	_timeout_reaction_active = true
+	_timeout_reaction_elapsed = 0.0
+	_delivery_reaction_active = false
+	_showcase_inspecting = false
+	_current_speed = 0.0
+	set_emotion("disappointed", TIMEOUT_REACTION_DURATION)
+
+
+func is_timeout_reaction_active() -> bool:
+	return _timeout_reaction_active
 
 
 func is_showcase_inspecting() -> bool:
@@ -121,6 +233,10 @@ func get_showcase_look_target() -> Vector3:
 	return _showcase_look_target
 
 
+func get_showcase_focus_quality() -> String:
+	return _showcase_focus_quality
+
+
 func is_showcase_focused_on_toy() -> bool:
 	return _showcase_focus_is_toy
 
@@ -134,6 +250,7 @@ func _has_showcase_toys() -> bool:
 
 func _find_showcase_look_target() -> Vector3:
 	_showcase_focus_is_toy = false
+	_showcase_focus_quality = ""
 	if shop_owner != null and is_instance_valid(shop_owner):
 		var toys: Variant = shop_owner.get("crafted_toys")
 		if toys is Array:
@@ -145,6 +262,7 @@ func _find_showcase_look_target() -> Vector3:
 					var toy_position: Variant = shop_owner.call("_get_toy_display_position", visual_id)
 					if toy_position is Vector3:
 						_showcase_focus_is_toy = true
+						_showcase_focus_quality = str(toy_data.get("quality", ""))
 						return toy_position + Vector3(0.0, 0.20, 0.0)
 	return Vector3(5.0, 1.35, 6.65)
 
@@ -154,6 +272,13 @@ func _start_showcase_inspection() -> void:
 	_showcase_inspection_time = randf_range(SHOWCASE_INSPECTION_MIN, SHOWCASE_INSPECTION_MAX)
 	_showcase_look_target = _find_showcase_look_target()
 	wander_pause = _showcase_inspection_time
+	match _showcase_focus_quality:
+		"Идеальное":
+			set_emotion("amazed", 2.2)
+		"Отличное":
+			set_emotion("surprised", 2.0)
+		_:
+			set_emotion("curious", _showcase_inspection_time)
 
 
 func _choose_wander_target() -> void:
@@ -172,11 +297,12 @@ func _choose_wander_target() -> void:
 
 func _process_delivery_reaction(delta: float) -> void:
 	_delivery_reaction_elapsed += delta
-	var progress := clampf(_delivery_reaction_elapsed / DELIVERY_REACTION_DURATION, 0.0, 1.0)
+	var progress := clampf(_delivery_reaction_elapsed / _delivery_reaction_duration, 0.0, 1.0)
 	var envelope := sin(progress * PI)
 	var body := get_node_or_null("CatBody") as Node3D
 	if body != null:
-		body.position.y = _body_home_position.y + absf(sin(_delivery_reaction_elapsed * 11.5)) * 0.095 * envelope
+		var jump_strength := 0.15 if _emotion == "amazed" else 0.095
+		body.position.y = _body_home_position.y + absf(sin(_delivery_reaction_elapsed * 11.5)) * jump_strength * envelope
 	var head := get_node_or_null("CatHead") as Node3D
 	if head != null:
 		head.rotation.x = sin(_delivery_reaction_elapsed * 7.8) * 0.14 * envelope
@@ -191,8 +317,106 @@ func _process_delivery_reaction(delta: float) -> void:
 			var offset := 0.0 if leg_name.ends_with("Left") else PI
 			leg.position.y = 0.205 + maxf(0.0, sin(_delivery_reaction_elapsed * 12.5 + offset)) * 0.09 * envelope
 			leg.rotation.x = -0.25 * envelope
-	if _delivery_reaction_elapsed >= DELIVERY_REACTION_DURATION:
+	_apply_emotion_face(1.0)
+	if _delivery_reaction_elapsed >= _delivery_reaction_duration:
 		queue_free()
+
+
+func _process_timeout_reaction(delta: float) -> void:
+	_timeout_reaction_elapsed += delta
+	var progress := clampf(_timeout_reaction_elapsed / TIMEOUT_REACTION_DURATION, 0.0, 1.0)
+	var envelope := sin(progress * PI)
+	var body := get_node_or_null("CatBody") as Node3D
+	if body != null:
+		body.position = _body_home_position + Vector3(0.0, -0.045 * envelope, 0.0)
+		body.rotation = _body_home_rotation + Vector3(0.075 * envelope, 0.0, 0.0)
+	var head := get_node_or_null("CatHead") as Node3D
+	if head != null:
+		head.rotation.x = 0.22 * envelope
+		head.rotation.y = -0.10 * envelope
+	var tail := get_node_or_null("CatTail") as Node3D
+	if tail != null:
+		tail.rotation = _tail_home_rotation + Vector3(0.0, 0.0, -0.22 * envelope)
+	for leg_name in ["CatFrontLegLeft", "CatFrontLegRight"]:
+		var leg := get_node_or_null(leg_name) as Node3D
+		if leg != null:
+			leg.position.y = 0.205 - 0.025 * envelope
+	_apply_emotion_face(1.0)
+	if _timeout_reaction_elapsed >= TIMEOUT_REACTION_DURATION:
+		queue_free()
+
+
+func _apply_emotion_face(blink_scale: float) -> void:
+	var eye_width := 1.0
+	var eye_height := 1.0
+	match _emotion:
+		"happy":
+			eye_height = 0.78
+		"excited":
+			eye_width = 1.10
+			eye_height = 1.20
+		"amazed", "surprised":
+			eye_width = 1.16
+			eye_height = 1.48
+		"impatient":
+			eye_height = 0.86
+		"disappointed":
+			eye_height = 0.68
+	for eye_name in _eye_home_scales:
+		var eye := get_node_or_null(str(eye_name)) as Node3D
+		if eye != null:
+			var home_scale: Vector3 = _eye_home_scales[eye_name]
+			var glint_scale := 0.68 if str(eye_name).begins_with("CatEyeGlint") else 1.0
+			eye.scale = Vector3(home_scale.x * eye_width * glint_scale, home_scale.y * eye_height * blink_scale * glint_scale, home_scale.z)
+	for brow_name in _brow_home_rotations:
+		var brow := get_node_or_null(str(brow_name)) as Node3D
+		if brow != null:
+			var side := -1.0 if str(brow_name).ends_with("Left") else 1.0
+			var home_rotation: Vector3 = _brow_home_rotations[brow_name]
+			var home_position: Vector3 = _brow_home_positions[brow_name]
+			var brow_tilt := -side * deg_to_rad(7.0)
+			var brow_raise := 0.0
+			match _emotion:
+				"excited", "amazed", "surprised", "curious":
+					brow_raise = 0.025
+					brow_tilt = side * deg_to_rad(5.0)
+				"impatient":
+					brow_tilt = -side * deg_to_rad(18.0)
+				"disappointed":
+					brow_raise = -0.012
+					brow_tilt = side * deg_to_rad(14.0)
+			brow.rotation = home_rotation + Vector3(0.0, 0.0, brow_tilt)
+			brow.position = home_position + Vector3(0.0, brow_raise, 0.0)
+	for mouth_name in _mouth_home_rotations:
+		var mouth := get_node_or_null(str(mouth_name)) as Node3D
+		if mouth != null:
+			var side := -1.0 if str(mouth_name) == "CatMouth" else 1.0
+			var home_rotation: Vector3 = _mouth_home_rotations[mouth_name]
+			var home_position: Vector3 = _mouth_home_positions[mouth_name]
+			var angle := deg_to_rad(32.0)
+			var mouth_y := 0.008
+			match _emotion:
+				"happy", "excited", "amazed":
+					angle = deg_to_rad(38.0)
+					mouth_y = 0.018
+				"disappointed":
+					angle = deg_to_rad(12.0)
+					mouth_y = -0.018
+				"impatient":
+					angle = deg_to_rad(8.0)
+					mouth_y = -0.008
+				"surprised":
+					angle = deg_to_rad(4.0)
+					mouth_y = -0.006
+			mouth.rotation = home_rotation + Vector3(0.0, 0.0, side * angle)
+			mouth.position = home_position + Vector3(0.0, mouth_y, 0.0)
+	var open_mouth := get_node_or_null("CatOpenMouth") as Node3D
+	if open_mouth != null:
+		open_mouth.visible = _emotion == "surprised" or _emotion == "amazed"
+	for cheek_name in ["CatCheekLeft", "CatCheekRight"]:
+		var cheek := get_node_or_null(cheek_name) as Node3D
+		if cheek != null:
+			cheek.visible = _emotion == "happy" or _emotion == "excited" or _emotion == "amazed"
 
 
 func _animate_face_and_tail(delta: float, is_walking_now: bool) -> void:
@@ -223,9 +447,7 @@ func _animate_face_and_tail(delta: float, is_walking_now: bool) -> void:
 			eye.position = home + Vector3(gaze_x, gaze_y, 0.0)
 
 	var blink_scale := 0.16 if fposmod(idle_time, 4.7) < 0.14 else 1.0
-	for face_piece in get_children():
-		if face_piece is MeshInstance3D and (str(face_piece.name) == "CatEye" or str(face_piece.name) == "CatEyeRight"):
-			face_piece.scale.y = blink_scale
+	_apply_emotion_face(blink_scale)
 
 	for ear_name in _ear_home_rotations:
 		var ear := get_node_or_null(str(ear_name)) as Node3D
@@ -233,8 +455,13 @@ func _animate_face_and_tail(delta: float, is_walking_now: bool) -> void:
 			var home_rotation: Vector3 = _ear_home_rotations[ear_name]
 			var side := -1.0 if str(ear_name).ends_with("Left") else 1.0
 			var perk := 0.08 if _showcase_inspecting else 0.0
+			var emotion_perk := 0.0
+			if _emotion in ["excited", "amazed", "surprised"]:
+				emotion_perk = 0.10
+			elif _emotion in ["impatient", "disappointed"]:
+				emotion_perk = -0.06
 			var twitch := sin(idle_time * 5.1 + (0.0 if side < 0.0 else PI)) * 0.035
-			ear.rotation = home_rotation + Vector3(-perk * 0.5, 0.0, twitch - side * perk)
+			ear.rotation = home_rotation + Vector3(-(perk + emotion_perk) * 0.5, 0.0, twitch - side * (perk + emotion_perk))
 
 	if tail != null:
 		var tail_rate := 2.8 + (1.6 if _showcase_inspecting else 0.0) + (1.0 if is_walking_now else 0.0)
@@ -242,6 +469,10 @@ func _animate_face_and_tail(delta: float, is_walking_now: bool) -> void:
 		tail.rotation = _tail_home_rotation
 		tail.rotation.z += sin(idle_time * tail_rate) * tail_sway
 		tail.rotation.x += cos(idle_time * 1.7) * 0.035
+		if _emotion == "impatient":
+			tail.rotation.z += sin(idle_time * 10.0) * 0.10
+		elif _emotion == "disappointed":
+			tail.rotation.z -= 0.09
 		var tail_tip := tail.get_node_or_null("CatTailTip") as Node3D
 		if tail_tip != null:
 			tail_tip.rotation.y = sin(idle_time * (4.2 if _showcase_inspecting else 3.4)) * (0.24 if _showcase_inspecting else 0.18)
@@ -253,9 +484,15 @@ func _animate_body_and_legs(delta: float, gait_weight: float) -> void:
 	_gait_phase += delta * (7.8 + _current_speed * 2.7) * gait
 	var breathing := sin(idle_time * 2.2) * 0.018 * (1.0 - gait)
 	var bounce := absf(sin(_gait_phase * 2.0)) * 0.055 * gait
+	var mood_bounce := 0.0
+	var mood_drop := 0.0
+	if _emotion in ["happy", "excited", "amazed"]:
+		mood_bounce = absf(sin(idle_time * 6.2)) * 0.018
+	elif _emotion == "disappointed":
+		mood_drop = -0.035
 	if body != null:
-		body.position = _body_home_position + Vector3(0.0, breathing + bounce, 0.0)
-		body.rotation = _body_home_rotation + Vector3(0.035 * gait, 0.0, sin(_gait_phase) * 0.045 * gait)
+		body.position = _body_home_position + Vector3(0.0, breathing + bounce + mood_bounce + mood_drop, 0.0)
+		body.rotation = _body_home_rotation + Vector3(0.035 * gait + (0.055 if _emotion == "disappointed" else 0.0), 0.0, sin(_gait_phase) * 0.045 * gait)
 
 	var leg_names := ["CatFrontLegLeft", "CatFrontLegRight", "CatBackLegLeft", "CatBackLegRight"]
 	var paw_names := ["CatFrontPawLeft", "CatFrontPawRight", "CatBackPawLeft", "CatBackPawRight"]
@@ -266,6 +503,10 @@ func _animate_body_and_legs(delta: float, gait_weight: float) -> void:
 		var phase := _gait_phase + phase_offset
 		var swing := sin(phase) * gait
 		var lift := maxf(0.0, sin(phase)) * 0.060 * gait
+		if _emotion == "impatient" and leg_index == 0:
+			lift += absf(sin(idle_time * 9.0)) * 0.035
+		elif _emotion in ["excited", "amazed"] and front:
+			lift += maxf(0.0, sin(idle_time * 7.0 + phase_offset)) * 0.025
 		var leg := get_node_or_null(leg_names[leg_index]) as Node3D
 		var paw := get_node_or_null(paw_names[leg_index]) as Node3D
 		var base_leg_y := 0.205
@@ -282,10 +523,20 @@ func _animate_body_and_legs(delta: float, gait_weight: float) -> void:
 
 func _process(delta: float) -> void:
 	idle_time += delta
+	if _timeout_reaction_active:
+		_process_timeout_reaction(delta)
+		return
 	if _delivery_reaction_active:
 		_process_delivery_reaction(delta)
 		return
 
+	if _emotion_time_left > 0.0:
+		_emotion_time_left = maxf(0.0, _emotion_time_left - delta)
+		if _emotion_time_left <= 0.0 and _emotion != "neutral":
+			if _showcase_inspecting:
+				set_emotion("curious", _showcase_inspection_time)
+			else:
+				set_emotion("neutral")
 	showcase_visit_cooldown = maxf(0.0, showcase_visit_cooldown - delta)
 	if _showcase_inspecting:
 		_showcase_inspection_time = maxf(0.0, _showcase_inspection_time - delta)
@@ -293,6 +544,9 @@ func _process(delta: float) -> void:
 			_showcase_inspecting = false
 			_showcase_focus_is_toy = false
 			_showcase_look_target = Vector3.ZERO
+			_showcase_focus_quality = ""
+			if _emotion in ["curious", "surprised", "amazed"]:
+				set_emotion("neutral")
 			showcase_visit_cooldown = randf_range(22.0, 36.0)
 
 	var flat_target := Vector3(wander_target.x, global_position.y, wander_target.z)

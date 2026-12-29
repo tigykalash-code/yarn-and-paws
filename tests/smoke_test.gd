@@ -727,6 +727,14 @@ func _run_smoke_tests() -> void:
 		if first_customer.get_node_or_null(required_cat_part) == null:
 			_fail("Customer cat model is missing a detail: " + required_cat_part)
 			return
+	for emotional_part in ["CatBrowLeft", "CatBrowRight", "CatOpenMouth", "CatCheekLeft", "CatCheekRight", "CatEmotionMark", "CatMouthRight"]:
+		if first_customer.get_node_or_null(emotional_part) == null:
+			_fail("Customer emotional face rig is missing a part: " + emotional_part)
+			return
+	first_customer.call("set_emotion", "curious", 2.8)
+	if str(first_customer.call("get_emotion")) != "curious" or not str(first_customer.call("get_emotion_mark_text")).contains("?"):
+		_fail("A newly arrived cat did not show its curious arrival expression.")
+		return
 
 	var customer_front_leg := first_customer.get_node("CatFrontLegLeft") as Node3D
 	first_customer.set("_current_speed", float(first_customer.get("walk_speed")))
@@ -1120,12 +1128,19 @@ func _run_smoke_tests() -> void:
 	if buyer.is_in_group("customers") or buyer.is_in_group("interactable") or int(buyer.get("collision_layer")) != 0 or not bool(buyer.call("is_delivery_reaction_active")):
 		_fail("A successfully served cat remained interactable instead of entering its short farewell reaction.")
 		return
+	if str(buyer.call("get_emotion")) != "amazed" or str(buyer.call("get_emotion_mark_text")) != "★":
+		_fail("An ideal-quality toy did not trigger the special amazed customer reaction.")
+		return
 	var buyer_reaction_body := buyer.get_node("CatBody") as Node3D
 	buyer.call("_process", 0.12)
 	if buyer_reaction_body.position.y <= 0.36:
 		_fail("The customer did not perform its happy bounce after receiving the knitted toy.")
 		return
-	buyer.call("_process", 1.20)
+	buyer.call("_process", 0.12)
+	if not (buyer.get_node("CatOpenMouth") as Node3D).visible or not (buyer.get_node("CatCheekLeft") as Node3D).visible:
+		_fail("The amazed reaction did not animate the customer's open mouth and rosy cheeks.")
+		return
+	buyer.call("_process", 1.40)
 	if not buyer.is_queued_for_deletion():
 		_fail("The happy customer did not leave after its reaction animation.")
 		return
@@ -1183,10 +1198,29 @@ func _run_smoke_tests() -> void:
 	if waiting_customer == null:
 		_fail("The next customer was not spawned for timeout testing.")
 		return
+	game.set("customer_time_left", 19.0)
+	game.call("_update_customer_timer_display")
+	if str(waiting_customer.call("get_emotion")) != "impatient":
+		_fail("A waiting customer did not become impatient as the deadline approached.")
+		return
 	game.set("customer_time_left", 1.0)
 	game.call("_process", 2.0)
 	if game.get("active_customer") != null:
 		_fail("A customer stayed in the garden after their timer expired.")
+		return
+	if not bool(waiting_customer.call("is_timeout_reaction_active")) or str(waiting_customer.call("get_emotion")) != "disappointed":
+		_fail("An unserved customer did not play a disappointed leaving reaction.")
+		return
+	if waiting_customer.is_in_group("customers") or waiting_customer.is_in_group("interactable") or int(waiting_customer.get("collision_layer")) != 0:
+		_fail("A disappointed customer remained interactable during the leaving animation.")
+		return
+	waiting_customer.call("_process", 0.20)
+	if (waiting_customer.get_node("CatBody") as Node3D).position.y >= 0.36:
+		_fail("The disappointed customer did not lower its body during the timeout reaction.")
+		return
+	waiting_customer.call("_process", 1.20)
+	if not waiting_customer.is_queued_for_deletion():
+		_fail("The disappointed customer did not leave after the timeout reaction.")
 		return
 	if int(game.get("bad_reviews")) != 1 or int(game.get("shop_rating_count")) != 2 or int(game.get("shop_rating_total")) != 5:
 		_fail("An unserved customer did not leave a one-star review.")
@@ -1283,8 +1317,15 @@ func _run_smoke_tests() -> void:
 		return
 
 	showcase_buyer.global_position = Vector3(5.0, 0.0, 7.82)
+	var displayed_toys_for_emotion: Array = game.get("crafted_toys")
+	var premium_displayed_toy: Dictionary = displayed_toys_for_emotion[0]
+	premium_displayed_toy["quality"] = "Отличное"
+	displayed_toys_for_emotion[0] = premium_displayed_toy
 	showcase_buyer.set("walking_to_showcase", true)
 	showcase_buyer.call("_choose_wander_target")
+	if str(showcase_buyer.call("get_emotion")) != "surprised" or str(showcase_buyer.call("get_emotion_mark_text")) != "!":
+		_fail("A customer did not show surprise when noticing an excellent-quality display toy.")
+		return
 	if not bool(showcase_buyer.call("is_showcase_inspecting")) or not bool(showcase_buyer.call("is_showcase_focused_on_toy")):
 		_fail("A cat arriving at the showcase did not begin inspecting the crafted toy.")
 		return
@@ -1304,6 +1345,9 @@ func _run_smoke_tests() -> void:
 	if absf(showcase_head.rotation.y) < 0.05:
 		_fail("The customer did not turn its head toward the toy on display.")
 		return
+	var restored_displayed_toy: Dictionary = displayed_toys_for_emotion[0]
+	restored_displayed_toy["quality"] = "Простое"
+	displayed_toys_for_emotion[0] = restored_displayed_toy
 	showcase_buyer.set("_showcase_inspecting", false)
 	showcase_buyer.set("_showcase_focus_is_toy", false)
 	showcase_buyer.set("_showcase_look_target", Vector3.ZERO)

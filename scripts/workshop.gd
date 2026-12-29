@@ -4030,6 +4030,49 @@ func _spawn_customer(restore_timer: bool = false) -> void:
 		glint_material.albedo_color = Color(1.0, 0.96, 0.88)
 		eye_glint.material_override = glint_material
 		customer.add_child(eye_glint)
+
+	# Small eyebrows make each mood readable even from the garden doorway.
+	for side in [-1.0, 1.0]:
+		var brow := MeshInstance3D.new()
+		brow.name = "CatBrowLeft" if side < 0.0 else "CatBrowRight"
+		var brow_mesh := CapsuleMesh.new()
+		brow_mesh.radius = 0.012
+		brow_mesh.height = 0.075
+		brow.mesh = brow_mesh
+		brow.position = Vector3(side * 0.13, 1.025, -0.488)
+		brow.rotation.z = PI * 0.5 - side * deg_to_rad(8.0)
+		brow.material_override = dark_material
+		customer.add_child(brow)
+
+	var open_mouth := MeshInstance3D.new()
+	open_mouth.name = "CatOpenMouth"
+	var open_mouth_mesh := SphereMesh.new()
+	open_mouth_mesh.radius = 0.052
+	open_mouth_mesh.height = 0.095
+	open_mouth.mesh = open_mouth_mesh
+	open_mouth.position = Vector3(0.0, 0.765, -0.548)
+	open_mouth.scale = Vector3(0.88, 1.0, 0.42)
+	open_mouth.material_override = dark_material
+	open_mouth.visible = false
+	customer.add_child(open_mouth)
+
+	var cheek_material := StandardMaterial3D.new()
+	cheek_material.albedo_color = Color(1.0, 0.49, 0.62, 0.58)
+	cheek_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	cheek_material.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
+	cheek_material.roughness = 1.0
+	for side in [-1.0, 1.0]:
+		var cheek := MeshInstance3D.new()
+		cheek.name = "CatCheekLeft" if side < 0.0 else "CatCheekRight"
+		var cheek_mesh := SphereMesh.new()
+		cheek_mesh.radius = 0.065
+		cheek_mesh.height = 0.045
+		cheek.mesh = cheek_mesh
+		cheek.position = Vector3(side * 0.235, 0.825, -0.463)
+		cheek.scale = Vector3(1.0, 0.62, 0.30)
+		cheek.material_override = cheek_material
+		cheek.visible = false
+		customer.add_child(cheek)
 	var muzzle_material := StandardMaterial3D.new()
 	muzzle_material.albedo_color = fur_color.lightened(0.30)
 	muzzle_material.roughness = 0.98
@@ -4055,7 +4098,7 @@ func _spawn_customer(restore_timer: bool = false) -> void:
 	customer.add_child(nose)
 	for side in [-1.0, 1.0]:
 		var mouth_line := MeshInstance3D.new()
-		mouth_line.name = "CatMouth"
+		mouth_line.name = "CatMouth" if side < 0.0 else "CatMouthRight"
 		var mouth_mesh := CapsuleMesh.new()
 		mouth_mesh.radius = 0.007
 		mouth_mesh.height = 0.043
@@ -4180,6 +4223,12 @@ func _update_customer_timer_display() -> void:
 			var hud_color := Color(1.0, 0.91, 0.69) if customer_time_left > CUSTOMER_WARNING_TIME else Color(1.0, 0.38, 0.32)
 			customer_timer_hud_label.add_theme_color_override("font_color", hud_color)
 	if has_customer:
+		if active_customer.has_method("get_emotion") and active_customer.has_method("set_emotion"):
+			var current_emotion := str(active_customer.call("get_emotion"))
+			if customer_time_left <= CUSTOMER_WARNING_TIME and current_emotion not in ["impatient", "disappointed", "happy", "excited", "amazed"]:
+				active_customer.call("set_emotion", "impatient")
+			elif customer_time_left > CUSTOMER_WARNING_TIME and current_emotion == "impatient":
+				active_customer.call("set_emotion", "neutral")
 		var timer_label := active_customer.get_node_or_null("CustomerTimer") as Label3D
 		if timer_label != null:
 			timer_label.text = "Осталось: %s" % _format_customer_time(customer_time_left)
@@ -4213,8 +4262,17 @@ func _expire_active_customer() -> void:
 	if not pending_order_queue.is_empty():
 		pending_order_queue.pop_front()
 	_ensure_order_queue()
-	active_customer.remove_from_group("customers")
-	active_customer.queue_free()
+	var departing_customer := active_customer
+	departing_customer.remove_from_group("customers")
+	departing_customer.remove_from_group("interactable")
+	var departing_body := departing_customer as CollisionObject3D
+	if departing_body != null:
+		departing_body.collision_layer = 0
+		departing_body.collision_mask = 0
+	if departing_customer.has_method("play_timeout_reaction"):
+		departing_customer.call("play_timeout_reaction")
+	else:
+		departing_customer.queue_free()
 	active_customer = null
 	customer_time_left = 0.0
 	customer_spawn_cooldown = 8.0
@@ -4491,7 +4549,7 @@ func sell_toy_to_customer(customer: Node) -> String:
 		customer_body.collision_layer = 0
 		customer_body.collision_mask = 0
 	if customer.has_method("play_delivery_reaction"):
-		customer.call("play_delivery_reaction")
+		customer.call("play_delivery_reaction", quality)
 	else:
 		customer.queue_free()
 	active_customer = null
