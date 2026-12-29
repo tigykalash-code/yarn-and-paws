@@ -417,7 +417,20 @@ func _run_smoke_tests() -> void:
 	root.add_child(feature_test_root)
 	for eye_shape_id in eye_shape_ids:
 		var eye_model: Node3D = CHARACTER_APPEARANCE_SCRIPT.create_character(feature_test_root, {"eye_shape":eye_shape_id,"eye_color":5,"pupil_shape":"star","tail_style":"fluffy"}, "EyeTest_" + eye_shape_id)
-		if eye_model.get_node_or_null("Face/Eye_-1.0") == null or eye_model.get_node_or_null("Face/Pupil_-1.0") == null or eye_model.get_node_or_null("Tail/TailFluff_1") == null:
+		var eye_face := eye_model.get_node("Face") as Node3D
+		var eye_tail := eye_model.get_node("Tail") as Node3D
+		var has_eye := false
+		var has_pupil := false
+		var has_star_ray := false
+		var has_tail_fluff := false
+		for face_part in eye_face.get_children():
+			var part_name := str(face_part.name)
+			has_eye = has_eye or part_name.begins_with("Eye_")
+			has_pupil = has_pupil or part_name.begins_with("Pupil_")
+			has_star_ray = has_star_ray or part_name.begins_with("PupilRay_")
+		for tail_part in eye_tail.get_children():
+			has_tail_fluff = has_tail_fluff or str(tail_part.name).begins_with("TailFluff_")
+		if not has_eye or not has_pupil or not has_star_ray or not has_tail_fluff:
 			_fail("An eye shape, eye color, star pupil or fluffy tail did not produce its model parts.")
 			return
 	for tail_style_id in tail_style_ids:
