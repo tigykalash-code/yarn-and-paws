@@ -105,7 +105,7 @@ func _sync_reflection_camera() -> void:
 	# A plane reflection reverses handedness. Rebuild the basis from forward and up,
 	# explicitly reversing the horizontal axis like a real mirror while preserving roll.
 	reflected_up = (reflected_up - reflected_forward * reflected_up.dot(reflected_forward)).normalized()
-	var reflected_right := reflected_up.cross(reflected_forward).normalized()
+	var reflected_right := reflected_forward.cross(reflected_up).normalized()
 	if reflected_right.length_squared() < 0.0001 or reflected_up.length_squared() < 0.0001:
 		return
 	var reflected_basis := Basis(
