@@ -47,6 +47,8 @@ var _personality_scan_timer: float = 0.0
 var _personality_scan_index: int = 0
 var _dialogue_label: Label3D
 var _dialogue_time_left: float = 0.0
+var _cat_step_timer: float = 0.24
+var _cat_idle_sound_timer: float = 10.0
 const ARRIVAL_GREETING_DURATION: float = 5.0
 const DELIVERY_REACTION_DURATION: float = 1.15
 const TIMEOUT_REACTION_DURATION: float = 1.35
@@ -95,6 +97,7 @@ func _ready() -> void:
 		_dialogue_label.visible = true
 		_dialogue_time_left = ARRIVAL_GREETING_DURATION
 	set_emotion("curious", 2.8)
+	AudioManager.play_3d("cat_meow", global_position, "Cats", -9.0)
 
 
 func configure(owner: Node, display_name: String, color: Color, recipe_id: String = "plush_cat", recipe_name: String = "Вязаный котик", quality: String = "Отличное", personality: String = "Мечтатель", visit: int = 1) -> void:
@@ -261,6 +264,7 @@ func say_dialogue_line(line: String, duration: float = 3.5, emotion_name: String
 		_dialogue_label.text = line
 		_dialogue_label.visible = true
 	_dialogue_time_left = maxf(0.0, duration)
+	AudioManager.play_3d("cat_chat", global_position, "Cats", -11.0)
 	_clear_personality_action()
 	wander_pause = maxf(wander_pause, minf(maxf(0.0, duration), 1.25))
 	set_emotion(emotion_name, duration)
@@ -920,3 +924,20 @@ func _process(delta: float) -> void:
 	var gait_weight := get_gait_weight()
 	_animate_body_and_legs(delta, gait_weight)
 	_animate_face_and_tail(delta, gait_weight > 0.12)
+	_update_cat_audio(delta)
+
+
+
+func _update_cat_audio(delta: float) -> void:
+	_cat_step_timer -= delta
+	_cat_idle_sound_timer -= delta
+	if is_walking() and _cat_step_timer <= 0.0:
+		AudioManager.play_3d("cat_step", global_position, "Cats", -13.0)
+		_cat_step_timer = 0.46
+	elif not is_walking() and _cat_idle_sound_timer <= 0.0:
+		if _emotion in ["happy", "excited", "amazed", "content"]:
+			AudioManager.play_3d("cat_purr", global_position, "Cats", -13.0)
+			_cat_idle_sound_timer = randf_range(12.0, 19.0)
+		else:
+			AudioManager.play_3d("cat_meow", global_position, "Cats", -13.0)
+			_cat_idle_sound_timer = randf_range(15.0, 24.0)

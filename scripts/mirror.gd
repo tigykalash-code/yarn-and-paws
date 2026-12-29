@@ -197,6 +197,7 @@ func get_interaction_text() -> String:
 
 
 func interact() -> String:
+	AudioManager.play_sound("mirror_shimmer", "Effects", -6.0)
 	if shop_owner != null and is_instance_valid(shop_owner) and shop_owner.has_method("open_character_editor_from_mirror"):
 		shop_owner.call("open_character_editor_from_mirror")
 		return "Открылся редактор персонажа."

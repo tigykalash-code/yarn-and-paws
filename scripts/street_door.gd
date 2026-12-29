@@ -21,6 +21,7 @@ func interact() -> String:
 		return "Подожди, дверь ещё движется."
 
 	var opening := not is_open
+	AudioManager.play_sound("door_open" if opening else "door_close", "Effects", -4.0)
 	is_open = opening
 	is_moving = true
 	door_state_changed.emit()

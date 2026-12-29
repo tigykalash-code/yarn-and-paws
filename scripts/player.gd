@@ -25,6 +25,7 @@ var tool_rig: Node3D
 var tool_tween: Tween
 var tool_rest_position: Vector3 = Vector3.ZERO
 var tool_rest_rotation: Vector3 = Vector3.ZERO
+var _footstep_timer: float = 0.0
 
 
 func _ready() -> void:
@@ -86,6 +87,23 @@ func _physics_process(delta: float) -> void:
 		velocity.z = move_toward(velocity.z, 0.0, acceleration * delta)
 
 	move_and_slide()
+	_update_footstep_audio(delta)
+
+
+func _update_footstep_audio(delta: float) -> void:
+	if not is_on_floor() or Vector2(velocity.x, velocity.z).length() < 0.35:
+		_footstep_timer = 0.0
+		return
+	_footstep_timer -= delta
+	if _footstep_timer > 0.0:
+		return
+	var sound_name := "footstep_wood"
+	if global_position.z > 8.0:
+		sound_name = "footstep_grass"
+	elif global_position.z < -7.0:
+		sound_name = "footstep_concrete"
+	AudioManager.play_sound(sound_name, "Effects", -8.0)
+	_footstep_timer = 0.34 if Input.is_action_pressed("sprint") else 0.48
 
 
 func _process(_delta: float) -> void:
