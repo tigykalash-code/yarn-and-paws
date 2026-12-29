@@ -20,6 +20,14 @@ func _run_smoke_tests() -> void:
 	await process_frame
 	await process_frame
 	print("SMOKE_STAGE: initial_scene_ready")
+	var audio_manager := root.get_node_or_null("AudioManager")
+	if audio_manager == null or not audio_manager.call("has_sound", "yarn_pickup") or not audio_manager.call("has_sound", "cat_meow") or not audio_manager.call("has_music", "garden") or not audio_manager.call("has_music", "golden"):
+		_fail("The synthesized audio library or location music is missing.")
+		return
+	var wall_clock := game.get_node_or_null("WallClock") as Node3D
+	if wall_clock == null or wall_clock.get_node_or_null("SecondHandPivot") == null or wall_clock.get_node_or_null("MinuteHandPivot") == null or wall_clock.get_node_or_null("HourHandPivot") == null:
+		_fail("The wall clock beside the workshop mirror is missing its hands.")
+		return
 	for visual_name in ["Wooden floor", "Left wall", "Warehouse floor", "Street ground", "Street walking path"]:
 		var surface_body := game.get_node_or_null(NodePath(String(visual_name))) as StaticBody3D
 		if surface_body == null:
@@ -736,10 +744,16 @@ func _run_smoke_tests() -> void:
 		return
 	var sensitivity_slider := game.get_node("HUD/SettingsPanel/SettingsScroll/SettingsContent/MouseSensitivitySlider") as HSlider
 	var volume_slider := game.get_node("HUD/SettingsPanel/SettingsScroll/SettingsContent/MasterVolumeSlider") as HSlider
+	var music_slider := game.get_node("HUD/SettingsPanel/SettingsScroll/SettingsContent/MusicVolumeSlider") as HSlider
+	var effects_slider := game.get_node("HUD/SettingsPanel/SettingsScroll/SettingsContent/EffectsVolumeSlider") as HSlider
+	var cats_slider := game.get_node("HUD/SettingsPanel/SettingsScroll/SettingsContent/CatsVolumeSlider") as HSlider
 	sensitivity_slider.value = 150.0
 	volume_slider.value = 65.0
-	if not is_equal_approx(player.mouse_sensitivity, 0.0027) or int(game.get("mouse_sensitivity_percent")) != 150 or int(game.get("master_volume_percent")) != 65:
-		_fail("Mouse sensitivity or master volume sliders did not apply their values.")
+	music_slider.value = 46.0
+	effects_slider.value = 72.0
+	cats_slider.value = 64.0
+	if not is_equal_approx(player.mouse_sensitivity, 0.0027) or int(game.get("mouse_sensitivity_percent")) != 150 or int(game.get("master_volume_percent")) != 65 or int(game.get("music_volume_percent")) != 46 or int(game.get("effects_volume_percent")) != 72 or int(game.get("cats_volume_percent")) != 64 or int(audio_manager.call("get_category_volume", "Music")) != 46 or int(audio_manager.call("get_category_volume", "Effects")) != 72 or int(audio_manager.call("get_category_volume", "Cats")) != 64:
+		_fail("The independent master, music, effects, or cat volume sliders failed.")
 		return
 	game.call("_close_settings")
 	if pause_settings_panel.visible or not (game.get_node("HUD/PausePanel") as Control).visible or not game.get_tree().paused:

@@ -162,8 +162,17 @@ var settings_volume_slider: HSlider
 var settings_sensitivity_slider: HSlider
 var settings_volume_label: Label
 var settings_sensitivity_label: Label
+var settings_music_label: Label
+var settings_effects_label: Label
+var settings_cats_label: Label
+var settings_music_slider: HSlider
+var settings_effects_slider: HSlider
+var settings_cats_slider: HSlider
 var settings_return_to: String = "menu"
 var master_volume_percent: int = 80
+var music_volume_percent: int = 58
+var effects_volume_percent: int = 82
+var cats_volume_percent: int = 88
 var mouse_sensitivity_percent: int = 100
 var window_style: String = "borderless"
 var developer_panel: PanelContainer
@@ -218,6 +227,13 @@ var character_tail_style_option: OptionButton
 var character_editor_status: Label
 var character_preview_dragging: bool = false
 var character_preview_rotation_y: float = 0.0
+var wall_clock_second_hand: Node3D
+var wall_clock_minute_hand: Node3D
+var wall_clock_hour_hand: Node3D
+var wall_clock_elapsed: float = 0.0
+var wall_clock_last_tick: int = -1
+var audio_zone_refresh_timer: float = 0.0
+var customer_warning_sound_played: bool = false
 
 
 func _ready() -> void:
@@ -486,6 +502,7 @@ func _build_workshop() -> void:
 	_add_box(self, "Mirror frame bottom", Vector3(-8.62, 0.36, -1.6), Vector3(0.26, 0.14, 1.65), Color(0.57, 0.34, 0.23))
 	_add_box(self, "Mirror frame side A", Vector3(-8.62, 1.72, -2.39), Vector3(0.26, 2.8, 0.14), Color(0.57, 0.34, 0.23))
 	_add_box(self, "Mirror frame side B", Vector3(-8.62, 1.72, -0.81), Vector3(0.26, 2.8, 0.14), Color(0.57, 0.34, 0.23))
+	_build_wall_clock()
 
 	_add_box(self, "Storage cabinet", Vector3(-5.9, 0.72, 3.7), Vector3(2.1, 1.45, 0.8), Color(0.71, 0.52, 0.39))
 	_add_box(self, "Cabinet top", Vector3(-5.9, 1.48, 3.7), Vector3(2.2, 0.12, 0.9), Color(0.83, 0.66, 0.49))
@@ -493,6 +510,108 @@ func _build_workshop() -> void:
 	_add_yarn_decoration(Vector3(-0.8, 1.335, -1.0), 0.19, Color(0.95, 0.74, 0.39))
 	_add_yarn_decoration(Vector3(-0.35, 1.335, -1.0), 0.19, Color(0.47, 0.69, 0.68))
 	_add_yarn_decoration(Vector3(0.1, 1.335, -1.0), 0.19, Color(0.86, 0.55, 0.63))
+
+
+func _build_wall_clock() -> void:
+	var clock := Node3D.new()
+	clock.name = "WallClock"
+	clock.position = Vector3(-8.82, 3.69, -1.60)
+	add_child(clock)
+	var frame := MeshInstance3D.new()
+	frame.name = "ClockWoodFrame"
+	var frame_mesh := CylinderMesh.new()
+	frame_mesh.top_radius = 0.47
+	frame_mesh.bottom_radius = 0.47
+	frame_mesh.height = 0.12
+	frame_mesh.radial_segments = 48
+	frame.mesh = frame_mesh
+	frame.rotation.z = -PI * 0.5
+	frame.material_override = _make_clock_material(Color(0.40, 0.25, 0.18))
+	clock.add_child(frame)
+	var dial := MeshInstance3D.new()
+	dial.name = "ClockDial"
+	var dial_mesh := CylinderMesh.new()
+	dial_mesh.top_radius = 0.405
+	dial_mesh.bottom_radius = 0.405
+	dial_mesh.height = 0.07
+	dial_mesh.radial_segments = 48
+	dial.mesh = dial_mesh
+	dial.position.x = 0.075
+	dial.rotation.z = -PI * 0.5
+	dial.material_override = _make_clock_material(Color(0.98, 0.90, 0.75))
+	clock.add_child(dial)
+	for mark_index in range(12):
+		var mark := MeshInstance3D.new()
+		mark.name = "ClockMark_%02d" % mark_index
+		var mark_mesh := BoxMesh.new()
+		mark_mesh.size = Vector3(0.018, 0.075 if mark_index % 3 == 0 else 0.045, 0.018)
+		mark.mesh = mark_mesh
+		var angle := TAU * float(mark_index) / 12.0
+		mark.position = Vector3(0.12, cos(angle) * 0.335, sin(angle) * 0.335)
+		mark.rotation.x = -angle
+		mark.material_override = _make_clock_material(Color(0.42, 0.29, 0.22))
+		clock.add_child(mark)
+	wall_clock_hour_hand = _create_clock_hand(clock, "HourHandPivot", 0.205, 0.045, Color(0.31, 0.22, 0.19), 0.14)
+	wall_clock_minute_hand = _create_clock_hand(clock, "MinuteHandPivot", 0.285, 0.026, Color(0.25, 0.20, 0.18), 0.16)
+	wall_clock_second_hand = _create_clock_hand(clock, "SecondHandPivot", 0.335, 0.012, Color(0.77, 0.25, 0.22), 0.18)
+	var center := MeshInstance3D.new()
+	center.name = "ClockCenterCap"
+	var cap_mesh := SphereMesh.new()
+	cap_mesh.radius = 0.035
+	cap_mesh.height = 0.07
+	center.mesh = cap_mesh
+	center.position = Vector3(0.205, 0.0, 0.0)
+	center.material_override = _make_clock_material(Color(0.75, 0.48, 0.25))
+	clock.add_child(center)
+
+
+func _make_clock_material(color: Color) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.roughness = 0.68
+	return material
+
+
+func _create_clock_hand(parent: Node3D, hand_name: String, hand_length: float, hand_width: float, hand_color: Color, front_offset: float) -> Node3D:
+	var pivot := Node3D.new()
+	pivot.name = hand_name
+	pivot.position.x = front_offset
+	parent.add_child(pivot)
+	var visual := MeshInstance3D.new()
+	visual.name = "HandVisual"
+	var hand_mesh := BoxMesh.new()
+	hand_mesh.size = Vector3(0.018, hand_length, hand_width)
+	visual.mesh = hand_mesh
+	visual.position.y = hand_length * 0.36
+	visual.material_override = _make_clock_material(hand_color)
+	pivot.add_child(visual)
+	return pivot
+
+
+func _update_wall_clock(delta: float) -> void:
+	if wall_clock_second_hand == null or not is_instance_valid(wall_clock_second_hand):
+		return
+	wall_clock_elapsed += delta
+	wall_clock_second_hand.rotation.x = -TAU * fposmod(wall_clock_elapsed, 60.0) / 60.0
+	wall_clock_minute_hand.rotation.x = -TAU * fposmod(wall_clock_elapsed, 3600.0) / 3600.0
+	wall_clock_hour_hand.rotation.x = -TAU * fposmod(wall_clock_elapsed, 43200.0) / 43200.0
+	var elapsed_second := int(floor(wall_clock_elapsed))
+	if elapsed_second != wall_clock_last_tick:
+		wall_clock_last_tick = elapsed_second
+		if not in_main_menu and player != null and is_instance_valid(player) and absf(player.global_position.z) < 8.0 and player.global_position.distance_to($WallClock.global_position) < 12.0:
+			AudioManager.play_3d("clock_tick", $WallClock.global_position, "Effects", -20.0)
+
+
+func _get_audio_location() -> String:
+	if in_main_menu:
+		return "menu"
+	if player == null or not is_instance_valid(player):
+		return "workshop"
+	if player.global_position.z > 8.0:
+		return "garden"
+	if player.global_position.z < -7.0:
+		return "hangar"
+	return "workshop"
 
 
 func _add_upgrade_visual_box(parent: Node3D, part_name: String, part_position: Vector3, part_size: Vector3, color: Color, transparency: float = 0.0) -> MeshInstance3D:
@@ -1792,6 +1911,7 @@ func _spawn_player() -> void:
 	player.process_mode = Node.PROCESS_MODE_PAUSABLE
 	player.position = Vector3(0, 0.04, 4.7)
 	add_child(player)
+	player.add_to_group("player")
 	_refresh_player_avatar()
 	_apply_mouse_sensitivity()
 	player.connect("prompt_changed", _on_prompt_changed)
@@ -2303,6 +2423,7 @@ func _build_hud() -> void:
 	menu_box.add_child(menu_notice_label)
 	_build_character_editor(canvas)
 	_build_settings_panel(canvas)
+	_connect_ui_sound_hooks(canvas)
 
 
 func _build_character_editor(canvas: CanvasLayer) -> void:
@@ -3045,13 +3166,20 @@ func _load_settings() -> void:
 	if settings.load(SETTINGS_PATH) == OK:
 		window_style = str(settings.get_value("display", "window_style", "borderless"))
 		master_volume_percent = clampi(int(settings.get_value("audio", "master_volume_percent", 80)), 0, 100)
+		music_volume_percent = clampi(int(settings.get_value("audio", "music_volume_percent", 58)), 0, 100)
+		effects_volume_percent = clampi(int(settings.get_value("audio", "effects_volume_percent", 82)), 0, 100)
+		cats_volume_percent = clampi(int(settings.get_value("audio", "cats_volume_percent", 88)), 0, 100)
 		mouse_sensitivity_percent = clampi(int(settings.get_value("controls", "mouse_sensitivity_percent", 100)), 50, 200)
 	else:
 		window_style = "borderless"
 		master_volume_percent = 80
+		music_volume_percent = 58
+		effects_volume_percent = 82
+		cats_volume_percent = 88
 		mouse_sensitivity_percent = 100
 	_apply_window_style(window_style, false)
 	_apply_master_volume()
+	_apply_audio_categories()
 	_apply_mouse_sensitivity()
 
 
@@ -3155,6 +3283,51 @@ func _build_settings_panel(canvas: CanvasLayer) -> void:
 	settings_volume_slider.value_changed.connect(_on_master_volume_changed)
 	settings_box.add_child(settings_volume_slider)
 
+	settings_music_label = Label.new()
+	settings_music_label.name = "MusicVolumeLabel"
+	settings_music_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	settings_box.add_child(settings_music_label)
+	settings_music_slider = HSlider.new()
+	settings_music_slider.name = "MusicVolumeSlider"
+	settings_music_slider.min_value = 0
+	settings_music_slider.max_value = 100
+	settings_music_slider.step = 1
+	settings_music_slider.value = music_volume_percent
+	settings_music_slider.custom_minimum_size = Vector2(500, 28)
+	settings_music_slider.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	settings_music_slider.value_changed.connect(_on_music_volume_changed)
+	settings_box.add_child(settings_music_slider)
+
+	settings_effects_label = Label.new()
+	settings_effects_label.name = "EffectsVolumeLabel"
+	settings_effects_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	settings_box.add_child(settings_effects_label)
+	settings_effects_slider = HSlider.new()
+	settings_effects_slider.name = "EffectsVolumeSlider"
+	settings_effects_slider.min_value = 0
+	settings_effects_slider.max_value = 100
+	settings_effects_slider.step = 1
+	settings_effects_slider.value = effects_volume_percent
+	settings_effects_slider.custom_minimum_size = Vector2(500, 28)
+	settings_effects_slider.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	settings_effects_slider.value_changed.connect(_on_effects_volume_changed)
+	settings_box.add_child(settings_effects_slider)
+
+	settings_cats_label = Label.new()
+	settings_cats_label.name = "CatsVolumeLabel"
+	settings_cats_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	settings_box.add_child(settings_cats_label)
+	settings_cats_slider = HSlider.new()
+	settings_cats_slider.name = "CatsVolumeSlider"
+	settings_cats_slider.min_value = 0
+	settings_cats_slider.max_value = 100
+	settings_cats_slider.step = 1
+	settings_cats_slider.value = cats_volume_percent
+	settings_cats_slider.custom_minimum_size = Vector2(500, 28)
+	settings_cats_slider.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	settings_cats_slider.value_changed.connect(_on_cats_volume_changed)
+	settings_box.add_child(settings_cats_slider)
+
 	var back_button := Button.new()
 	back_button.name = "SettingsBackButton"
 	back_button.text = "Назад"
@@ -3226,6 +3399,9 @@ func _save_display_and_control_settings() -> void:
 	settings.load(SETTINGS_PATH)
 	settings.set_value("display", "window_style", window_style)
 	settings.set_value("audio", "master_volume_percent", master_volume_percent)
+	settings.set_value("audio", "music_volume_percent", music_volume_percent)
+	settings.set_value("audio", "effects_volume_percent", effects_volume_percent)
+	settings.set_value("audio", "cats_volume_percent", cats_volume_percent)
 	settings.set_value("controls", "mouse_sensitivity_percent", mouse_sensitivity_percent)
 	var save_error := settings.save(SETTINGS_PATH)
 	if save_error != OK:
@@ -3247,6 +3423,58 @@ func _update_settings_ui() -> void:
 		settings_sensitivity_label.text = "Чувствительность мыши: %d%%" % mouse_sensitivity_percent
 	if settings_volume_label != null:
 		settings_volume_label.text = "Общая громкость: %d%%" % master_volume_percent
+	if settings_music_label != null:
+		settings_music_label.text = "Музыка: %d%%" % music_volume_percent
+	if settings_effects_label != null:
+		settings_effects_label.text = "Звуки действий и окружения: %d%%" % effects_volume_percent
+	if settings_cats_label != null:
+		settings_cats_label.text = "Звуки котиков: %d%%" % cats_volume_percent
+	if settings_music_slider != null:
+		settings_music_slider.set_value_no_signal(music_volume_percent)
+	if settings_effects_slider != null:
+		settings_effects_slider.set_value_no_signal(effects_volume_percent)
+	if settings_cats_slider != null:
+		settings_cats_slider.set_value_no_signal(cats_volume_percent)
+
+
+
+func _apply_audio_categories() -> void:
+	AudioManager.set_category_volume("Music", music_volume_percent)
+	AudioManager.set_category_volume("Effects", effects_volume_percent)
+	AudioManager.set_category_volume("Cats", cats_volume_percent)
+
+
+func _on_music_volume_changed(value: float) -> void:
+	music_volume_percent = clampi(roundi(value), 0, 100)
+	AudioManager.set_category_volume("Music", music_volume_percent)
+	if settings_music_label != null:
+		settings_music_label.text = "Музыка: %d%%" % music_volume_percent
+	_save_display_and_control_settings()
+
+
+func _on_effects_volume_changed(value: float) -> void:
+	effects_volume_percent = clampi(roundi(value), 0, 100)
+	AudioManager.set_category_volume("Effects", effects_volume_percent)
+	if settings_effects_label != null:
+		settings_effects_label.text = "Звуки действий и окружения: %d%%" % effects_volume_percent
+	_save_display_and_control_settings()
+
+
+func _on_cats_volume_changed(value: float) -> void:
+	cats_volume_percent = clampi(roundi(value), 0, 100)
+	AudioManager.set_category_volume("Cats", cats_volume_percent)
+	if settings_cats_label != null:
+		settings_cats_label.text = "Звуки котиков: %d%%" % cats_volume_percent
+	_save_display_and_control_settings()
+
+
+func _connect_ui_sound_hooks(node: Node) -> void:
+	for child in node.get_children():
+		if child is Button:
+			var callback := Callable(AudioManager, "play_ui_click")
+			if not (child as Button).pressed.is_connected(callback):
+				(child as Button).pressed.connect(callback)
+		_connect_ui_sound_hooks(child)
 
 
 func _show_character_editor_placeholder() -> void:
@@ -3507,6 +3735,7 @@ func _on_crafting_requested() -> void:
 		_show_message("Стол готовых изделий заполнен. Возьми игрушку в руки или продай её котику.")
 		return
 	crafting_open = true
+	AudioManager.play_sound("workbench_start", "Effects", -6.0)
 	if player != null and is_instance_valid(player):
 		player.velocity = Vector3.ZERO
 	_set_character_crafting_pose(true)
@@ -3729,10 +3958,15 @@ func _craft_stitch() -> void:
 		craft_status_label.text = "Отлично! Петля ровная — так держать."
 	else:
 		craft_status_label.text = "Петля готова, но можно точнее. Попробуй попасть в зелёную зону."
+	AudioManager.play_sound("stitch", "Effects", -5.0)
+	if precise_stitch:
+		AudioManager.play_sound("thread_pull", "Effects", -10.0)
 	if player.has_method("play_crochet_action"):
 		player.call("play_crochet_action")
 	_play_character_action("craft")
 	craft_loop_count += 1
+	if craft_loop_count == int(ceil(float(craft_loop_target) * 0.5)):
+		AudioManager.play_sound("row_complete", "Effects", -6.0)
 	_update_craft_progress_label()
 
 	if craft_loop_count >= craft_loop_target:
@@ -3765,6 +3999,18 @@ func _finish_crafted_toy() -> void:
 		return
 
 	var quality := _get_craft_quality(craft_accuracy_score)
+	AudioManager.play_sound("craft_finish", "Effects", -5.0)
+	var quality_sound := "quality_bad"
+	match quality:
+		"Простое":
+			quality_sound = "quality_simple"
+		"Хорошее":
+			quality_sound = "quality_good"
+		"Отличное":
+			quality_sound = "quality_excellent"
+		"Идеальное":
+			quality_sound = "quality_ideal"
+	AudioManager.play_sound(quality_sound, "Effects", -4.0)
 
 	var visual_id := "toy_%06d" % toy_visual_serial
 	toy_visual_serial += 1
@@ -4026,6 +4272,7 @@ func _purchase_shop_upgrade(upgrade_id: String) -> void:
 		return
 	_update_economy_ui()
 	_update_shop_upgrades_ui()
+	AudioManager.play_sound("upgrade_purchase", "Effects", -3.0)
 	_save_game()
 
 func _update_order_queue_ui() -> void:
@@ -4444,6 +4691,8 @@ func _spawn_customer(restore_timer: bool = false) -> void:
 
 	add_child(customer)
 	active_customer = customer
+	customer_warning_sound_played = false
+	AudioManager.play_sound("new_order", "Effects", -4.0)
 	_update_order_queue_ui()
 	_update_customer_timer_display()
 
@@ -4459,6 +4708,11 @@ func _format_customer_time(time_left: float) -> String:
 
 func _update_customer_timer_display() -> void:
 	var has_customer := active_customer != null and is_instance_valid(active_customer)
+	if has_customer and customer_time_left <= CUSTOMER_WARNING_TIME and not customer_warning_sound_played:
+		AudioManager.play_sound("customer_warning", "Effects", -6.0)
+		customer_warning_sound_played = true
+	elif not has_customer:
+		customer_warning_sound_played = false
 	if customer_timer_hud_label != null:
 		customer_timer_hud_label.visible = has_customer
 		if has_customer:
@@ -4482,6 +4736,7 @@ func _expire_active_customer() -> void:
 	if active_customer == null or not is_instance_valid(active_customer):
 		return
 	var buyer_name := str(active_customer.get("customer_name"))
+	AudioManager.play_3d("cat_disappointed", active_customer.global_position, "Cats", -4.0)
 	var order: Dictionary = pending_order_queue[0].duplicate(true) if not pending_order_queue.is_empty() else {}
 	recent_orders.push_front({
 		"customer": buyer_name,
@@ -4743,6 +4998,7 @@ func sell_toy_to_customer(customer: Node) -> String:
 
 	var visual_id := str(toy.get("visual_id", ""))
 	_play_character_action("give")
+	AudioManager.play_sound("toy_place", "Effects", -8.0)
 	var toy_visuals := get_tree().get_nodes_in_group("crafted_toys")
 	var visual_removed := false
 	for visual in toy_visuals:
@@ -4782,6 +5038,10 @@ func sell_toy_to_customer(customer: Node) -> String:
 	coins += price
 	customers_served += 1
 	orders_resolved += 1
+	AudioManager.play_sound("coin_cash", "Effects", -3.0)
+	AudioManager.play_sound("reputation_up", "Effects", -7.0)
+	AudioManager.play_3d("cat_happy", customer.global_position, "Cats", -3.0)
+	AudioManager.play_3d("cat_purr", customer.global_position, "Cats", -9.0)
 	shop_reputation += 1
 	if quality_bonus > 0:
 		shop_reputation += 1
@@ -5327,6 +5587,7 @@ func _on_yarn_collected(yarn_color: Color) -> void:
 	yarn_total = _get_inventory_total()
 	_update_inventory_ui()
 	_play_character_action("pickup")
+	AudioManager.play_sound("yarn_pickup", "Effects", -4.0)
 	if craft_panel != null and crafting_open:
 		_refresh_crafting_options()
 	call_deferred("_save_game")
@@ -5432,6 +5693,7 @@ func drop_yarn_from_inventory(color_key: String, preferred_slot_index: int = -1)
 		var direction := -player.global_transform.basis.z
 		var spawn_position := player.global_position + Vector3.UP * 1.0 + direction * 0.85
 		_spawn_dropped_yarn(Color.from_string("#" + dropped_color, Color(0.9, 0.55, 0.65)), spawn_position, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, direction * 0.9 + Vector3.UP * 0.45)
+		AudioManager.play_sound("yarn_drop", "Effects", -4.0)
 		_save_game()
 		return true
 	return false
@@ -5537,6 +5799,7 @@ func _update_inventory_ui() -> void:
 
 func _show_main_menu() -> void:
 	in_main_menu = true
+	AudioManager.set_location("menu")
 	inventory_open = false
 	crafting_open = false
 	shop_upgrades_open = false
@@ -5567,6 +5830,7 @@ func _show_main_menu() -> void:
 
 func _enter_game() -> void:
 	in_main_menu = false
+	AudioManager.set_location(_get_audio_location())
 	crafting_open = false
 	shop_upgrades_open = false
 	shop_upgrades_panel.visible = false
@@ -6001,6 +6265,12 @@ func _process(delta: float) -> void:
 			if cloud.position.x > 18.0:
 				cloud.position.x = -18.0
 	_update_collection_board()
+	_update_wall_clock(delta)
+	if not in_main_menu:
+		audio_zone_refresh_timer -= delta
+		if audio_zone_refresh_timer <= 0.0:
+			audio_zone_refresh_timer = 0.85
+			AudioManager.set_location(_get_audio_location())
 
 	if message_time_left > 0.0:
 		message_time_left -= delta
