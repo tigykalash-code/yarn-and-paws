@@ -28,6 +28,17 @@ func _run_smoke_tests() -> void:
 	if wall_clock == null or wall_clock.get_node_or_null("SecondHandPivot") == null or wall_clock.get_node_or_null("MinuteHandPivot") == null or wall_clock.get_node_or_null("HourHandPivot") == null:
 		_fail("The wall clock beside the workshop mirror is missing its hands.")
 		return
+	var sun_light := game.get_node_or_null("SunAndMoonLight") as DirectionalLight3D
+	var moon := game.get_node_or_null("SkyMoon") as MeshInstance3D
+	var cottage := game.get_node_or_null("GardenCraftCottage") as Node3D
+	var chair := game.get_node_or_null("KnittingChair") as StaticBody3D
+	var bed := game.get_node_or_null("GardenCraftCottage/CottageBed") as StaticBody3D
+	if sun_light == null or moon == null or cottage == null or chair == null or bed == null:
+		_fail("The sun, moon, knitting chair, garden cottage, or cottage bed is missing.")
+		return
+	if not (game.get_node_or_null("players") == null):
+		_fail("The players group should be a scene group, not a separate root node.")
+		return
 	for visual_name in ["Wooden floor", "Left wall", "Warehouse floor", "Street ground", "Street walking path"]:
 		var surface_body := game.get_node_or_null(NodePath(String(visual_name))) as StaticBody3D
 		if surface_body == null:
@@ -733,6 +744,41 @@ func _run_smoke_tests() -> void:
 
 	game.call("_start_new_game")
 	print("SMOKE_STAGE: new_game_started")
+	if not bool(game.get("daytime_active")):
+		_fail("A new game should begin during daytime.")
+		return
+	game.set("day_cycle_phase", 0.75)
+	game.call("_update_day_night_visuals")
+	if bool(game.get("daytime_active")) or not moon.visible or sun_light.light_energy >= 0.2:
+		_fail("The night cycle did not show the moon and reduce daylight.")
+		return
+	game.call("_close_customer_visits_for_night")
+	game.call("_spawn_customer")
+	if game.get("active_customer") != null:
+		_fail("A new customer appeared during the night.")
+		return
+	game.set("day_cycle_phase", 0.25)
+	game.set("daytime_active", true)
+	game.call("_update_day_night_visuals")
+	if not moon.visible == false:
+		_fail("The moon should disappear during the day.")
+		return
+	var player_for_rest := game.get_node("Player")
+	player_for_rest.call("sit_down", Vector3(0.2, 0.04, 0.75), 0.0, Vector3(0.2, 0.04, 1.78))
+	if not bool(player_for_rest.get("is_seated")):
+		_fail("The player could not sit on the workbench chair.")
+		return
+	player_for_rest.call("leave_resting_place")
+	if bool(player_for_rest.get("is_seated")):
+		_fail("The player could not stand up from the workbench chair.")
+		return
+	game.set("day_cycle_phase", 0.75)
+	game.set("daytime_active", false)
+	game.call("_update_day_night_visuals")
+	var sleep_reply: String = game.call("request_player_sleep", player_for_rest, bed)
+	if bool(player_for_rest.get("is_sleeping")) or not bool(game.get("daytime_active")) or sleep_reply.find("утро") < 0:
+		_fail("The single-player bed interaction did not skip the night and wake the player.")
+		return
 	game.call("_toggle_pause")
 	var pause_settings_panel := game.get_node("HUD/SettingsPanel") as PanelContainer
 	if not (game.get_tree().paused) or not (game.get_node("HUD/PausePanel") as Control).visible:

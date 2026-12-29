@@ -26,6 +26,12 @@ var tool_tween: Tween
 var tool_rest_position: Vector3 = Vector3.ZERO
 var tool_rest_rotation: Vector3 = Vector3.ZERO
 var _footstep_timer: float = 0.0
+var is_seated: bool = false
+var is_sleeping: bool = false
+var _resting_exit_position: Vector3 = Vector3.ZERO
+var _resting_original_position: Vector3 = Vector3.ZERO
+var _resting_original_yaw: float = 0.0
+var _resting_original_pitch: float = 0.0
 
 
 func _ready() -> void:
@@ -43,6 +49,10 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if (is_seated or is_sleeping) and event.is_action_pressed("jump") and not event.is_echo():
+		leave_resting_place()
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		rotate_y(-event.relative.x * mouse_sensitivity)
 		head.rotate_x(-event.relative.y * mouse_sensitivity)
@@ -50,6 +60,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if is_seated or is_sleeping:
+		velocity = Vector3.ZERO
+		return
 	var mouse_captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	var wants_crouch := mouse_captured and Input.is_action_pressed("crouch")
 	if wants_crouch != is_crouching:
@@ -128,6 +141,56 @@ func _set_crouching(value: bool) -> void:
 
 
 
+func sit_down(seat_position: Vector3, seat_yaw: float, exit_position: Vector3) -> void:
+	_begin_resting_pose("seat", seat_position, seat_yaw, exit_position)
+
+
+func sleep_in_bed(bed_position: Vector3, bed_yaw: float, exit_position: Vector3) -> void:
+	_begin_resting_pose("sleep", bed_position, bed_yaw, exit_position)
+
+
+func _begin_resting_pose(rest_mode: String, target_position: Vector3, target_yaw: float, exit_position: Vector3) -> void:
+	if is_seated or is_sleeping:
+		return
+	_resting_original_position = global_position
+	_resting_original_yaw = rotation.y
+	_resting_original_pitch = head.rotation.x
+	_resting_exit_position = exit_position
+	is_seated = rest_mode == "seat"
+	is_sleeping = rest_mode == "sleep"
+	global_position = target_position
+	rotation.y = target_yaw
+	velocity = Vector3.ZERO
+	head.position.y = 1.13 if is_seated else 0.84
+	head.rotation.x = 0.06 if is_seated else -0.10
+	collision_shape.set_deferred("disabled", true)
+	if tool_rig != null:
+		tool_rig.visible = false
+	var avatar := get_node_or_null("CharacterAvatar")
+	if avatar != null:
+		if avatar.has_method("set_crafting_pose"):
+			avatar.call("set_crafting_pose", is_seated)
+
+
+func leave_resting_place() -> void:
+	if not is_seated and not is_sleeping:
+		return
+	is_seated = false
+	is_sleeping = false
+	global_position = _resting_exit_position if not _resting_exit_position.is_zero_approx() else _resting_original_position
+	rotation.y = _resting_original_yaw
+	head.position.y = _standing_camera_height
+	head.rotation.x = _resting_original_pitch
+	velocity = Vector3.ZERO
+	collision_shape.set_deferred("disabled", false)
+	if tool_rig != null:
+		tool_rig.visible = true
+	var avatar := get_node_or_null("CharacterAvatar")
+	if avatar != null and avatar.has_method("set_crafting_pose"):
+		avatar.call("set_crafting_pose", false)
+
+
+
 func get_interaction_target() -> Object:
 	interaction_ray.force_raycast_update()
 	if not interaction_ray.is_colliding():
@@ -141,6 +204,8 @@ func try_interact() -> String:
 		return "Посмотри на предмет поближе."
 
 	var target := interaction_ray.get_collider()
+	if target != null and target.has_method("interact_by"):
+		return str(target.call("interact_by", self))
 	if target != null and target.has_method("interact_at"):
 		return str(target.call("interact_at", interaction_ray.global_position, -interaction_ray.global_transform.basis.z))
 	if target != null and target.has_method("interact"):

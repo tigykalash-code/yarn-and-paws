@@ -57,7 +57,8 @@ func _build_effects() -> void:
 		"mirror_shimmer", "coin_cash", "upgrade_purchase", "reputation_up",
 		"new_order", "customer_warning", "clock_tick", "cat_meow", "cat_purr",
 		"cat_happy", "cat_disappointed", "cat_chat", "cat_step", "bird_chirp",
-		"golden_chime", "workbench_start", "toy_pickup", "toy_place"
+		"golden_chime", "workbench_start", "toy_pickup", "toy_place",
+		"seat_sit", "sleep_start", "wake_up", "night_bell"
 	]
 	for name in names:
 		effects[name] = _make_effect(name)
@@ -154,6 +155,14 @@ func _sample(name: String, t: float, p: float, fade: float, noise: float) -> flo
 			return (sin(TAU * (1700.0 + p * 900.0) * t) + sin(TAU * (2450.0 - p * 500.0) * t) * 0.25) * fade * 0.07
 		"workbench_start":
 			return (sin(TAU * (420.0 + p * 180.0) * t) * 0.14 + noise * 0.03) * fade
+		"seat_sit":
+			return (sin(TAU * 320.0 * t) + sin(TAU * 440.0 * t) * 0.35) * fade * 0.10
+		"sleep_start":
+			return (sin(TAU * (330.0 + p * 220.0) * t) + sin(TAU * (494.0 + p * 140.0) * t)) * fade * 0.06
+		"wake_up":
+			return (sin(TAU * 523.25 * t) + sin(TAU * 659.25 * t) + sin(TAU * 783.99 * t)) * fade * 0.06
+		"night_bell":
+			return (sin(TAU * 392.0 * t) + sin(TAU * 587.33 * t) * 0.55) * fade * 0.06
 		"toy_pickup":
 			return sin(TAU * (520.0 + p * 250.0) * t) * fade * 0.12
 		"toy_place":
