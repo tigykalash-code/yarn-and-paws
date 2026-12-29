@@ -1288,7 +1288,13 @@ func _run_smoke_tests() -> void:
 	if not bool(showcase_buyer.call("is_showcase_inspecting")) or not bool(showcase_buyer.call("is_showcase_focused_on_toy")):
 		_fail("A cat arriving at the showcase did not begin inspecting the crafted toy.")
 		return
-	var expected_toy_focus: Vector3 = game.call("_get_toy_display_position", "smoke_sale_cat")
+	var displayed_toys: Array = game.get("crafted_toys")
+	if displayed_toys.is_empty():
+		_fail("The showcase test has no displayed toy to inspect.")
+		return
+	var first_displayed_toy: Dictionary = displayed_toys[0]
+	var first_displayed_visual_id := str(first_displayed_toy.get("visual_id", ""))
+	var expected_toy_focus: Vector3 = game.call("_get_toy_display_position", first_displayed_visual_id)
 	var actual_toy_focus: Vector3 = showcase_buyer.call("get_showcase_look_target")
 	if actual_toy_focus.distance_to(expected_toy_focus + Vector3(0.0, 0.20, 0.0)) > 0.01:
 		_fail("The customer's showcase gaze did not target the actual displayed toy.")
