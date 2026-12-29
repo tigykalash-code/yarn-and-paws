@@ -1282,7 +1282,6 @@ func _build_toy_display_table() -> void:
 	for leg_x in [-1.55, 1.55]:
 		for leg_z in [-0.76, 0.76]:
 			_add_box(self, "Finished toy display leg", Vector3(table_center.x + leg_x, 0.48, table_center.z + leg_z), Vector3(0.16, 0.96, 0.16), Color(0.42, 0.27, 0.20))
-	_add_upgrade_visual_box(self, "FinishedToyDisplaySignPlaque", Vector3(table_center.x, 1.72, table_center.z - 0.99), Vector3(2.95, 0.58, 0.10), Color(0.40, 0.25, 0.18))
 	var sign := Label3D.new()
 	sign.name = "FinishedToyDisplaySign"
 	sign.billboard = BaseMaterial3D.BILLBOARD_DISABLED

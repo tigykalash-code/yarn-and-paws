@@ -291,8 +291,8 @@ func _run_smoke_tests() -> void:
 	if achievement_text.billboard != BaseMaterial3D.BILLBOARD_DISABLED or absf(achievement_text.rotation.y - PI * 0.5) > 0.01:
 		_fail("Achievement statistics must be fixed to the wooden board, not billboarded in the air.")
 		return
-	if game.get_node_or_null("FinishedToyDisplaySignPlaque") == null or game.get_node_or_null("GardenDoorSignPlaque") == null or game.get_node_or_null("WarehouseDoorSignPlaque") == null:
-		_fail("One or more fixed wooden sign plates are missing.")
+	if game.get_node_or_null("FinishedToyDisplaySignPlaque") != null or game.get_node_or_null("GardenDoorSignPlaque") == null or game.get_node_or_null("WarehouseDoorSignPlaque") == null:
+		_fail("The finished-toy sign still has its wooden backing, or another required sign plate is missing.")
 		return
 	if game.get_node_or_null("WorkbenchYarnBasket") == null or game.get_node_or_null("WorkbenchScissorPivot") != null or game.get_node_or_null("WorkbenchScissorBlade") != null:
 		_fail("The workbench should keep the yarn basket and remove misplaced scissors.")
@@ -572,15 +572,17 @@ func _run_smoke_tests() -> void:
 	var mirror_plane_normal := mirror_surface.global_transform.basis.z.normalized()
 	var mirror_plane_point := mirror_surface.global_position
 	var signed_mirror_distance := (main_camera.global_position - mirror_plane_point).dot(mirror_plane_normal)
-	var expected_mirror_position := main_camera.global_position - 2.0 * signed_mirror_distance * mirror_plane_normal
-	var expected_mirror_forward := -main_camera.global_transform.basis.z.normalized()
-	expected_mirror_forward -= 2.0 * mirror_plane_normal * expected_mirror_forward.dot(mirror_plane_normal)
-	var expected_mirror_up := main_camera.global_transform.basis.y.normalized()
-	expected_mirror_up -= 2.0 * mirror_plane_normal * expected_mirror_up.dot(mirror_plane_normal)
-	if not mirror_camera.global_position.is_equal_approx(expected_mirror_position) or mirror_camera.global_transform.basis.z.normalized().dot(-expected_mirror_forward.normalized()) < 0.999 or mirror_camera.global_transform.basis.y.normalized().dot(expected_mirror_up.normalized()) < 0.999 or mirror_camera.global_transform.basis.determinant() < 0.999:
-		_fail("The mirror camera did not mirror the moved and rotated player camera with a valid reflected orientation.")
+	var viewer_normal := mirror_plane_normal if signed_mirror_distance > 0.0 else -mirror_plane_normal
+	var expected_mirror_position := mirror_plane_point + viewer_normal * 0.075
+	var avatar_root := game.get_node("Player/CharacterAvatar") as Node3D
+	var expected_avatar_target := avatar_root.global_position + Vector3.UP * 1.0
+	var expected_mirror_forward := (expected_avatar_target - expected_mirror_position).normalized()
+	var actual_mirror_forward := -mirror_camera.global_transform.basis.z.normalized()
+	var mirror_material_for_orientation := mirror_surface.material_override as StandardMaterial3D
+	if not mirror_camera.global_position.is_equal_approx(expected_mirror_position) or actual_mirror_forward.dot(expected_mirror_forward) < 0.985 or mirror_camera.global_transform.basis.determinant() < 0.999 or mirror_material_for_orientation.uv1_scale.x > -0.99 or absf(mirror_material_for_orientation.uv1_offset.x - 1.0) > 0.01:
+		_fail("The mirror camera must sit at the glass, aim at the avatar, and show a horizontally reversed image.")
 		return
-	if (mirror_surface.layers & main_camera.cull_mask) == 0 or (mirror_camera.cull_mask & 2) == 0 or (mirror_camera.cull_mask & 4) != 0 or not bool(mirror_editor.call("is_tracking_camera")) or int(mirror_editor.call("get_tracked_camera_instance_id")) != main_camera.get_instance_id():
+	if (mirror_surface.layers & main_camera.cull_mask) == 0 or mirror_camera.cull_mask != 3 or (mirror_camera.cull_mask & 4) != 0 or not bool(mirror_editor.call("is_tracking_camera")) or int(mirror_editor.call("get_tracked_camera_instance_id")) != main_camera.get_instance_id():
 		_fail("The mirror glass is hidden from the player or the reflection camera is not tracking the active camera.")
 		return
 	main_camera.global_transform = original_camera_transform
