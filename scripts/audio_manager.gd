@@ -193,7 +193,7 @@ func _melody(track: String) -> Array[float]:
 func _make_music(track: String) -> AudioStreamWAV:
 	var chords := _chords(track)
 	var melody := _melody(track)
-	var count := int(RATE * MUSIC_LENGTH)
+	var count := int(RATE * LOOP_TIME)
 	var data := PackedByteArray()
 	data.resize(count * 2)
 	for i in range(count):
@@ -208,7 +208,7 @@ func _make_music(track: String) -> AudioStreamWAV:
 		var note_phase := fposmod(time, 0.5) / 0.5
 		var note_env := pow(maxf(0.0, sin(PI * note_phase)), 1.2)
 		var lead := sin(TAU * note_pitch * time) * note_env * 0.075
-		var fade := minf(1.0, minf(time / 0.18, (MUSIC_LENGTH - time) / 0.18))
+		var fade := minf(1.0, minf(time / 0.18, (LOOP_TIME - time) / 0.18))
 		data.encode_s16(i * 2, int(clampf((pad + lead) * maxf(0.0, fade), -1.0, 1.0) * 32767.0))
 	var stream := AudioStreamWAV.new()
 	stream.format = AudioStreamWAV.FORMAT_16_BITS
