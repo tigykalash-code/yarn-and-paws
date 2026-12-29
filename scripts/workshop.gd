@@ -158,6 +158,13 @@ var upgrade_detail_buy_button: Button
 var selected_upgrade_id: String = ""
 var settings_panel: PanelContainer
 var settings_mode_label: Label
+var settings_volume_slider: HSlider
+var settings_sensitivity_slider: HSlider
+var settings_volume_label: Label
+var settings_sensitivity_label: Label
+var settings_return_to: String = "menu"
+var master_volume_percent: int = 80
+var mouse_sensitivity_percent: int = 100
 var window_style: String = "borderless"
 var developer_panel: PanelContainer
 var developer_panel_body: Label
@@ -192,7 +199,7 @@ var yarn_total: int = 0
 var yarn_inventory: Array[Dictionary] = []
 var collection_board_label: Label3D
 var sky_clouds: Array[Node3D] = []
-var character_appearance: Dictionary = {"gender": "male", "fur_color": 0, "hairstyle": "tuft", "accessory": "none", "outfit": "none", "fur_pattern": "none"}
+var character_appearance: Dictionary = {"gender": "male", "fur_color": 0, "hairstyle": "tuft", "accessory": "none", "outfit": "none", "fur_pattern": "none", "eye_color": 0, "eye_shape": "round", "pupil_shape": "vertical", "tail_style": "curved"}
 var character_editor_panel: PanelContainer
 var character_editor_open: bool = false
 var character_editor_source: String = "menu"
@@ -204,6 +211,10 @@ var character_hair_option: OptionButton
 var character_accessory_option: OptionButton
 var character_outfit_option: OptionButton
 var character_pattern_option: OptionButton
+var character_eye_color_option: OptionButton
+var character_eye_shape_option: OptionButton
+var character_pupil_shape_option: OptionButton
+var character_tail_style_option: OptionButton
 var character_editor_status: Label
 var character_preview_dragging: bool = false
 var character_preview_rotation_y: float = 0.0
@@ -1782,6 +1793,7 @@ func _spawn_player() -> void:
 	player.position = Vector3(0, 0.04, 4.7)
 	add_child(player)
 	_refresh_player_avatar()
+	_apply_mouse_sensitivity()
 	player.connect("prompt_changed", _on_prompt_changed)
 
 
@@ -2018,7 +2030,7 @@ func _build_hud() -> void:
 	pause_panel.name = "PausePanel"
 	pause_panel.set_anchors_preset(Control.PRESET_CENTER)
 	pause_panel.position = Vector2(-190, -205)
-	pause_panel.custom_minimum_size = Vector2(380, 410)
+	pause_panel.custom_minimum_size = Vector2(380, 470)
 	pause_panel.visible = false
 	pause_panel.process_mode = Node.PROCESS_MODE_ALWAYS
 	pause_panel.add_theme_stylebox_override("panel", _make_panel_style())
@@ -2051,6 +2063,13 @@ func _build_hud() -> void:
 	menu_button.custom_minimum_size.y = 42
 	menu_button.pressed.connect(_return_to_main_menu)
 	pause_box.add_child(menu_button)
+
+	var pause_settings_button := Button.new()
+	pause_settings_button.name = "PauseSettingsButton"
+	pause_settings_button.text = "Настройки"
+	pause_settings_button.custom_minimum_size.y = 42
+	pause_settings_button.pressed.connect(_open_settings.bind("pause"))
+	pause_box.add_child(pause_settings_button)
 
 	var quit_button := Button.new()
 	quit_button.text = "Выйти из игры"
@@ -2268,7 +2287,7 @@ func _build_hud() -> void:
 		_continue_game,
 		FileAccess.file_exists(SAVE_PATH)
 	)
-	_add_menu_button(menu_box, "НАСТРОЙКИ", _show_settings_placeholder)
+	_add_menu_button(menu_box, "НАСТРОЙКИ", _open_settings.bind("menu"))
 	_add_menu_button(menu_box, "ПЕРСОНАЖ", _open_character_editor_from_menu)
 	_add_menu_button(menu_box, "ВЫХОД", func() -> void: get_tree().quit())
 
@@ -2282,6 +2301,7 @@ func _build_hud() -> void:
 	menu_notice_label.visible = false
 	menu_box.add_child(menu_notice_label)
 	_build_character_editor(canvas)
+	_build_settings_panel(canvas)
 
 
 func _build_character_editor(canvas: CanvasLayer) -> void:
@@ -2416,6 +2436,14 @@ func _build_character_editor(canvas: CanvasLayer) -> void:
 	character_outfit_option = _add_character_option(controls, "Одежда", "CharacterOutfitOption", outfit_choices, 0, _on_character_outfit_selected)
 	var pattern_choices: Array[String] = CHARACTER_APPEARANCE_SCRIPT.get_fur_pattern_names()
 	character_pattern_option = _add_character_option(controls, "Рисунок шерсти", "CharacterFurPatternOption", pattern_choices, 0, _on_character_fur_pattern_selected)
+	var eye_color_choices: Array[String] = CHARACTER_APPEARANCE_SCRIPT.get_eye_color_names()
+	character_eye_color_option = _add_character_option(controls, "Цвет глаз", "CharacterEyeColorOption", eye_color_choices, 0, _on_character_eye_color_selected)
+	var eye_shape_choices: Array[String] = CHARACTER_APPEARANCE_SCRIPT.get_eye_shape_names()
+	character_eye_shape_option = _add_character_option(controls, "Форма глаз", "CharacterEyeShapeOption", eye_shape_choices, 0, _on_character_eye_shape_selected)
+	var pupil_shape_choices: Array[String] = CHARACTER_APPEARANCE_SCRIPT.get_pupil_shape_names()
+	character_pupil_shape_option = _add_character_option(controls, "Форма зрачков", "CharacterPupilShapeOption", pupil_shape_choices, 1, _on_character_pupil_shape_selected)
+	var tail_style_choices: Array[String] = CHARACTER_APPEARANCE_SCRIPT.get_tail_style_names()
+	character_tail_style_option = _add_character_option(controls, "Форма хвоста", "CharacterTailStyleOption", tail_style_choices, 0, _on_character_tail_style_selected)
 
 	var hint := Label.new()
 	hint.text = "Потяни мышью по модели, чтобы рассмотреть её со всех сторон. Изменения сохраняются автоматически."
@@ -2497,6 +2525,29 @@ func _on_character_preview_gui_input(event: InputEvent) -> void:
 func _on_character_fur_pattern_selected(index: int) -> void:
 	var pattern_ids: Array[String] = CHARACTER_APPEARANCE_SCRIPT.get_fur_pattern_ids()
 	character_appearance["fur_pattern"] = pattern_ids[clampi(index, 0, pattern_ids.size() - 1)]
+	_apply_character_appearance()
+
+
+func _on_character_eye_color_selected(index: int) -> void:
+	character_appearance["eye_color"] = clampi(index, 0, CHARACTER_APPEARANCE_SCRIPT.get_eye_color_names().size() - 1)
+	_apply_character_appearance()
+
+
+func _on_character_eye_shape_selected(index: int) -> void:
+	var ids: Array[String] = CHARACTER_APPEARANCE_SCRIPT.get_eye_shape_ids()
+	character_appearance["eye_shape"] = ids[clampi(index, 0, ids.size() - 1)]
+	_apply_character_appearance()
+
+
+func _on_character_pupil_shape_selected(index: int) -> void:
+	var ids: Array[String] = CHARACTER_APPEARANCE_SCRIPT.get_pupil_shape_ids()
+	character_appearance["pupil_shape"] = ids[clampi(index, 0, ids.size() - 1)]
+	_apply_character_appearance()
+
+
+func _on_character_tail_style_selected(index: int) -> void:
+	var ids: Array[String] = CHARACTER_APPEARANCE_SCRIPT.get_tail_style_ids()
+	character_appearance["tail_style"] = ids[clampi(index, 0, ids.size() - 1)]
 	_apply_character_appearance()
 
 
@@ -2643,6 +2694,16 @@ func _load_character_appearance() -> void:
 	var pattern_ids: Array[String] = CHARACTER_APPEARANCE_SCRIPT.get_fur_pattern_ids()
 	var saved_pattern := str(settings.get_value("character", "fur_pattern", "none"))
 	character_appearance["fur_pattern"] = saved_pattern if pattern_ids.has(saved_pattern) else "none"
+	character_appearance["eye_color"] = clampi(int(settings.get_value("character", "eye_color", 0)), 0, CHARACTER_APPEARANCE_SCRIPT.get_eye_color_names().size() - 1)
+	var eye_shape_ids: Array[String] = CHARACTER_APPEARANCE_SCRIPT.get_eye_shape_ids()
+	var saved_eye_shape := str(settings.get_value("character", "eye_shape", "round"))
+	character_appearance["eye_shape"] = saved_eye_shape if eye_shape_ids.has(saved_eye_shape) else "round"
+	var pupil_shape_ids: Array[String] = CHARACTER_APPEARANCE_SCRIPT.get_pupil_shape_ids()
+	var saved_pupil_shape := str(settings.get_value("character", "pupil_shape", "vertical"))
+	character_appearance["pupil_shape"] = saved_pupil_shape if pupil_shape_ids.has(saved_pupil_shape) else "vertical"
+	var tail_style_ids: Array[String] = CHARACTER_APPEARANCE_SCRIPT.get_tail_style_ids()
+	var saved_tail_style := str(settings.get_value("character", "tail_style", "curved"))
+	character_appearance["tail_style"] = saved_tail_style if tail_style_ids.has(saved_tail_style) else "curved"
 	if not ["male", "female"].has(str(character_appearance["gender"])):
 		character_appearance["gender"] = "male"
 
@@ -2656,6 +2717,10 @@ func _save_character_appearance() -> void:
 	settings.set_value("character", "accessory", str(character_appearance.get("accessory", "none")))
 	settings.set_value("character", "outfit", str(character_appearance.get("outfit", "none")))
 	settings.set_value("character", "fur_pattern", str(character_appearance.get("fur_pattern", "none")))
+	settings.set_value("character", "eye_color", int(character_appearance.get("eye_color", 0)))
+	settings.set_value("character", "eye_shape", str(character_appearance.get("eye_shape", "round")))
+	settings.set_value("character", "pupil_shape", str(character_appearance.get("pupil_shape", "vertical")))
+	settings.set_value("character", "tail_style", str(character_appearance.get("tail_style", "curved")))
 	var save_error := settings.save(SETTINGS_PATH)
 	if save_error != OK:
 		push_warning("Не удалось сохранить внешность персонажа: %s" % save_error)
@@ -2978,9 +3043,15 @@ func _load_settings() -> void:
 	var settings := ConfigFile.new()
 	if settings.load(SETTINGS_PATH) == OK:
 		window_style = str(settings.get_value("display", "window_style", "borderless"))
+		master_volume_percent = clampi(int(settings.get_value("audio", "master_volume_percent", 80)), 0, 100)
+		mouse_sensitivity_percent = clampi(int(settings.get_value("controls", "mouse_sensitivity_percent", 100)), 50, 200)
 	else:
 		window_style = "borderless"
+		master_volume_percent = 80
+		mouse_sensitivity_percent = 100
 	_apply_window_style(window_style, false)
+	_apply_master_volume()
+	_apply_mouse_sensitivity()
 
 
 func _apply_window_style(style: String, save_setting: bool = true) -> void:
@@ -2993,66 +3064,171 @@ func _apply_window_style(style: String, save_setting: bool = true) -> void:
 			DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, false)
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_MAXIMIZED)
 	if save_setting:
-		var settings := ConfigFile.new()
-		settings.set_value("display", "window_style", window_style)
-		var save_error := settings.save(SETTINGS_PATH)
-		if save_error != OK:
-			push_warning("Не удалось сохранить настройки окна: %s" % save_error)
+		_save_display_and_control_settings()
 	_update_settings_ui()
 
 
-func _show_settings_placeholder() -> void:
-	var menu_card := main_menu_panel.get_node_or_null("MenuCard") as Control
-	if menu_card != null:
-		menu_card.visible = false
+func _build_settings_panel(canvas: CanvasLayer) -> void:
+	settings_panel = PanelContainer.new()
+	settings_panel.name = "SettingsPanel"
+	settings_panel.set_anchors_preset(Control.PRESET_CENTER)
+	settings_panel.offset_left = -330
+	settings_panel.offset_top = -300
+	settings_panel.offset_right = 330
+	settings_panel.offset_bottom = 300
+	settings_panel.custom_minimum_size = Vector2(660, 600)
+	settings_panel.add_theme_stylebox_override("panel", _make_panel_style())
+	settings_panel.process_mode = Node.PROCESS_MODE_ALWAYS
+	settings_panel.visible = false
+	canvas.add_child(settings_panel)
+
+	var settings_scroll := ScrollContainer.new()
+	settings_scroll.name = "SettingsScroll"
+	settings_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	settings_panel.add_child(settings_scroll)
+	var settings_box := VBoxContainer.new()
+	settings_box.name = "SettingsContent"
+	settings_box.custom_minimum_size.x = 600
+	settings_box.add_theme_constant_override("separation", 12)
+	settings_scroll.add_child(settings_box)
+
+	var title := Label.new()
+	title.text = "НАСТРОЙКИ ИГРЫ"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 28)
+	settings_box.add_child(title)
+
+	var display_title := Label.new()
+	display_title.text = "Режим отображения"
+	display_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	display_title.add_theme_font_size_override("font_size", 18)
+	settings_box.add_child(display_title)
+	settings_mode_label = Label.new()
+	settings_mode_label.name = "CurrentWindowMode"
+	settings_mode_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	settings_mode_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	settings_box.add_child(settings_mode_label)
+
+	var borderless_button := Button.new()
+	borderless_button.name = "BorderlessButton"
+	borderless_button.text = "Полный экран без рамок"
+	borderless_button.custom_minimum_size = Vector2(500, 44)
+	borderless_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	borderless_button.pressed.connect(_apply_window_style.bind("borderless"))
+	settings_box.add_child(borderless_button)
+	var windowed_button := Button.new()
+	windowed_button.name = "WindowedButton"
+	windowed_button.text = "Большое окно с рамками"
+	windowed_button.custom_minimum_size = Vector2(500, 44)
+	windowed_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	windowed_button.pressed.connect(_apply_window_style.bind("windowed"))
+	settings_box.add_child(windowed_button)
+
+	settings_sensitivity_label = Label.new()
+	settings_sensitivity_label.name = "MouseSensitivityLabel"
+	settings_sensitivity_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	settings_box.add_child(settings_sensitivity_label)
+	settings_sensitivity_slider = HSlider.new()
+	settings_sensitivity_slider.name = "MouseSensitivitySlider"
+	settings_sensitivity_slider.min_value = 50
+	settings_sensitivity_slider.max_value = 200
+	settings_sensitivity_slider.step = 5
+	settings_sensitivity_slider.value = mouse_sensitivity_percent
+	settings_sensitivity_slider.custom_minimum_size = Vector2(500, 28)
+	settings_sensitivity_slider.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	settings_sensitivity_slider.value_changed.connect(_on_mouse_sensitivity_changed)
+	settings_box.add_child(settings_sensitivity_slider)
+
+	settings_volume_label = Label.new()
+	settings_volume_label.name = "MasterVolumeLabel"
+	settings_volume_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	settings_box.add_child(settings_volume_label)
+	settings_volume_slider = HSlider.new()
+	settings_volume_slider.name = "MasterVolumeSlider"
+	settings_volume_slider.min_value = 0
+	settings_volume_slider.max_value = 100
+	settings_volume_slider.step = 1
+	settings_volume_slider.value = master_volume_percent
+	settings_volume_slider.custom_minimum_size = Vector2(500, 28)
+	settings_volume_slider.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	settings_volume_slider.value_changed.connect(_on_master_volume_changed)
+	settings_box.add_child(settings_volume_slider)
+
+	var back_button := Button.new()
+	back_button.name = "SettingsBackButton"
+	back_button.text = "Назад"
+	back_button.custom_minimum_size = Vector2(300, 44)
+	back_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	back_button.pressed.connect(_close_settings)
+	settings_box.add_child(back_button)
+	_update_settings_ui()
+
+
+func _open_settings(source: String = "menu") -> void:
 	if settings_panel == null:
-		settings_panel = PanelContainer.new()
-		settings_panel.name = "SettingsPanel"
-		settings_panel.set_anchors_preset(Control.PRESET_CENTER)
-		settings_panel.position = Vector2(-250, -175)
-		settings_panel.custom_minimum_size = Vector2(500, 350)
-		settings_panel.add_theme_stylebox_override("panel", _make_panel_style())
-		main_menu_panel.add_child(settings_panel)
-		var settings_box := VBoxContainer.new()
-		settings_box.name = "SettingsContent"
-		settings_box.add_theme_constant_override("separation", 18)
-		settings_panel.add_child(settings_box)
-		var title := Label.new()
-		title.text = "НАСТРОЙКИ ОКНА"
-		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		title.add_theme_font_size_override("font_size", 28)
-		settings_box.add_child(title)
-		settings_mode_label = Label.new()
-		settings_mode_label.name = "CurrentWindowMode"
-		settings_mode_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		settings_mode_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		settings_box.add_child(settings_mode_label)
-		var borderless_button := Button.new()
-		borderless_button.name = "BorderlessButton"
-		borderless_button.text = "Полный экран без рамок"
-		borderless_button.custom_minimum_size = Vector2(410, 48)
-		borderless_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		borderless_button.pressed.connect(_apply_window_style.bind("borderless"))
-		settings_box.add_child(borderless_button)
-		var windowed_button := Button.new()
-		windowed_button.name = "WindowedButton"
-		windowed_button.text = "Большое окно с рамками"
-		windowed_button.custom_minimum_size = Vector2(410, 48)
-		windowed_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		windowed_button.pressed.connect(_apply_window_style.bind("windowed"))
-		settings_box.add_child(windowed_button)
-		var back_button := Button.new()
-		back_button.text = "Назад"
-		back_button.custom_minimum_size = Vector2(250, 42)
-		back_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		back_button.pressed.connect(func() -> void:
-			settings_panel.visible = false
-			if menu_card != null:
-				menu_card.visible = true
-		)
-		settings_box.add_child(back_button)
+		return
+	settings_return_to = "pause" if source == "pause" else "menu"
+	if settings_return_to == "menu":
+		var menu_card := main_menu_panel.get_node_or_null("MenuCard") as Control
+		if menu_card != null:
+			menu_card.visible = false
+	else:
+		pause_panel.visible = false
 	settings_panel.visible = true
 	_update_settings_ui()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func _close_settings() -> void:
+	if settings_panel == null or not settings_panel.visible:
+		return
+	settings_panel.visible = false
+	if settings_return_to == "pause":
+		get_tree().paused = true
+		pause_panel.visible = true
+	else:
+		var menu_card := main_menu_panel.get_node_or_null("MenuCard") as Control
+		if menu_card != null:
+			menu_card.visible = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func _on_mouse_sensitivity_changed(value: float) -> void:
+	mouse_sensitivity_percent = clampi(roundi(value), 50, 200)
+	_apply_mouse_sensitivity()
+	if settings_sensitivity_label != null:
+		settings_sensitivity_label.text = "Чувствительность мыши: %d%%" % mouse_sensitivity_percent
+	_save_display_and_control_settings()
+
+
+func _apply_mouse_sensitivity() -> void:
+	if player != null and is_instance_valid(player):
+		player.mouse_sensitivity = 0.0018 * float(mouse_sensitivity_percent) / 100.0
+
+
+func _on_master_volume_changed(value: float) -> void:
+	master_volume_percent = clampi(roundi(value), 0, 100)
+	_apply_master_volume()
+	if settings_volume_label != null:
+		settings_volume_label.text = "Общая громкость: %d%%" % master_volume_percent
+	_save_display_and_control_settings()
+
+
+func _apply_master_volume() -> void:
+	var master_bus := AudioServer.get_bus_index("Master")
+	if master_bus >= 0:
+		AudioServer.set_bus_volume_db(master_bus, linear_to_db(maxf(float(master_volume_percent) / 100.0, 0.0001)))
+
+
+func _save_display_and_control_settings() -> void:
+	var settings := ConfigFile.new()
+	settings.load(SETTINGS_PATH)
+	settings.set_value("display", "window_style", window_style)
+	settings.set_value("audio", "master_volume_percent", master_volume_percent)
+	settings.set_value("controls", "mouse_sensitivity_percent", mouse_sensitivity_percent)
+	var save_error := settings.save(SETTINGS_PATH)
+	if save_error != OK:
+		push_warning("Не удалось сохранить настройки игры: %s" % save_error)
 
 
 func _update_settings_ui() -> void:
@@ -3060,12 +3236,17 @@ func _update_settings_ui() -> void:
 		return
 	if settings_mode_label != null:
 		settings_mode_label.text = "Выбран режим: %s" % ("полный экран без рамок" if window_style == "borderless" else "большое окно с рамками")
-	var borderless_button := settings_panel.get_node_or_null("SettingsContent/BorderlessButton") as Button
-	var windowed_button := settings_panel.get_node_or_null("SettingsContent/WindowedButton") as Button
+	var borderless_button := settings_panel.get_node_or_null("SettingsScroll/SettingsContent/BorderlessButton") as Button
+	var windowed_button := settings_panel.get_node_or_null("SettingsScroll/SettingsContent/WindowedButton") as Button
 	if borderless_button != null:
 		borderless_button.text = "Полный экран без рамок ✓" if window_style == "borderless" else "Полный экран без рамок"
 	if windowed_button != null:
 		windowed_button.text = "Большое окно с рамками ✓" if window_style == "windowed" else "Большое окно с рамками"
+	if settings_sensitivity_label != null:
+		settings_sensitivity_label.text = "Чувствительность мыши: %d%%" % mouse_sensitivity_percent
+	if settings_volume_label != null:
+		settings_volume_label.text = "Общая громкость: %d%%" % master_volume_percent
+
 
 func _show_character_editor_placeholder() -> void:
 	_open_character_editor_from_menu()
@@ -3130,6 +3311,11 @@ func _make_panel_style() -> StyleBoxFlat:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if settings_panel != null and settings_panel.visible:
+		if event.is_action_pressed("pause") and not event.is_echo():
+			_close_settings()
+			get_viewport().set_input_as_handled()
+		return
 	if character_editor_open:
 		if event.is_action_pressed("pause") and not event.is_echo():
 			_close_character_editor()

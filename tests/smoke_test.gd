@@ -367,7 +367,22 @@ func _run_smoke_tests() -> void:
 	if character_editor == null or character_editor.visible:
 		_fail("The character editor panel is missing or should start hidden.")
 		return
-	for option_name in ["CharacterGenderOption", "CharacterFurOption", "CharacterHairOption", "CharacterAccessoryOption", "CharacterOutfitOption", "CharacterFurPatternOption"]:
+	var settings_panel := game.get_node_or_null("HUD/SettingsPanel") as PanelContainer
+	if settings_panel == null or settings_panel.visible or settings_panel.get_node_or_null("SettingsScroll/SettingsContent/MouseSensitivitySlider") == null or settings_panel.get_node_or_null("SettingsScroll/SettingsContent/MasterVolumeSlider") == null:
+		_fail("The shared settings panel should exist, start hidden, and expose mouse sensitivity and master volume.")
+		return
+	if game.get_node_or_null("HUD/PausePanel/PauseSettingsButton") == null:
+		_fail("The pause menu is missing its settings button.")
+		return
+	game.call("_open_settings", "menu")
+	if not settings_panel.visible or (game.get_node("HUD/MainMenuPanel/MenuCard") as Control).visible:
+		_fail("Settings opened from the main menu without replacing the menu card.")
+		return
+	game.call("_close_settings")
+	if settings_panel.visible or not (game.get_node("HUD/MainMenuPanel/MenuCard") as Control).visible:
+		_fail("Returning from menu settings did not restore the main menu.")
+		return
+	for option_name in ["CharacterGenderOption", "CharacterFurOption", "CharacterHairOption", "CharacterAccessoryOption", "CharacterOutfitOption", "CharacterFurPatternOption", "CharacterEyeColorOption", "CharacterEyeShapeOption", "CharacterPupilShapeOption", "CharacterTailStyleOption"]:
 		var character_option := game.get_node_or_null("HUD/CharacterEditorPanel/CharacterEditorContent/CharacterControlsScroll/CharacterControls/" + option_name + "Row/" + option_name) as OptionButton
 		if character_option == null or character_option.item_count < 2:
 			_fail("Character editor option is missing or has too few choices: " + option_name)
@@ -391,6 +406,26 @@ func _run_smoke_tests() -> void:
 			_fail("A selectable coat pattern did not create visible markings: " + pattern_id)
 			return
 	pattern_test_root.queue_free()
+	var eye_color_names: Array[String] = CHARACTER_APPEARANCE_SCRIPT.get_eye_color_names()
+	var eye_shape_ids: Array[String] = CHARACTER_APPEARANCE_SCRIPT.get_eye_shape_ids()
+	var pupil_shape_ids: Array[String] = CHARACTER_APPEARANCE_SCRIPT.get_pupil_shape_ids()
+	var tail_style_ids: Array[String] = CHARACTER_APPEARANCE_SCRIPT.get_tail_style_ids()
+	if eye_color_names.size() != 6 or eye_shape_ids.size() != 3 or pupil_shape_ids.size() != 3 or tail_style_ids.size() != 3:
+		_fail("The character editor should offer eye colors, eye/pupil shapes and three tail styles.")
+		return
+	var feature_test_root := Node3D.new()
+	root.add_child(feature_test_root)
+	for eye_shape_id in eye_shape_ids:
+		var eye_model: Node3D = CHARACTER_APPEARANCE_SCRIPT.create_character(feature_test_root, {"eye_shape":eye_shape_id,"eye_color":5,"pupil_shape":"star","tail_style":"fluffy"}, "EyeTest_" + eye_shape_id)
+		if eye_model.get_node_or_null("Face/Eye_-1.0") == null or eye_model.get_node_or_null("Face/Pupil_-1.0") == null or eye_model.get_node_or_null("Tail/TailFluff_1") == null:
+			_fail("An eye shape, eye color, star pupil or fluffy tail did not produce its model parts.")
+			return
+	for tail_style_id in tail_style_ids:
+		var tail_model: Node3D = CHARACTER_APPEARANCE_SCRIPT.create_character(feature_test_root, {"tail_style":tail_style_id}, "TailTest_" + tail_style_id)
+		if tail_model.get_node_or_null("Tail") == null or tail_model.get_node_or_null("Tail/TailSegment_0") == null:
+			_fail("A selectable tail style did not create the avatar tail.")
+			return
+	feature_test_root.queue_free()
 	var outfit_ids: Array[String] = CHARACTER_APPEARANCE_SCRIPT.get_outfit_ids()
 	if outfit_ids.size() != 4 or CHARACTER_APPEARANCE_SCRIPT.get_outfit_names().size() != 4:
 		_fail("The character editor should offer four clothing styles.")
@@ -467,7 +502,7 @@ func _run_smoke_tests() -> void:
 	var mirror_viewport := mirror_editor.get_node_or_null("MirrorReflectionViewport") as SubViewport
 	var mirror_camera := mirror_editor.get_node_or_null("MirrorReflectionViewport/MirrorReflectionCamera") as Camera3D
 	var mirror_surface := mirror_editor.get_node_or_null("MirrorReflectiveSurface") as MeshInstance3D
-	if mirror_viewport == null or mirror_camera == null or mirror_surface == null or mirror_viewport.world_3d != game.get_viewport().world_3d:
+	if mirror_viewport == null or mirror_camera == null or mirror_surface == null or mirror_viewport.world_3d != game.get_viewport().world_3d or mirror_viewport.size != Vector2i(780, 1440) or mirror_camera.keep_aspect != Camera3D.KEEP_HEIGHT:
 		_fail("The mirror reflection viewport is not connected to the active workshop world.")
 		return
 	var mirror_material := mirror_surface.material_override as StandardMaterial3D if mirror_surface != null else null
@@ -492,7 +527,7 @@ func _run_smoke_tests() -> void:
 	if not mirror_camera.global_position.is_equal_approx(expected_mirror_position) or mirror_camera.global_transform.basis.z.normalized().dot(-expected_mirror_forward.normalized()) < 0.999 or mirror_camera.global_transform.basis.y.normalized().dot(expected_mirror_up.normalized()) < 0.999 or mirror_camera.global_transform.basis.determinant() < 0.999:
 		_fail("The mirror camera did not mirror the moved and rotated player camera with a valid reflected orientation.")
 		return
-	if (mirror_surface.layers & main_camera.cull_mask) == 0 or (mirror_camera.cull_mask & 2) == 0 or not bool(mirror_editor.call("is_tracking_camera")):
+	if (mirror_surface.layers & main_camera.cull_mask) == 0 or (mirror_camera.cull_mask & 2) == 0 or (mirror_camera.cull_mask & 4) != 0 or not bool(mirror_editor.call("is_tracking_camera")) or int(mirror_editor.call("get_tracked_camera_instance_id")) != main_camera.get_instance_id():
 		_fail("The mirror glass is hidden from the player or the reflection camera is not tracking the active camera.")
 		return
 	main_camera.global_transform = original_camera_transform

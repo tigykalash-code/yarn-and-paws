@@ -25,6 +25,14 @@ const OUTFIT_IDS: Array[String] = ["none", "sweater", "apron", "overalls"]
 const OUTFIT_NAMES: Array[String] = ["Без одежды", "Свитер", "Фартук", "Комбинезон"]
 const FUR_PATTERN_IDS: Array[String] = ["none", "tabby", "spots", "tuxedo", "mask"]
 const FUR_PATTERN_NAMES: Array[String] = ["Однотонный", "Полосатый", "Пятнистый", "С белой грудкой", "Тёмная маска"]
+const EYE_COLORS: Array[Color] = [Color(0.78, 0.47, 0.18), Color(0.25, 0.62, 0.88), Color(0.30, 0.68, 0.43), Color(0.58, 0.40, 0.83), Color(0.88, 0.45, 0.64), Color(0.64, 0.78, 0.86)]
+const EYE_COLOR_NAMES: Array[String] = ["Янтарные", "Голубые", "Зелёные", "Фиолетовые", "Розовые", "Разные глаза"]
+const EYE_SHAPE_IDS: Array[String] = ["round", "almond", "sleepy"]
+const EYE_SHAPE_NAMES: Array[String] = ["Круглые", "Миндалевидные", "Прищуренные"]
+const PUPIL_SHAPE_IDS: Array[String] = ["round", "vertical", "star"]
+const PUPIL_SHAPE_NAMES: Array[String] = ["Круглые", "Вертикальные", "Звёздочки"]
+const TAIL_STYLE_IDS: Array[String] = ["curved", "fluffy", "short"]
+const TAIL_STYLE_NAMES: Array[String] = ["Изогнутый", "Пушистый", "Короткий"]
 
 
 static func get_fur_names() -> Array[String]:
@@ -55,6 +63,34 @@ static func get_fur_pattern_names() -> Array[String]:
 	return FUR_PATTERN_NAMES.duplicate()
 
 
+static func get_eye_color_names() -> Array[String]:
+	return EYE_COLOR_NAMES.duplicate()
+
+
+static func get_eye_shape_ids() -> Array[String]:
+	return EYE_SHAPE_IDS.duplicate()
+
+
+static func get_eye_shape_names() -> Array[String]:
+	return EYE_SHAPE_NAMES.duplicate()
+
+
+static func get_pupil_shape_ids() -> Array[String]:
+	return PUPIL_SHAPE_IDS.duplicate()
+
+
+static func get_pupil_shape_names() -> Array[String]:
+	return PUPIL_SHAPE_NAMES.duplicate()
+
+
+static func get_tail_style_ids() -> Array[String]:
+	return TAIL_STYLE_IDS.duplicate()
+
+
+static func get_tail_style_names() -> Array[String]:
+	return TAIL_STYLE_NAMES.duplicate()
+
+
 static func get_default_appearance() -> Dictionary:
 	return {
 		"gender": "male",
@@ -62,7 +98,11 @@ static func get_default_appearance() -> Dictionary:
 		"hairstyle": "tuft",
 		"accessory": "none",
 		"outfit": "none",
-		"fur_pattern": "none"
+		"fur_pattern": "none",
+		"eye_color": 0,
+		"eye_shape": "round",
+		"pupil_shape": "vertical",
+		"tail_style": "curved"
 	}
 
 
@@ -75,6 +115,9 @@ static func create_character(parent: Node3D, appearance: Dictionary, node_name: 
 	var fur_light := fur.lightened(0.30)
 	var fur_dark := fur.darkened(0.28)
 	var body_width := 1.055 if str(appearance.get("gender", "male")) == "male" else 0.965
+	var eye_color_index := clampi(int(appearance.get("eye_color", 0)), 0, EYE_COLORS.size() - 1)
+	var eye_shape := str(appearance.get("eye_shape", "round"))
+	var pupil_shape := str(appearance.get("pupil_shape", "vertical"))
 
 	var body_group := Node3D.new()
 	body_group.name = "Body"
@@ -101,7 +144,12 @@ static func create_character(parent: Node3D, appearance: Dictionary, node_name: 
 	face.name = "Face"
 	root.add_child(face)
 	for side in [-1.0, 1.0]:
-		_add_ellipsoid(face, "Eye_%s" % str(side), Vector3(side * 0.19, 1.325, -0.635), Vector3(0.086, 0.115, 0.038), Color(0.16, 0.12, 0.12))
+		var side_eye_color: Color = EYE_COLORS[eye_color_index]
+		if eye_color_index == EYE_COLORS.size() - 1:
+			side_eye_color = EYE_COLORS[1] if side < 0.0 else EYE_COLORS[0]
+		var eye_scale := _get_eye_scale(eye_shape)
+		_add_ellipsoid(face, "Eye_%s" % str(side), Vector3(side * 0.19, 1.325, -0.635), eye_scale, side_eye_color)
+		_add_pupil(face, side, pupil_shape)
 		_add_ellipsoid(face, "EyeHighlight_%s" % str(side), Vector3(side * 0.19 - 0.023, 1.37, -0.671), Vector3(0.025, 0.031, 0.014), Color(1.0, 0.97, 0.88))
 		_add_ellipsoid(face, "Muzzle_%s" % str(side), Vector3(side * 0.083, 1.115, -0.645), Vector3(0.12, 0.078, 0.052), fur_light)
 	_add_ellipsoid(face, "Nose", Vector3(0.0, 1.155, -0.704), Vector3(0.043, 0.031, 0.025), Color(0.88, 0.43, 0.53))
@@ -117,7 +165,7 @@ static func create_character(parent: Node3D, appearance: Dictionary, node_name: 
 					Vector3(side * (0.278 + float(lash_index) * 0.018), 1.445 + float(lash_index) * 0.018, -0.641),
 					0.009, Color(0.20, 0.15, 0.15))
 
-	_add_tail(root, fur)
+	_add_tail(root, fur, str(appearance.get("tail_style", "curved")))
 	_add_hairstyle(root, str(appearance.get("hairstyle", "tuft")), fur_dark)
 	_add_accessory(root, str(appearance.get("accessory", "none")))
 	_add_outfit(root, str(appearance.get("outfit", "none")))
@@ -236,7 +284,33 @@ static func _add_capsule(parent: Node3D, object_name: String, start: Vector3, fi
 	return instance
 
 
-static func _add_tail(parent: Node3D, fur: Color) -> void:
+static func _get_eye_scale(shape: String) -> Vector3:
+	match shape:
+		"almond":
+			return Vector3(0.095, 0.082, 0.038)
+		"sleepy":
+			return Vector3(0.096, 0.067, 0.038)
+		_:
+			return Vector3(0.086, 0.115, 0.038)
+
+
+static func _add_pupil(parent: Node3D, side: float, shape: String) -> void:
+	var center := Vector3(side * 0.19, 1.325, -0.674)
+	var pupil_color := Color(0.12, 0.085, 0.10)
+	match shape:
+		"round":
+			_add_ellipsoid(parent, "Pupil_%s" % str(side), center, Vector3(0.030, 0.034, 0.014), pupil_color)
+		"star":
+			_add_ellipsoid(parent, "Pupil_%s" % str(side), center, Vector3(0.022, 0.022, 0.014), pupil_color)
+			for ray_index in range(4):
+				var angle := float(ray_index) * PI * 0.5
+				var ray := _add_ellipsoid(parent, "PupilRay_%s_%d" % [str(side), ray_index], center + Vector3(cos(angle) * 0.027, sin(angle) * 0.027, -0.001), Vector3(0.012, 0.025, 0.012), pupil_color)
+				ray.rotation.z = angle
+		_:
+			_add_ellipsoid(parent, "Pupil_%s" % str(side), center, Vector3(0.016, 0.056, 0.014), pupil_color)
+
+
+static func _add_tail(parent: Node3D, fur: Color, style: String = "curved") -> void:
 	var tail := Node3D.new()
 	tail.name = "Tail"
 	parent.add_child(tail)
@@ -249,9 +323,16 @@ static func _add_tail(parent: Node3D, fur: Color) -> void:
 		Vector3(0.36, 1.00, -0.16),
 		Vector3(0.22, 0.83, -0.10)
 	]
+	if style == "short":
+		points = [Vector3(0.30, 0.61, 0.20), Vector3(0.43, 0.67, 0.26), Vector3(0.50, 0.74, 0.19), Vector3(0.43, 0.80, 0.12)]
+	var radius := 0.072
+	if style == "fluffy":
+		radius = 0.092
 	for index in range(points.size() - 1):
-		_add_capsule(tail, "TailSegment_%d" % index, points[index], points[index + 1], 0.072, fur)
-
+		_add_capsule(tail, "TailSegment_%d" % index, points[index], points[index + 1], radius, fur)
+	if style == "fluffy":
+		for index in range(1, points.size() - 1):
+			_add_ellipsoid(tail, "TailFluff_%d" % index, points[index], Vector3(0.105, 0.105, 0.105), fur.lightened(0.035))
 
 static func _add_hairstyle(parent: Node3D, style: String, hair_color: Color) -> void:
 	if style == "none":

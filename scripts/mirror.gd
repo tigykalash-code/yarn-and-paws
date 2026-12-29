@@ -10,6 +10,7 @@ var _last_reflection_side: float = 0.0
 
 
 func initialize_reflection() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	if _reflection_initialized:
 		return
 	if not is_inside_tree() or get_viewport() == null or get_viewport().world_3d == null:
@@ -19,7 +20,7 @@ func initialize_reflection() -> void:
 
 	mirror_viewport = SubViewport.new()
 	mirror_viewport.name = "MirrorReflectionViewport"
-	mirror_viewport.size = Vector2i(650, 1200)
+	mirror_viewport.size = Vector2i(780, 1440)
 	mirror_viewport.world_3d = get_viewport().world_3d
 	mirror_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	mirror_viewport.render_target_clear_mode = SubViewport.CLEAR_MODE_ALWAYS
@@ -33,6 +34,7 @@ func initialize_reflection() -> void:
 	reflection_camera.near = 0.03
 	reflection_camera.far = 180.0
 	reflection_camera.current = true
+	reflection_camera.keep_aspect = Camera3D.KEEP_HEIGHT
 	reflection_camera.process_priority = -100
 	mirror_viewport.add_child(reflection_camera)
 	reflection_camera.make_current()
@@ -114,12 +116,13 @@ func _sync_reflection_camera() -> void:
 	reflection_camera.projection = source_camera.projection
 	reflection_camera.fov = source_camera.fov
 	reflection_camera.size = source_camera.size
-	reflection_camera.keep_aspect = source_camera.keep_aspect
+	reflection_camera.keep_aspect = Camera3D.KEEP_HEIGHT
 	reflection_camera.frustum_offset = source_camera.frustum_offset
 	reflection_camera.h_offset = source_camera.h_offset
 	reflection_camera.v_offset = source_camera.v_offset
 	reflection_camera.near = maxf(0.03, source_camera.near)
 	reflection_camera.far = source_camera.far
+	reflection_camera.cull_mask = 3
 	reflection_camera.global_transform = Transform3D(reflected_basis, reflected_position)
 	reflection_camera.make_current()
 	_last_source_camera_instance_id = source_camera.get_instance_id()
@@ -171,6 +174,14 @@ func get_mirror_plane_normal() -> Vector3:
 
 func is_tracking_camera() -> bool:
 	return reflection_camera != null and is_instance_valid(reflection_camera) and _last_source_camera_instance_id != 0 and reflection_camera.current
+
+
+func get_tracked_camera_instance_id() -> int:
+	return _last_source_camera_instance_id
+
+
+func get_reflection_camera() -> Camera3D:
+	return reflection_camera if reflection_camera != null and is_instance_valid(reflection_camera) else null
 
 func is_reflection_active() -> bool:
 	# The mirror is created before the player. Force a first sync when queried so the
