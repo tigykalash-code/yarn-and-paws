@@ -527,7 +527,7 @@ func request_player_sleep(sleeper: Node, bed: Node3D) -> String:
 	var slot_index := sleeping_count
 	var slot_offset := (float(slot_index) - float(maxi(0, active_players.size() - 1)) * 0.5) * 0.62
 	var bed_position := bed.global_position + Vector3(slot_offset, 0.46, 0.04)
-	var exit_position := bed.global_position + Vector3(slot_offset, -0.40, -1.55)
+	var exit_position := bed.global_position + Vector3(slot_offset, 0.04, -1.55)
 	sleeper.call("sleep_in_bed", bed_position, 0.0, exit_position)
 	AudioManager.play_sound("sleep_start", "Effects", -9.0)
 	sleeping_count += 1
@@ -4013,7 +4013,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		if not get_tree().paused and not inventory_open and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 			var target: Object = player.call("get_interaction_target")
 			var target_is_customer := target is Node and (target as Node).is_in_group("customers")
-			if not held_toy_visual_id.is_empty() and not target_is_customer:
+			var target_is_seat_or_bed := target is Node and (target as Node).has_method("interact_by")
+			if not held_toy_visual_id.is_empty() and not target_is_customer and not target_is_seat_or_bed:
 				_show_message(drop_held_toy())
 			else:
 				_show_message(str(player.call("try_interact")))

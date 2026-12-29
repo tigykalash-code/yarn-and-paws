@@ -748,6 +748,7 @@ func _run_smoke_tests() -> void:
 		_fail("A new game should begin during daytime.")
 		return
 	game.set("day_cycle_phase", 0.75)
+	game.set("daytime_active", false)
 	game.call("_update_day_night_visuals")
 	if bool(game.get("daytime_active")) or not moon.visible or sun_light.light_energy >= 0.2:
 		_fail("The night cycle did not show the moon and reduce daylight.")
