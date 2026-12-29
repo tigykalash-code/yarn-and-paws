@@ -44,8 +44,11 @@ func _run_smoke_tests() -> void:
 	if sun == null or cottage_floor == null or cottage_step == null or cottage_sign == null or cottage_table == null:
 		_fail("The sun or the repaired cottage floor, step, name sign, or craft table is missing.")
 		return
-	var floor_shape := cottage_floor.get_node("CollisionShape3D").shape as BoxShape3D
-	var step_shape := cottage_step.get_node("CollisionShape3D").shape as BoxShape3D
+	var floor_shape := _get_body_box_shape(cottage_floor)
+	var step_shape := _get_body_box_shape(cottage_step)
+	if floor_shape == null or step_shape == null:
+		_fail("The cottage floor and porch step must both have physical collision shapes.")
+		return
 	var floor_top := cottage.position.y + cottage_floor.position.y + floor_shape.size.y * 0.5
 	var step_top := cottage.position.y + cottage_step.position.y + step_shape.size.y * 0.5
 	if absf(cottage.position.y - 0.25) > 0.001 or absf(floor_top - step_top) > 0.01 or absf(cottage_sign.rotation.y - PI) > 0.01 or cottage.get_node_or_null("Label3D") != null or absf(cottage_table.position.z - float(bed.position.z)) < 1.0:
@@ -1798,3 +1801,13 @@ func _run_smoke_tests() -> void:
 func _fail(message: String) -> void:
 	push_error("Yarn & Paws smoke test failed: " + message)
 	quit(1)
+
+
+func _get_body_box_shape(body: Node) -> BoxShape3D:
+	if body == null:
+		return null
+	for child in body.get_children():
+		var collision := child as CollisionShape3D
+		if collision != null and collision.shape is BoxShape3D:
+			return collision.shape as BoxShape3D
+	return null
