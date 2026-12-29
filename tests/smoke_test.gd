@@ -367,11 +367,26 @@ func _run_smoke_tests() -> void:
 	if character_editor == null or character_editor.visible:
 		_fail("The character editor panel is missing or should start hidden.")
 		return
-	for option_name in ["CharacterGenderOption", "CharacterFurOption", "CharacterHairOption", "CharacterAccessoryOption"]:
+	for option_name in ["CharacterGenderOption", "CharacterFurOption", "CharacterHairOption", "CharacterAccessoryOption", "CharacterOutfitOption"]:
 		var character_option := game.get_node_or_null("HUD/CharacterEditorPanel/CharacterEditorContent/CharacterControls/" + option_name + "Row/" + option_name) as OptionButton
 		if character_option == null or character_option.item_count < 2:
 			_fail("Character editor option is missing or has too few choices: " + option_name)
 			return
+	var outfit_ids: Array[String] = CHARACTER_APPEARANCE_SCRIPT.get_outfit_ids()
+	if outfit_ids.size() != 4 or CHARACTER_APPEARANCE_SCRIPT.get_outfit_names().size() != 4:
+		_fail("The character editor should offer four clothing styles.")
+		return
+	var outfit_test_root := Node3D.new()
+	root.add_child(outfit_test_root)
+	for outfit_id in outfit_ids:
+		var outfit_model: Node3D = CHARACTER_APPEARANCE_SCRIPT.create_character(outfit_test_root, {"gender":"male","fur_color":0,"hairstyle":"none","accessory":"none","outfit":outfit_id}, "OutfitTest_" + outfit_id)
+		if outfit_id == "none" and outfit_model.get_node_or_null("Outfit") != null:
+			_fail("The default outfit should not add clothing geometry.")
+			return
+		if outfit_id != "none" and outfit_model.get_node_or_null("Outfit") == null:
+			_fail("A selectable clothing style did not create visible clothing geometry: " + outfit_id)
+			return
+	outfit_test_root.queue_free()
 	var avatar := game.get_node_or_null("Player/CharacterAvatar") as Node3D
 	var first_person_camera := game.get_node_or_null("Player/Head/Camera3D") as Camera3D
 	if avatar == null or not avatar.visible or avatar.get_node_or_null("Body") == null or avatar.get_node_or_null("Face") == null:

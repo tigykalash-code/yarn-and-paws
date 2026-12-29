@@ -15,6 +15,8 @@ const HAIR_IDS: Array[String] = ["none", "tuft", "swept", "bun", "curls"]
 const HAIR_NAMES: Array[String] = ["Без причёски", "Пушистая чёлка", "Чёлка набок", "Пучок", "Кудряшки"]
 const ACCESSORY_IDS: Array[String] = ["none", "bow", "glasses", "scarf", "flower"]
 const ACCESSORY_NAMES: Array[String] = ["Без аксессуара", "Бантик", "Очки", "Шарфик", "Цветок"]
+const OUTFIT_IDS: Array[String] = ["none", "sweater", "apron", "overalls"]
+const OUTFIT_NAMES: Array[String] = ["Без одежды", "Свитер", "Фартук", "Комбинезон"]
 
 
 static func get_fur_names() -> Array[String]:
@@ -29,12 +31,21 @@ static func get_accessory_names() -> Array[String]:
 	return ACCESSORY_NAMES.duplicate()
 
 
+static func get_outfit_ids() -> Array[String]:
+	return OUTFIT_IDS.duplicate()
+
+
+static func get_outfit_names() -> Array[String]:
+	return OUTFIT_NAMES.duplicate()
+
+
 static func get_default_appearance() -> Dictionary:
 	return {
 		"gender": "male",
 		"fur_color": 0,
 		"hairstyle": "tuft",
-		"accessory": "none"
+		"accessory": "none",
+		"outfit": "none"
 	}
 
 
@@ -92,9 +103,41 @@ static func create_character(parent: Node3D, appearance: Dictionary, node_name: 
 	_add_tail(root, fur)
 	_add_hairstyle(root, str(appearance.get("hairstyle", "tuft")), fur_dark)
 	_add_accessory(root, str(appearance.get("accessory", "none")))
+	_add_outfit(root, str(appearance.get("outfit", "none")))
 	root.set_script(AVATAR_ANIMATION_SCRIPT)
 	parent.add_child(root)
 	return root
+
+
+static func _add_outfit(parent: Node3D, outfit: String) -> void:
+	if outfit == "none":
+		return
+	var group := Node3D.new()
+	group.name = "Outfit"
+	parent.add_child(group)
+	var fabric := Color(0.34, 0.55, 0.72)
+	var trim := Color(0.92, 0.76, 0.49)
+	match outfit:
+		"sweater":
+			fabric = Color(0.72, 0.36, 0.48)
+			trim = Color(0.94, 0.72, 0.73)
+			_add_ellipsoid(group, "SweaterBody", Vector3(0.0, 0.66, 0.045), Vector3(0.455, 0.405, 0.485), fabric)
+			_add_ellipsoid(group, "SweaterCollar", Vector3(0.0, 1.005, -0.095), Vector3(0.285, 0.105, 0.285), trim)
+			for side in [-1.0, 1.0]:
+				_add_ellipsoid(group, "SweaterCuff_%s" % str(side), Vector3(side * 0.225, 0.31, -0.27), Vector3(0.16, 0.075, 0.18), trim)
+		"apron":
+			fabric = Color(0.36, 0.62, 0.53)
+			trim = Color(0.95, 0.79, 0.53)
+			_add_ellipsoid(group, "ApronBib", Vector3(0.0, 0.78, -0.405), Vector3(0.245, 0.30, 0.055), fabric)
+			_add_ellipsoid(group, "ApronPocket", Vector3(0.0, 0.62, -0.466), Vector3(0.13, 0.09, 0.018), trim)
+			_add_capsule(group, "ApronStrapLeft", Vector3(-0.20, 0.98, -0.31), Vector3(-0.15, 1.16, -0.40), 0.035, trim)
+			_add_capsule(group, "ApronStrapRight", Vector3(0.20, 0.98, -0.31), Vector3(0.15, 1.16, -0.40), 0.035, trim)
+		"overalls":
+			fabric = Color(0.31, 0.48, 0.70)
+			_add_ellipsoid(group, "OverallsBody", Vector3(0.0, 0.64, -0.015), Vector3(0.455, 0.39, 0.475), fabric)
+			_add_ellipsoid(group, "OverallsBib", Vector3(0.0, 0.92, -0.395), Vector3(0.235, 0.20, 0.055), fabric.lightened(0.12))
+			_add_ellipsoid(group, "OverallsButtonLeft", Vector3(-0.15, 1.08, -0.445), Vector3(0.035, 0.035, 0.02), trim)
+			_add_ellipsoid(group, "OverallsButtonRight", Vector3(0.15, 1.08, -0.445), Vector3(0.035, 0.035, 0.02), trim)
 
 
 static func _make_material(color: Color) -> StandardMaterial3D:
