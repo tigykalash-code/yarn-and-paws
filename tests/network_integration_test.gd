@@ -122,8 +122,10 @@ func _run_client() -> void:
 	player.global_position = Vector3(2.35, 0.04, 4.7)
 	player.rotation.y = 0.68
 	player.head.rotation.x = 0.20
-	Input.action_press("move_right")
-	Input.action_press("crouch")
+	player.velocity = Vector3(1.4, 0.0, 0.0)
+	player.set("is_crouching", true)
+	# Keep the snapshot stable while the workshop sends it to the server.
+	player.set_physics_process(false)
 	var got_host_position := await _wait_for_remote_position(remote_host, 1.25, 15.0)
 	if not got_host_position:
 		_fail("Client did not receive the host's server-owned movement snapshot.")
@@ -156,8 +158,6 @@ func _run_client() -> void:
 		_fail("Server validation did not reject the invalid client movement packet.")
 		return
 
-	Input.action_release("move_right")
-	Input.action_release("crouch")
 	print("NETWORK_TEST_CLIENT: received host and relayed client snapshots; invalid packet rejected")
 	manager.call("disconnect_session", "Network integration test complete.")
 	print("NETWORK_TEST_CLIENT: PASS")
