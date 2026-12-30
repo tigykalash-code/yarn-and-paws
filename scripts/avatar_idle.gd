@@ -78,9 +78,14 @@ func _process(delta: float) -> void:
 			_action_name = ""
 			_action_elapsed = 0.0
 	var movement_speed := 0.0
+	var is_grounded := bool(get_meta("network_is_grounded", true))
 	var actor := get_parent() as CharacterBody3D
 	if actor != null:
 		movement_speed = Vector2(actor.velocity.x, actor.velocity.z).length()
+		is_grounded = actor.is_on_floor()
+	else:
+		# Remote multiplayer avatars receive their owner's horizontal movement speed.
+		movement_speed = maxf(0.0, float(get_meta("network_move_speed", 0.0)))
 
 	var movement_weight := clampf(movement_speed / 4.4, 0.0, 1.0)
 	var running_weight := clampf((movement_speed - 4.8) / 1.8, 0.0, 1.0)
@@ -145,7 +150,8 @@ func _process(delta: float) -> void:
 		var idle_bob := sin(_elapsed * 1.65) * 0.012 * (1.0 - movement_weight)
 		var walk_bob := absf(sin(step_phase * 2.0)) * 0.025 * movement_weight
 		_body.position = _body_home + Vector3(0.0, idle_bob + walk_bob - 0.06 * _crafting_pose_weight, 0.0)
-		_body.rotation = _body_home_rotation + Vector3(-deg_to_rad(3.5) * _crafting_pose_weight, 0.0, sin(step_phase) * deg_to_rad(2.0) * movement_weight)
+		var airborne_tilt := -deg_to_rad(5.0) if not is_grounded else 0.0
+		_body.rotation = _body_home_rotation + Vector3(-deg_to_rad(3.5) * _crafting_pose_weight + airborne_tilt, 0.0, sin(step_phase) * deg_to_rad(2.0) * movement_weight)
 
 	if _tail != null and is_instance_valid(_tail):
 		_tail.rotation = _tail_home_rotation

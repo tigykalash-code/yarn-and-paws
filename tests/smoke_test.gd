@@ -67,7 +67,7 @@ func _run_smoke_tests() -> void:
 		return
 	var remote_test := remote_scene.instantiate() as Node3D
 	remote_test.call("configure", {
-		"peer_id": 1,
+		"peer_id": 2,
 		"appearance": CHARACTER_APPEARANCE_SCRIPT.get_default_appearance(),
 		"position": Vector3(2.0, 0.04, 3.0),
 		"yaw": 0.35
@@ -76,8 +76,43 @@ func _run_smoke_tests() -> void:
 	await process_frame
 	var remote_sync := remote_test.get_node_or_null("MultiplayerSynchronizer") as MultiplayerSynchronizer
 	var remote_config: SceneReplicationConfig = remote_sync.replication_config if remote_sync != null else null
-	if remote_test.name != "RemotePlayer_1" or remote_test.get_node_or_null("Avatar/CharacterAvatar") == null or remote_sync == null or remote_config == null or not remote_config.has_property(NodePath(".:position")) or not remote_config.has_property(NodePath(".:rotation")):
-		_fail("The remote player avatar or its position/rotation replication configuration is incomplete.")
+	var required_remote_properties: Array[NodePath] = [
+		NodePath(".:network_position"),
+		NodePath(".:network_yaw"),
+		NodePath(".:network_head_pitch"),
+		NodePath(".:network_move_speed"),
+		NodePath(".:network_is_crouching"),
+		NodePath(".:network_is_seated"),
+		NodePath(".:network_is_sleeping"),
+		NodePath(".:network_is_grounded")
+	]
+	var has_all_remote_properties := remote_config != null
+	if remote_config != null:
+		for property_path in required_remote_properties:
+			if not remote_config.has_property(property_path):
+				has_all_remote_properties = false
+	if remote_test.name != "RemotePlayer_2" or remote_test.get_node_or_null("Avatar/CharacterAvatar") == null or remote_sync == null or not has_all_remote_properties:
+		_fail("The remote player avatar is missing one or more movement-state replication properties.")
+		return
+
+	# Simulate received network snapshots and ensure the remote avatar smooths
+	# movement while applying head direction, gait speed, and the sitting pose.
+	remote_test.set("network_position", Vector3(3.0, 0.04, 3.0))
+	remote_test.set("network_yaw", 0.70)
+	remote_test.set("network_head_pitch", 0.20)
+	remote_test.set("network_move_speed", 4.8)
+	remote_test.set("network_is_crouching", true)
+	remote_test.set("network_is_seated", true)
+	remote_test.set("network_is_sleeping", false)
+	remote_test.set("network_is_grounded", true)
+	remote_test.call("_process", 0.05)
+	var remote_avatar := remote_test.get_node("Avatar/CharacterAvatar") as Node3D
+	var remote_head := remote_avatar.get_node("Body/Head") as Node3D
+	if remote_test.position.x <= 2.0 or remote_test.position.x >= 3.0 or remote_test.rotation.y <= 0.35 or remote_test.rotation.y >= 0.70:
+		_fail("Remote movement and turning are not smoothly interpolated toward received snapshots.")
+		return
+	if not is_equal_approx(float(remote_avatar.get_meta("network_move_speed", -1.0)), 4.8) or remote_avatar.position.y >= 0.0 or not bool(remote_avatar.call("is_crafting_pose_enabled")) or absf(remote_head.rotation.x - 0.084) > 0.01:
+		_fail("Remote gait speed, crouch, seated pose, or head pitch was not applied to the character model.")
 		return
 	remote_test.queue_free()
 	await process_frame

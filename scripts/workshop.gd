@@ -2424,7 +2424,13 @@ func _spawn_network_player(peer_id: int, profile: Dictionary, spawn_position: Ve
 		"peer_id": peer_id,
 		"appearance": profile.duplicate(true),
 		"position": spawn_position,
-		"yaw": spawn_yaw
+		"yaw": spawn_yaw,
+		"head_pitch": 0.0,
+		"move_speed": 0.0,
+		"is_crouching": false,
+		"is_seated": false,
+		"is_sleeping": false,
+		"is_grounded": true
 	}
 	network_player_spawner.spawn(spawn_data)
 
@@ -2482,8 +2488,16 @@ func _sync_local_network_avatar() -> void:
 	var local_proxy := network_players_root.get_node_or_null("RemotePlayer_%d" % NetworkManager.get_local_peer_id()) as Node3D
 	if local_proxy == null or not local_proxy.is_multiplayer_authority():
 		return
-	local_proxy.position = player.position
-	local_proxy.rotation = player.rotation
+
+	# The local player's proxy is the authoritative source of movement state.
+	local_proxy.set("network_position", player.position)
+	local_proxy.set("network_yaw", player.rotation.y)
+	local_proxy.set("network_head_pitch", player.head.rotation.x)
+	local_proxy.set("network_move_speed", Vector2(player.velocity.x, player.velocity.z).length())
+	local_proxy.set("network_is_crouching", player.is_crouching)
+	local_proxy.set("network_is_seated", player.is_seated)
+	local_proxy.set("network_is_sleeping", player.is_sleeping)
+	local_proxy.set("network_is_grounded", player.is_on_floor())
 
 
 func _build_hud() -> void:

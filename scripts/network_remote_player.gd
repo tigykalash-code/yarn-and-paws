@@ -2,19 +2,41 @@ extends Node3D
 
 const CHARACTER_APPEARANCE_SCRIPT: Script = preload("res://scripts/character_appearance.gd")
 
+const REMOTE_INTERPOLATION_SPEED: float = 15.0
+const TELEPORT_SNAP_DISTANCE: float = 6.0
+
 var network_peer_id: int = 1
 var player_profile: Dictionary = {}
+var network_position: Vector3 = Vector3.ZERO
+var network_yaw: float = 0.0
+var network_head_pitch: float = 0.0
+var network_move_speed: float = 0.0
+var network_is_crouching: bool = false
+var network_is_seated: bool = false
+var network_is_sleeping: bool = false
+var network_is_grounded: bool = true
 var avatar_root: Node3D
 var name_tag: Label3D
+var _applied_crafting_pose: bool = false
 
 
 func configure(data: Dictionary) -> void:
 	network_peer_id = maxi(1, int(data.get("peer_id", 1)))
 	player_profile = _sanitize_profile(data.get("appearance", {}))
+
 	var spawn_position: Variant = data.get("position", Vector3.ZERO)
 	if spawn_position is Vector3:
+		network_position = spawn_position
 		position = spawn_position
-	rotation.y = float(data.get("yaw", 0.0))
+	network_yaw = float(data.get("yaw", 0.0))
+	rotation.y = network_yaw
+	network_head_pitch = clampf(float(data.get("head_pitch", 0.0)), deg_to_rad(-86.0), deg_to_rad(86.0))
+	network_move_speed = clampf(float(data.get("move_speed", 0.0)), 0.0, 12.0)
+	network_is_crouching = bool(data.get("is_crouching", false))
+	network_is_seated = bool(data.get("is_seated", false))
+	network_is_sleeping = bool(data.get("is_sleeping", false))
+	network_is_grounded = bool(data.get("is_grounded", true))
+
 	name = "RemotePlayer_%d" % network_peer_id
 	set_multiplayer_authority(network_peer_id, true)
 	_setup_synchronizer()
@@ -22,13 +44,29 @@ func configure(data: Dictionary) -> void:
 
 
 func _ready() -> void:
-	# The local player's network proxy exists for other peers but stays hidden locally.
 	visible = network_peer_id != multiplayer.get_unique_id()
+	_apply_avatar_state()
+
+
+func _process(delta: float) -> void:
+	# The owner writes replicated target values. Other peers interpolate the
+	# received snapshots to keep movement smooth between network updates.
+	if not is_multiplayer_authority():
+		var distance_to_target := position.distance_to(network_position)
+		if distance_to_target > TELEPORT_SNAP_DISTANCE:
+			position = network_position
+		else:
+			var blend := 1.0 - exp(-REMOTE_INTERPOLATION_SPEED * delta)
+			position = position.lerp(network_position, blend)
+		rotation.y = lerp_angle(rotation.y, network_yaw, 1.0 - exp(-REMOTE_INTERPOLATION_SPEED * delta))
+
+	_apply_avatar_state()
 
 
 func set_player_profile(profile: Dictionary) -> void:
 	player_profile = _sanitize_profile(profile)
 	_rebuild_avatar()
+	_apply_avatar_state()
 
 
 func _setup_synchronizer() -> void:
@@ -37,8 +75,19 @@ func _setup_synchronizer() -> void:
 		return
 	synchronizer.root_path = NodePath("..")
 	synchronizer.replication_interval = 0.05
+
 	var config := SceneReplicationConfig.new()
-	for property_path in [NodePath(".:position"), NodePath(".:rotation")]:
+	var replicated_properties: Array[NodePath] = [
+		NodePath(".:network_position"),
+		NodePath(".:network_yaw"),
+		NodePath(".:network_head_pitch"),
+		NodePath(".:network_move_speed"),
+		NodePath(".:network_is_crouching"),
+		NodePath(".:network_is_seated"),
+		NodePath(".:network_is_sleeping"),
+		NodePath(".:network_is_grounded")
+	]
+	for property_path in replicated_properties:
 		config.add_property(property_path)
 		config.property_set_replication_mode(property_path, SceneReplicationConfig.REPLICATION_MODE_ALWAYS)
 		config.property_set_spawn(property_path, true)
@@ -48,10 +97,12 @@ func _setup_synchronizer() -> void:
 func _rebuild_avatar() -> void:
 	if avatar_root != null and is_instance_valid(avatar_root):
 		avatar_root.queue_free()
+
 	var avatar_holder := Node3D.new()
 	avatar_holder.name = "Avatar"
 	add_child(avatar_holder)
 	avatar_root = CHARACTER_APPEARANCE_SCRIPT.create_character(avatar_holder, player_profile, "CharacterAvatar")
+	_applied_crafting_pose = false
 	_set_avatar_layers(avatar_root, 3)
 
 	if name_tag != null and is_instance_valid(name_tag):
@@ -66,6 +117,27 @@ func _rebuild_avatar() -> void:
 	name_tag.outline_modulate = Color(0.18, 0.13, 0.12)
 	name_tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	add_child(name_tag)
+
+
+func _apply_avatar_state() -> void:
+	if avatar_root == null or not is_instance_valid(avatar_root):
+		return
+
+	# avatar_idle.gd reads this speed to animate the legs, paws, and body sway.
+	avatar_root.set_meta("network_move_speed", network_move_speed)
+	avatar_root.set_meta("network_is_grounded", network_is_grounded)
+	avatar_root.set_meta("network_is_sleeping", network_is_sleeping)
+	avatar_root.position.y = -0.12 if network_is_crouching else 0.0
+
+	# Toggle the crafting/sitting pose only when the state changes, so its
+	# built-in animation timer is not reset on every rendered frame.
+	if avatar_root.has_method("set_crafting_pose") and _applied_crafting_pose != network_is_seated:
+		avatar_root.call("set_crafting_pose", network_is_seated)
+		_applied_crafting_pose = network_is_seated
+
+	var head_mesh := avatar_root.get_node_or_null("Body/Head") as Node3D
+	if head_mesh != null:
+		head_mesh.rotation.x = network_head_pitch * 0.42
 
 
 func _set_avatar_layers(node: Node, layer_mask: int) -> void:
