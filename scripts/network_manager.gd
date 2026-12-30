@@ -108,6 +108,26 @@ func get_connected_peer_count() -> int:
 	return multiplayer.get_peers().size() + 1
 
 
+func get_connected_peer_ids() -> Array[int]:
+	var peer_ids: Array[int] = [get_local_peer_id()]
+	if is_session_active():
+		for peer_id in multiplayer.get_peers():
+			if not peer_ids.has(int(peer_id)):
+				peer_ids.append(int(peer_id))
+	peer_ids.sort()
+	return peer_ids
+
+
+func get_local_ipv4_addresses() -> PackedStringArray:
+	var addresses := PackedStringArray()
+	for candidate in IP.get_local_addresses():
+		var address := str(candidate)
+		if address.contains(".") and not address.begins_with("127.") and not address.begins_with("169.254."):
+			if not addresses.has(address):
+				addresses.append(address)
+	return addresses
+
+
 func get_session_state_name() -> String:
 	match session_state:
 		SessionState.HOSTING:
@@ -183,15 +203,13 @@ func _sanitize_profile(profile: Dictionary) -> Dictionary:
 
 
 func _on_peer_connected(peer_id: int) -> void:
-	if is_host():
-		peer_joined.emit(peer_id)
-		status_changed.emit(session_state, "Игрок подключился. Игроков: %d/%d." % [get_connected_peer_count(), MAX_TOTAL_PLAYERS])
+	peer_joined.emit(peer_id)
+	status_changed.emit(session_state, "Игрок подключился. Игроков: %d/%d." % [get_connected_peer_count(), MAX_TOTAL_PLAYERS])
 
 
 func _on_peer_disconnected(peer_id: int) -> void:
-	if is_host():
-		peer_left.emit(peer_id)
-		status_changed.emit(session_state, "Игрок вышел. Игроков: %d/%d." % [get_connected_peer_count(), MAX_TOTAL_PLAYERS])
+	peer_left.emit(peer_id)
+	status_changed.emit(session_state, "Игрок вышел. Игроков: %d/%d." % [get_connected_peer_count(), MAX_TOTAL_PLAYERS])
 
 
 func _on_connected_to_server() -> void:

@@ -132,6 +132,16 @@ const WORKSHOP_UPGRADE_COSTS: Array[int] = [96, 168, 275, 437]
 const WORKSHOP_UPGRADE_REPUTATION_COSTS: Array[int] = [6, 11, 18, 27]
 var main_menu_panel: Control
 var continue_button: Button
+var multiplayer_panel: PanelContainer
+var multiplayer_status_label: Label
+var multiplayer_players_label: Label
+var multiplayer_address_hint_label: Label
+var multiplayer_address_input: LineEdit
+var multiplayer_host_button: Button
+var multiplayer_join_button: Button
+var multiplayer_enter_button: Button
+var multiplayer_disconnect_button: Button
+var multiplayer_last_status: String = "Одиночная игра."
 var menu_notice_label: Label
 var economy_label: Label
 var active_customer: StaticBody3D
@@ -2381,6 +2391,14 @@ func _setup_network_player_replication() -> void:
 		NetworkManager.peer_left.connect(_on_network_peer_left)
 	if not NetworkManager.player_profile_updated.is_connected(_on_network_player_profile_updated):
 		NetworkManager.player_profile_updated.connect(_on_network_player_profile_updated)
+	if not NetworkManager.status_changed.is_connected(_on_network_status_changed):
+		NetworkManager.status_changed.connect(_on_network_status_changed)
+	if not NetworkManager.connection_error.is_connected(_on_network_connection_error):
+		NetworkManager.connection_error.connect(_on_network_connection_error)
+	if not network_players_root.child_entered_tree.is_connected(_on_network_player_node_changed):
+		network_players_root.child_entered_tree.connect(_on_network_player_node_changed)
+	if not network_players_root.child_exiting_tree.is_connected(_on_network_player_node_changed):
+		network_players_root.child_exiting_tree.connect(_on_network_player_node_changed)
 
 
 func _create_network_player(data: Variant) -> Node:
@@ -2412,8 +2430,10 @@ func _spawn_network_player(peer_id: int, profile: Dictionary, spawn_position: Ve
 
 
 func _on_network_session_started(role: String) -> void:
+	_refresh_multiplayer_lobby()
 	if role == "host" and NetworkManager.is_host() and player != null:
 		var local_id := NetworkManager.get_local_peer_id()
+		player.call("configure_network_identity", local_id, true)
 		_spawn_network_player(local_id, NetworkManager.get_local_profile(), player.global_position, player.rotation.y)
 	elif role == "client" and player != null:
 		player.call("configure_network_identity", NetworkManager.get_local_peer_id(), true)
@@ -2421,6 +2441,7 @@ func _on_network_session_started(role: String) -> void:
 
 func _on_network_session_ended(_reason: String) -> void:
 	network_player_profiles.clear()
+	_refresh_multiplayer_lobby()
 	if network_players_root == null:
 		return
 	for remote_player in network_players_root.get_children():
@@ -2428,6 +2449,7 @@ func _on_network_session_ended(_reason: String) -> void:
 
 
 func _on_network_peer_joined(peer_id: int) -> void:
+	_refresh_multiplayer_lobby()
 	if not NetworkManager.is_host() or player == null:
 		return
 	var spawn_offset := Vector3(float(peer_id - 1) * 0.95, 0.0, 0.0)
@@ -2436,6 +2458,7 @@ func _on_network_peer_joined(peer_id: int) -> void:
 
 func _on_network_peer_left(peer_id: int) -> void:
 	network_player_profiles.erase(peer_id)
+	_refresh_multiplayer_lobby()
 	if not NetworkManager.is_host() or network_players_root == null:
 		return
 	var remote_player := network_players_root.get_node_or_null("RemotePlayer_%d" % peer_id)
@@ -2445,6 +2468,7 @@ func _on_network_peer_left(peer_id: int) -> void:
 
 func _on_network_player_profile_updated(peer_id: int, profile: Dictionary) -> void:
 	network_player_profiles[peer_id] = profile.duplicate(true)
+	_refresh_multiplayer_lobby()
 	if network_players_root == null:
 		return
 	var remote_player := network_players_root.get_node_or_null("RemotePlayer_%d" % peer_id)
@@ -2966,6 +2990,7 @@ func _build_hud() -> void:
 		_continue_game,
 		FileAccess.file_exists(SAVE_PATH)
 	)
+	_add_menu_button(menu_box, "МУЛЬТИПЛЕЕР", _open_multiplayer_lobby)
 	_add_menu_button(menu_box, "НАСТРОЙКИ", _open_settings.bind("menu"))
 	_add_menu_button(menu_box, "ПЕРСОНАЖ", _open_character_editor_from_menu)
 	_add_menu_button(menu_box, "ВЫХОД", func() -> void: get_tree().quit())
@@ -2982,6 +3007,255 @@ func _build_hud() -> void:
 	_build_character_editor(canvas)
 	_build_settings_panel(canvas)
 	_connect_ui_sound_hooks(canvas)
+	_build_multiplayer_lobby()
+
+
+
+
+func _build_multiplayer_lobby() -> void:
+	multiplayer_panel = PanelContainer.new()
+	multiplayer_panel.name = "MultiplayerPanel"
+	multiplayer_panel.set_anchors_preset(Control.PRESET_CENTER)
+	multiplayer_panel.offset_left = -300
+	multiplayer_panel.offset_top = -380
+	multiplayer_panel.offset_right = 300
+	multiplayer_panel.offset_bottom = 380
+	multiplayer_panel.custom_minimum_size = Vector2(600, 760)
+	multiplayer_panel.add_theme_stylebox_override("panel", _make_menu_card_style())
+	multiplayer_panel.visible = false
+	multiplayer_panel.process_mode = Node.PROCESS_MODE_ALWAYS
+	main_menu_panel.add_child(multiplayer_panel)
+
+	var content := VBoxContainer.new()
+	content.name = "MultiplayerContent"
+	content.add_theme_constant_override("separation", 9)
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	multiplayer_panel.add_child(content)
+
+	var title := Label.new()
+	title.name = "MultiplayerTitle"
+	title.text = "СОВМЕСТНАЯ МАСТЕРСКАЯ"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 30)
+	title.add_theme_color_override("font_color", Color(1.0, 0.85, 0.62))
+	content.add_child(title)
+
+	var subtitle := Label.new()
+	subtitle.text = "До 4 игроков • порт 2456"
+	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	subtitle.add_theme_font_size_override("font_size", 15)
+	subtitle.add_theme_color_override("font_color", Color(1.0, 0.91, 0.79))
+	content.add_child(subtitle)
+
+	multiplayer_status_label = Label.new()
+	multiplayer_status_label.name = "RoomStatus"
+	multiplayer_status_label.text = "Одиночная игра. Создай комнату или введи адрес друга."
+	multiplayer_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	multiplayer_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	multiplayer_status_label.custom_minimum_size.y = 44
+	multiplayer_status_label.add_theme_font_size_override("font_size", 15)
+	multiplayer_status_label.add_theme_color_override("font_color", Color(1.0, 0.84, 0.66))
+	content.add_child(multiplayer_status_label)
+
+	multiplayer_host_button = Button.new()
+	multiplayer_host_button.name = "HostRoomButton"
+	multiplayer_host_button.text = "СОЗДАТЬ КОМНАТУ"
+	multiplayer_host_button.custom_minimum_size = Vector2(480, 46)
+	multiplayer_host_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	multiplayer_host_button.pressed.connect(_on_multiplayer_host_pressed)
+	_style_lobby_button(multiplayer_host_button)
+	content.add_child(multiplayer_host_button)
+
+	var address_label := Label.new()
+	address_label.text = "Адрес комнаты друга"
+	address_label.add_theme_font_size_override("font_size", 15)
+	address_label.add_theme_color_override("font_color", Color(1.0, 0.91, 0.79))
+	content.add_child(address_label)
+
+	multiplayer_address_input = LineEdit.new()
+	multiplayer_address_input.name = "RoomAddressInput"
+	multiplayer_address_input.placeholder_text = "Например, 192.168.1.25"
+	multiplayer_address_input.custom_minimum_size = Vector2(480, 42)
+	multiplayer_address_input.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	multiplayer_address_input.clear_button_enabled = true
+	multiplayer_address_input.max_length = 128
+	content.add_child(multiplayer_address_input)
+
+	multiplayer_join_button = Button.new()
+	multiplayer_join_button.name = "JoinRoomButton"
+	multiplayer_join_button.text = "ПОДКЛЮЧИТЬСЯ"
+	multiplayer_join_button.custom_minimum_size = Vector2(480, 46)
+	multiplayer_join_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	multiplayer_join_button.pressed.connect(_on_multiplayer_join_pressed)
+	_style_lobby_button(multiplayer_join_button)
+	content.add_child(multiplayer_join_button)
+
+	multiplayer_address_hint_label = Label.new()
+	multiplayer_address_hint_label.name = "RoomAddressHint"
+	multiplayer_address_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	multiplayer_address_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	multiplayer_address_hint_label.custom_minimum_size.y = 40
+	multiplayer_address_hint_label.add_theme_font_size_override("font_size", 12)
+	multiplayer_address_hint_label.add_theme_color_override("font_color", Color(0.90, 0.82, 0.73))
+	content.add_child(multiplayer_address_hint_label)
+
+	var players_title := Label.new()
+	players_title.text = "ИГРОКИ В КОМНАТЕ"
+	players_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	players_title.add_theme_font_size_override("font_size", 20)
+	players_title.add_theme_color_override("font_color", Color(1.0, 0.85, 0.62))
+	content.add_child(players_title)
+
+	multiplayer_players_label = Label.new()
+	multiplayer_players_label.name = "RoomPlayers"
+	multiplayer_players_label.custom_minimum_size = Vector2(480, 66)
+	multiplayer_players_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	multiplayer_players_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	multiplayer_players_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	multiplayer_players_label.add_theme_font_size_override("font_size", 16)
+	multiplayer_players_label.add_theme_color_override("font_color", Color(1.0, 0.94, 0.84))
+	content.add_child(multiplayer_players_label)
+
+	multiplayer_enter_button = Button.new()
+	multiplayer_enter_button.name = "EnterWorkshopButton"
+	multiplayer_enter_button.text = "ВОЙТИ В МАСТЕРСКУЮ"
+	multiplayer_enter_button.custom_minimum_size = Vector2(480, 48)
+	multiplayer_enter_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	multiplayer_enter_button.pressed.connect(_on_multiplayer_enter_pressed)
+	_style_lobby_button(multiplayer_enter_button)
+	content.add_child(multiplayer_enter_button)
+
+	multiplayer_disconnect_button = Button.new()
+	multiplayer_disconnect_button.name = "DisconnectRoomButton"
+	multiplayer_disconnect_button.text = "ОТКЛЮЧИТЬСЯ"
+	multiplayer_disconnect_button.custom_minimum_size = Vector2(480, 40)
+	multiplayer_disconnect_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	multiplayer_disconnect_button.pressed.connect(_on_multiplayer_disconnect_pressed)
+	_style_lobby_button(multiplayer_disconnect_button)
+	content.add_child(multiplayer_disconnect_button)
+
+	var back_button := Button.new()
+	back_button.name = "BackToMainMenuButton"
+	back_button.text = "НАЗАД"
+	back_button.custom_minimum_size = Vector2(300, 38)
+	back_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	back_button.pressed.connect(_close_multiplayer_lobby)
+	_style_lobby_button(back_button)
+	content.add_child(back_button)
+	_refresh_multiplayer_lobby()
+
+
+func _style_lobby_button(button: Button) -> void:
+	button.focus_mode = Control.FOCUS_NONE
+	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	button.add_theme_font_size_override("font_size", 17)
+	button.add_theme_color_override("font_color", Color(1.0, 0.94, 0.84))
+	button.add_theme_color_override("font_hover_color", Color(1.0, 0.78, 0.47))
+	button.add_theme_stylebox_override("normal", _make_menu_button_style(Color(0.31, 0.20, 0.20, 0.96), Color(0.78, 0.56, 0.39)))
+	button.add_theme_stylebox_override("hover", _make_menu_button_style(Color(0.47, 0.27, 0.22, 0.99), Color(1.0, 0.80, 0.48)))
+	button.add_theme_stylebox_override("pressed", _make_menu_button_style(Color(0.19, 0.13, 0.16, 0.99), Color(0.95, 0.68, 0.40)))
+
+
+func _open_multiplayer_lobby() -> void:
+	var menu_card := main_menu_panel.get_node_or_null("MenuCard") as Control
+	if menu_card != null:
+		menu_card.visible = false
+	multiplayer_panel.visible = true
+	_refresh_multiplayer_lobby()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func _close_multiplayer_lobby() -> void:
+	if multiplayer_panel != null:
+		multiplayer_panel.visible = false
+	var menu_card := main_menu_panel.get_node_or_null("MenuCard") as Control
+	if menu_card != null:
+		menu_card.visible = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func _on_multiplayer_host_pressed() -> void:
+	var error := NetworkManager.host_game()
+	if error != OK:
+		multiplayer_last_status = "Не удалось создать комнату (код %d)." % error
+	_refresh_multiplayer_lobby()
+
+
+func _on_multiplayer_join_pressed() -> void:
+	var address := multiplayer_address_input.text.strip_edges()
+	if address.is_empty():
+		multiplayer_last_status = "Сначала введи IP-адрес комнаты."
+		_refresh_multiplayer_lobby()
+		return
+	var error := NetworkManager.join_game(address)
+	if error != OK:
+		multiplayer_last_status = "Не удалось начать подключение (код %d)." % error
+	_refresh_multiplayer_lobby()
+
+
+func _on_multiplayer_enter_pressed() -> void:
+	if not NetworkManager.is_session_active():
+		multiplayer_last_status = "Сначала создай комнату или подключись к ней."
+		_refresh_multiplayer_lobby()
+		return
+	_enter_game()
+
+
+func _on_multiplayer_disconnect_pressed() -> void:
+	NetworkManager.disconnect_session("Ты отключился от комнаты.")
+	_refresh_multiplayer_lobby()
+
+
+func _on_network_status_changed(_state: int, message: String) -> void:
+	multiplayer_last_status = message
+	_refresh_multiplayer_lobby()
+
+
+func _on_network_connection_error(message: String) -> void:
+	multiplayer_last_status = message
+	_refresh_multiplayer_lobby()
+
+
+func _on_network_player_node_changed(_node: Node) -> void:
+	_refresh_multiplayer_lobby()
+
+
+func _refresh_multiplayer_lobby() -> void:
+	if multiplayer_panel == null or multiplayer_status_label == null or multiplayer_players_label == null:
+		return
+	multiplayer_status_label.text = multiplayer_last_status
+	multiplayer_host_button.disabled = NetworkManager.session_state != NetworkManager.SessionState.OFFLINE
+	multiplayer_join_button.disabled = NetworkManager.session_state != NetworkManager.SessionState.OFFLINE
+	multiplayer_address_input.editable = NetworkManager.session_state == NetworkManager.SessionState.OFFLINE
+	multiplayer_enter_button.disabled = not NetworkManager.is_session_active()
+	multiplayer_disconnect_button.disabled = NetworkManager.session_state == NetworkManager.SessionState.OFFLINE
+	multiplayer_disconnect_button.visible = NetworkManager.session_state != NetworkManager.SessionState.OFFLINE
+
+	var peer_ids: Array[int] = [NetworkManager.get_local_peer_id()]
+	if network_players_root != null:
+		for remote_node in network_players_root.get_children():
+			var remote_id := int(remote_node.get("network_peer_id"))
+			if not peer_ids.has(remote_id):
+				peer_ids.append(remote_id)
+	peer_ids.sort()
+	multiplayer_players_label.text = "Игроки: %d/%d\n" % [maxi(NetworkManager.get_connected_peer_count(), peer_ids.size()), NetworkManager.MAX_TOTAL_PLAYERS]
+	for peer_id in peer_ids:
+		var role := "Хост" if peer_id == 1 else "Участник"
+		var local_suffix := " — это ты" if peer_id == NetworkManager.get_local_peer_id() else ""
+		multiplayer_players_label.text += "• Игрок %d — %s%s\n" % [peer_id, role, local_suffix]
+
+	if NetworkManager.is_host():
+		var addresses: PackedStringArray = NetworkManager.get_local_ipv4_addresses()
+		if addresses.is_empty():
+			multiplayer_address_hint_label.text = "Комната открыта на порту %d. Узнай локальный IP компьютера-хоста." % NetworkManager.DEFAULT_PORT
+		else:
+			multiplayer_address_hint_label.text = "Адрес для устройств в одной сети:\n%s:%d" % [", ".join(addresses), NetworkManager.DEFAULT_PORT]
+	elif NetworkManager.is_client():
+		multiplayer_address_hint_label.text = "Ты подключён к комнате. Игроки будут отображаться здесь."
+	elif NetworkManager.session_state == NetworkManager.SessionState.CONNECTING:
+		multiplayer_address_hint_label.text = "Ожидаем ответ от хоста..."
+	else:
+		multiplayer_address_hint_label.text = "В этой версии подключение работает через локальную сеть. Для игры через интернет позже добавим ретранслятор соединения."
 
 
 func _build_character_editor(canvas: CanvasLayer) -> void:
@@ -6373,6 +6647,8 @@ func _show_main_menu() -> void:
 	if player != null:
 		player.process_mode = Node.PROCESS_MODE_PAUSABLE
 	main_menu_panel.visible = true
+	if multiplayer_panel != null:
+		multiplayer_panel.visible = false
 	if character_editor_panel != null:
 		character_editor_panel.visible = false
 	character_editor_open = false
