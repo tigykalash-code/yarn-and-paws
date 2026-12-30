@@ -9,6 +9,9 @@ signal peer_joined(peer_id: int)
 signal peer_left(peer_id: int)
 signal player_profile_updated(peer_id: int, profile: Dictionary)
 signal player_motion_received(peer_id: int, state: Dictionary)
+signal yarn_pile_ball_collected(peer_id: int, ball_id: int, yarn_color: Color)
+signal yarn_pile_state_received(collected_ids: Array)
+signal yarn_pile_pickup_rejected(peer_id: int, ball_id: int, reason: String)
 signal connection_error(message: String)
 
 enum SessionState {
@@ -28,6 +31,7 @@ var _local_profile: Dictionary = CHARACTER_APPEARANCE_SCRIPT.get_default_appeara
 var _last_motion_received_msec: Dictionary = {}
 var _last_authoritative_positions: Dictionary = {}
 var _last_authoritative_msec: Dictionary = {}
+var _collected_yarn_pile_ids: Dictionary = {}
 
 
 func _ready() -> void:
@@ -83,6 +87,7 @@ func join_game(address: String, port: int = DEFAULT_PORT) -> int:
 func disconnect_session(reason: String = "Ты покинул комнату.") -> void:
 	if session_state == SessionState.OFFLINE:
 		return
+	_collected_yarn_pile_ids.clear()
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	_enet_peer = null
 	session_state = SessionState.OFFLINE
@@ -160,6 +165,101 @@ func submit_local_motion(state: Dictionary) -> void:
 	if session_state != SessionState.CLIENT:
 		return
 	_submit_motion_to_host.rpc_id(1, state)
+
+
+func request_yarn_pile_collection(ball_id: int) -> String:
+	if not is_session_active():
+		return "Сетевая комната не активна."
+	if ball_id < 0:
+		return "Не удалось определить моток."
+	if is_host():
+		return "Моток подобран!" if _server_try_collect_yarn_pile_ball(get_local_peer_id(), ball_id) else "Не удалось подобрать этот моток."
+	if is_client():
+		_submit_yarn_pile_collection.rpc_id(1, ball_id)
+		return "Запрос на подбор отправлен хосту."
+	return "Сейчас нельзя подобрать пряжу."
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _submit_yarn_pile_collection(ball_id: int) -> void:
+	if not is_host():
+		return
+	var sender_id := multiplayer.get_remote_sender_id()
+	_server_try_collect_yarn_pile_ball(sender_id, ball_id)
+
+
+func _server_try_collect_yarn_pile_ball(peer_id: int, ball_id: int) -> bool:
+	if not is_host() or ball_id < 0:
+		return false
+	if peer_id != 1 and not multiplayer.get_peers().has(peer_id):
+		return false
+	var pile := get_tree().get_first_node_in_group("yarn_pile_surface")
+	if pile == null or not pile.has_method("is_ball_available") or not pile.has_method("get_ball_global_position") or not pile.has_method("get_ball_color"):
+		return false
+	if not bool(pile.call("is_ball_available", ball_id)):
+		_reject_yarn_pile_pickup(peer_id, ball_id, "Этот моток уже подобрал другой игрок.")
+		return false
+
+	var player_position := Vector3.ZERO
+	if peer_id == 1:
+		var local_player := get_tree().get_first_node_in_group("player") as Node3D
+		if local_player == null:
+			return false
+		player_position = local_player.global_position
+	else:
+		var last_position: Variant = _last_authoritative_positions.get(peer_id)
+		var last_msec := int(_last_authoritative_msec.get(peer_id, 0))
+		if not (last_position is Vector3) or Time.get_ticks_msec() - last_msec > 2500:
+			_reject_yarn_pile_pickup(peer_id, ball_id, "Сначала подойди ближе к мотку.")
+			return false
+		player_position = last_position
+
+	var ball_position: Vector3 = pile.call("get_ball_global_position", ball_id)
+	# The server checks distance against the last accepted player position,
+	# not a position supplied in the pickup request.
+	if player_position.distance_to(ball_position) > 7.0:
+		_reject_yarn_pile_pickup(peer_id, ball_id, "Подойди ближе к мотку, чтобы поднять его.")
+		return false
+
+	var yarn_color: Color = pile.call("get_ball_color", ball_id)
+	_collected_yarn_pile_ids[ball_id] = true
+	_broadcast_yarn_pile_ball_collected.rpc(peer_id, ball_id, yarn_color)
+	return true
+
+
+func _reject_yarn_pile_pickup(peer_id: int, ball_id: int, reason: String) -> void:
+	if peer_id == 1:
+		yarn_pile_pickup_rejected.emit(peer_id, ball_id, reason)
+	elif multiplayer.get_peers().has(peer_id):
+		_notify_yarn_pile_pickup_rejected.rpc_id(peer_id, ball_id, reason)
+
+
+@rpc("authority", "call_local", "reliable")
+func _broadcast_yarn_pile_ball_collected(peer_id: int, ball_id: int, yarn_color: Color) -> void:
+	if peer_id <= 0 or ball_id < 0:
+		return
+	yarn_pile_ball_collected.emit(peer_id, ball_id, yarn_color)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _notify_yarn_pile_pickup_rejected(ball_id: int, reason: String) -> void:
+	yarn_pile_pickup_rejected.emit(get_local_peer_id(), ball_id, reason)
+
+
+func send_yarn_pile_state_to_peer(peer_id: int) -> void:
+	if not is_host() or peer_id <= 1 or not multiplayer.get_peers().has(peer_id):
+		return
+	var pile := get_tree().get_first_node_in_group("yarn_pile_surface")
+	if pile == null or not pile.has_method("get_save_record"):
+		return
+	var record: Dictionary = pile.call("get_save_record")
+	var collected_ids: Array = record.get("collected_indices", [])
+	_receive_yarn_pile_state.rpc_id(peer_id, collected_ids)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _receive_yarn_pile_state(collected_ids: Array) -> void:
+	yarn_pile_state_received.emit(collected_ids.duplicate())
 
 
 @rpc("any_peer", "call_remote", "unreliable")

@@ -271,7 +271,47 @@ func interact_at(ray_origin: Vector3, ray_direction: Vector3) -> String:
 			best_along = along
 	if best_ball_id < 0:
 		return "Наведи прицел прямо на видимый моток и нажми ПКМ."
+	if NetworkManager.is_session_active():
+		return NetworkManager.request_yarn_pile_collection(best_ball_id)
 	return _collect_ball_id(best_ball_id)
+
+
+func is_ball_available(ball_id: int) -> bool:
+	return ball_id >= 0 and ball_id < ball_positions.size() and not collected_indices.has(ball_id) and _find_slot_for_ball(ball_id) >= 0
+
+
+func get_ball_global_position(ball_id: int) -> Vector3:
+	if ball_id < 0 or ball_id >= current_ball_positions.size():
+		return global_position
+	return to_global(current_ball_positions[ball_id])
+
+
+func get_ball_color(ball_id: int) -> Color:
+	if ball_id < 0 or ball_id >= ball_colors.size():
+		return Color.WHITE
+	return ball_colors[ball_id]
+
+
+func _mark_ball_collected(ball_id: int) -> bool:
+	if not is_ball_available(ball_id):
+		return false
+	var slot_index := _find_slot_for_ball(ball_id)
+	collected_indices[ball_id] = true
+	# Stop this ball's compaction animation before hiding it. Otherwise the
+	# next _process() frame can move the already-collected ball back on screen.
+	active_shifts.erase(ball_id)
+	slot_occupants[slot_index] = -1
+	_hide_instance(ball_id)
+	_compact_vacancy(slot_index)
+	return true
+
+
+func apply_network_collection(ball_id: int) -> bool:
+	return _mark_ball_collected(ball_id)
+
+
+func apply_network_state(collected_ids: Array) -> void:
+	_apply_restore_state(collected_ids, [])
 
 
 func _collect_ball_id(ball_id: int) -> String:
@@ -281,16 +321,8 @@ func _collect_ball_id(ball_id: int) -> String:
 		return "Сейчас нельзя подобрать пряжу."
 	if not bool(shop_owner.call("_can_collect_yarn")):
 		return "Инвентарь заполнен. Улучши рюкзак или используй пряжу."
-	var slot_index := _find_slot_for_ball(ball_id)
-	if slot_index < 0:
+	if not _mark_ball_collected(ball_id):
 		return "Этот моток уже подобран."
-	collected_indices[ball_id] = true
-	# Stop this ball's compaction animation before hiding it. Otherwise the
-	# next _process() frame can move the already-collected ball back on screen.
-	active_shifts.erase(ball_id)
-	slot_occupants[slot_index] = -1
-	_hide_instance(ball_id)
-	_compact_vacancy(slot_index)
 	shop_owner.call("_on_yarn_collected", ball_colors[ball_id])
 	shop_owner.call_deferred("_save_game")
 	return "Моток пряжи добавлен в инвентарь! Соседние клубки сдвинулись на его место."

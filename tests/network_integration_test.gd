@@ -93,6 +93,24 @@ func _run_host() -> void:
 		_fail("Host proxy contains an out-of-bounds player position.")
 		return
 	print("NETWORK_TEST_HOST: validated guest movement and host state relay")
+	var pile := game.get_tree().get_first_node_in_group("yarn_pile_surface")
+	if pile == null:
+		_fail("Host did not create the authoritative yarn pile.")
+		return
+	var collected_ok := await _wait_for_pile_ball(pile, 0, 15.0)
+	if not collected_ok:
+		_fail("Host did not receive the client's yarn pickup.")
+		return
+	if int(game.call("_get_inventory_total")) != 0:
+		_fail("A guest pickup was incorrectly added to the host's personal inventory.")
+		return
+	if bool(pile.call("is_ball_available", 0)):
+		_fail("The collected ball is still available on the host.")
+		return
+	if not bool(pile.call("is_ball_available", 1)):
+		_fail("An out-of-range pickup removed a yarn ball on the host.")
+		return
+	print("NETWORK_TEST_HOST: shared pile updated once; guest inventory remains separate")
 	await create_timer(1.0).timeout
 	manager.call("disconnect_session", "Network integration test complete.")
 	print("NETWORK_TEST_HOST: PASS")
@@ -158,7 +176,51 @@ func _run_client() -> void:
 		_fail("Server validation did not reject the invalid client movement packet.")
 		return
 
-	print("NETWORK_TEST_CLIENT: received host and relayed client snapshots; invalid packet rejected")
+	var pile := game.get_tree().get_first_node_in_group("yarn_pile_surface")
+	if pile == null:
+		_fail("Client did not create its local yarn pile.")
+		return
+	var ball_position: Vector3 = pile.call("get_ball_global_position", 0)
+	var start_position := player.global_position
+	var pickup_position := ball_position + Vector3(0.0, 0.0, 3.0)
+	# Walk in accepted, small snapshots instead of teleporting past the host's motion validator.
+	for step in range(1, 37):
+		player.global_position = start_position.lerp(pickup_position, float(step) / 36.0)
+		await create_timer(0.06).timeout
+	var reached_pile := await _wait_for_remote_node_position(local_proxy, pickup_position, 5.0)
+	if not reached_pile:
+		_fail("Host did not accept the client's approach to the yarn pile.")
+		return
+	var initial_yarn_count := int(game.call("_get_inventory_total"))
+	manager.call("request_yarn_pile_collection", 0)
+	var collected_ok := await _wait_for_pile_ball(pile, 0, 5.0)
+	if not collected_ok:
+		_fail("Client did not receive the server-confirmed yarn pickup.")
+		return
+	if int(game.call("_get_inventory_total")) != initial_yarn_count + 1:
+		_fail("The collected yarn was not added exactly once to the requesting player's inventory.")
+		return
+	manager.call("request_yarn_pile_collection", 0)
+	await create_timer(0.35).timeout
+	if int(game.call("_get_inventory_total")) != initial_yarn_count + 1:
+		_fail("A duplicate pickup request added yarn to the inventory twice.")
+		return
+
+	# Move well away from the heap; a forged remote request must not remove another ball.
+	var far_position := Vector3(100.0, 0.04, 100.0)
+	for step in range(1, 9):
+		player.global_position = pickup_position.lerp(far_position, float(step) / 8.0)
+		await create_timer(0.06).timeout
+	manager.call("request_yarn_pile_collection", 1)
+	await create_timer(0.35).timeout
+	if not bool(pile.call("is_ball_available", 1)):
+		_fail("Server accepted a yarn pickup request from outside the interaction range.")
+		return
+	if int(game.call("_get_inventory_total")) != initial_yarn_count + 1:
+		_fail("Out-of-range pickup changed the client's inventory.")
+		return
+
+	print("NETWORK_TEST_CLIENT: shared pickup replicated; duplicate and out-of-range requests rejected")
 	manager.call("disconnect_session", "Network integration test complete.")
 	print("NETWORK_TEST_CLIENT: PASS")
 	quit(0)
@@ -200,6 +262,27 @@ func _wait_for_remote_position(remote_player: Node, expected_x: float, timeout_s
 	while elapsed < timeout_seconds:
 		var network_position: Vector3 = remote_player.get("network_position")
 		if absf(network_position.x - expected_x) <= 0.18:
+			return true
+		await create_timer(0.05).timeout
+		elapsed += 0.05
+	return false
+
+
+func _wait_for_remote_node_position(remote_player: Node, expected: Vector3, timeout_seconds: float) -> bool:
+	var elapsed := 0.0
+	while elapsed < timeout_seconds:
+		var actual: Vector3 = remote_player.get("network_position")
+		if actual.distance_to(expected) <= 0.35:
+			return true
+		await create_timer(0.05).timeout
+		elapsed += 0.05
+	return false
+
+
+func _wait_for_pile_ball(pile: Node, ball_id: int, timeout_seconds: float) -> bool:
+	var elapsed := 0.0
+	while elapsed < timeout_seconds:
+		if not bool(pile.call("is_ball_available", ball_id)):
 			return true
 		await create_timer(0.05).timeout
 		elapsed += 0.05

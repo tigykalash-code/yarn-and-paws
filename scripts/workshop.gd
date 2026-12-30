@@ -2292,6 +2292,7 @@ func _spawn_yarn_mountain(collected_indices: Array = [], active_physics_balls: A
 	pile.process_mode = Node.PROCESS_MODE_PAUSABLE
 	pile.set_script(YARN_PILE_SCRIPT)
 	pile.add_to_group("yarn_pile")
+	pile.add_to_group("yarn_pile_surface")
 	add_child(pile)
 	pile.call("configure", self, positions, yarn_colors, collected_indices, active_physics_balls, restore_slot_occupants)
 
@@ -2394,6 +2395,12 @@ func _setup_network_player_replication() -> void:
 		NetworkManager.player_profile_updated.connect(_on_network_player_profile_updated)
 	if not NetworkManager.player_motion_received.is_connected(_on_network_player_motion_received):
 		NetworkManager.player_motion_received.connect(_on_network_player_motion_received)
+	if not NetworkManager.yarn_pile_ball_collected.is_connected(_on_network_yarn_pile_ball_collected):
+		NetworkManager.yarn_pile_ball_collected.connect(_on_network_yarn_pile_ball_collected)
+	if not NetworkManager.yarn_pile_state_received.is_connected(_on_network_yarn_pile_state_received):
+		NetworkManager.yarn_pile_state_received.connect(_on_network_yarn_pile_state_received)
+	if not NetworkManager.yarn_pile_pickup_rejected.is_connected(_on_network_yarn_pile_pickup_rejected):
+		NetworkManager.yarn_pile_pickup_rejected.connect(_on_network_yarn_pile_pickup_rejected)
 	if not NetworkManager.status_changed.is_connected(_on_network_status_changed):
 		NetworkManager.status_changed.connect(_on_network_status_changed)
 	if not NetworkManager.connection_error.is_connected(_on_network_connection_error):
@@ -2461,6 +2468,7 @@ func _on_network_peer_joined(peer_id: int) -> void:
 	_refresh_multiplayer_lobby()
 	if not NetworkManager.is_host() or player == null:
 		return
+	NetworkManager.send_yarn_pile_state_to_peer(peer_id)
 	# ENet peer IDs are random values, not player slots. Use the shared
 	# sorted peer roster to choose a small deterministic spawn offset.
 	var peer_ids: Array[int] = NetworkManager.get_connected_peer_ids()
@@ -2489,6 +2497,28 @@ func _on_network_player_profile_updated(peer_id: int, profile: Dictionary) -> vo
 		remote_player.call("set_player_profile", profile)
 
 
+
+
+func _on_network_yarn_pile_ball_collected(peer_id: int, ball_id: int, yarn_color: Color) -> void:
+	var pile := get_tree().get_first_node_in_group("yarn_pile_surface")
+	if pile != null and pile.has_method("apply_network_collection"):
+		pile.call("apply_network_collection", ball_id)
+	if peer_id == NetworkManager.get_local_peer_id():
+		_on_yarn_collected(yarn_color)
+	elif NetworkManager.is_host():
+		# The host owns the shared pile save even when a guest picked the ball.
+		call_deferred("_save_game")
+
+
+func _on_network_yarn_pile_state_received(collected_ids: Array) -> void:
+	var pile := get_tree().get_first_node_in_group("yarn_pile_surface")
+	if pile != null and pile.has_method("apply_network_state"):
+		pile.call("apply_network_state", collected_ids)
+
+
+func _on_network_yarn_pile_pickup_rejected(peer_id: int, _ball_id: int, reason: String) -> void:
+	if peer_id == NetworkManager.get_local_peer_id():
+		_show_message(reason)
 
 
 func _on_network_player_motion_received(peer_id: int, state: Dictionary) -> void:
@@ -7044,6 +7074,7 @@ func _clear_yarn_pile() -> void:
 		node.queue_free()
 	for node in get_tree().get_nodes_in_group("yarn_pile"):
 		node.remove_from_group("yarn_pile")
+		node.remove_from_group("yarn_pile_surface")
 		node.queue_free()
 	for collision_name in ["YarnMountainBaseCollision", "YarnMountainPhysicsHull"]:
 		var collision_node := get_node_or_null(collision_name)
