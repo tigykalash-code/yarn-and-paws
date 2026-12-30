@@ -84,6 +84,7 @@ func _run_host() -> void:
 		_fail("Client yaw did not reach the authoritative host proxy.")
 		return
 	var received_speed := float(remote_client.get("network_move_speed"))
+	print("NETWORK_TEST_HOST: guest state position=", remote_client.get("network_position"), " yaw=", remote_client.get("network_yaw"), " speed=", received_speed, " crouch=", remote_client.get("network_is_crouching"))
 	if not bool(remote_client.get("network_is_crouching")) or received_speed < 0.1 or received_speed > 8.0:
 		_fail("Client crouch or bounded movement speed did not reach the host proxy.")
 		return
