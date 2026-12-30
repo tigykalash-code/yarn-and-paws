@@ -23,7 +23,7 @@ func initialize_reflection() -> void:
 
 	mirror_viewport = SubViewport.new()
 	mirror_viewport.name = "MirrorReflectionViewport"
-	mirror_viewport.size = Vector2i(900, 1440)
+	mirror_viewport.size = Vector2i(780, 1440)
 	mirror_viewport.world_3d = get_viewport().world_3d
 	mirror_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	mirror_viewport.render_target_clear_mode = SubViewport.CLEAR_MODE_ALWAYS
