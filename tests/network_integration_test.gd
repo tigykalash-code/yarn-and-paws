@@ -56,7 +56,15 @@ func _run_host() -> void:
 	if not has_guest:
 		_fail("Client did not connect to the host within 30 seconds.")
 		return
-	var remote_client := await _wait_for_node("NetworkPlayers/RemotePlayer_2", 15.0)
+	var connected_peer_ids: Array[int] = manager.call("get_connected_peer_ids")
+	var client_peer_id := 0
+	for connected_peer_id in connected_peer_ids:
+		if connected_peer_id != 1:
+			client_peer_id = connected_peer_id
+	if client_peer_id <= 1:
+		_fail("Host did not receive a valid non-server ENet peer ID.")
+		return
+	var remote_client := await _wait_for_node("NetworkPlayers/RemotePlayer_%d" % client_peer_id, 15.0)
 	if remote_client == null:
 		_fail("Host did not spawn the connected client's character proxy.")
 		return
@@ -103,8 +111,9 @@ func _run_client() -> void:
 	if not connected:
 		_fail("Client did not complete ENet connection within 25 seconds.")
 		return
+	var local_peer_id := int(manager.call("get_local_peer_id"))
 	var remote_host := await _wait_for_node("NetworkPlayers/RemotePlayer_1", 15.0)
-	var local_proxy := await _wait_for_node("NetworkPlayers/RemotePlayer_2", 15.0)
+	var local_proxy := await _wait_for_node("NetworkPlayers/RemotePlayer_%d" % local_peer_id, 15.0)
 	if remote_host == null or local_proxy == null:
 		_fail("Client did not receive both host and local player proxies from MultiplayerSpawner.")
 		return
