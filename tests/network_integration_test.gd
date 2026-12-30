@@ -206,11 +206,15 @@ func _run_client() -> void:
 		_fail("A duplicate pickup request added yarn to the inventory twice.")
 		return
 
-	# Move well away from the heap; a forged remote request must not remove another ball.
-	var far_position := Vector3(100.0, 0.04, 100.0)
+	# Move just beyond the server's pickup radius using valid small movement snapshots.
+	var far_position := ball_position + Vector3(0.0, 0.0, 8.0)
 	for step in range(1, 9):
 		player.global_position = pickup_position.lerp(far_position, float(step) / 8.0)
 		await create_timer(0.06).timeout
+	var moved_away := await _wait_for_remote_node_position(local_proxy, far_position, 5.0)
+	if not moved_away:
+		_fail("Host did not accept the client's movement away from the yarn pile.")
+		return
 	manager.call("request_yarn_pile_collection", 1)
 	await create_timer(0.35).timeout
 	if not bool(pile.call("is_ball_available", 1)):
