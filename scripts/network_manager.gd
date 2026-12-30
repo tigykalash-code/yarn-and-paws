@@ -149,8 +149,8 @@ func _broadcast_player_profile(peer_id: int, profile: Dictionary) -> void:
 
 
 func _sanitize_profile(profile: Dictionary) -> Dictionary:
-	var defaults := CHARACTER_APPEARANCE_SCRIPT.get_default_appearance()
-	var clean := defaults.duplicate(true)
+	var defaults: Dictionary = CHARACTER_APPEARANCE_SCRIPT.get_default_appearance()
+	var clean: Dictionary = defaults.duplicate(true)
 	for key in defaults.keys():
 		if not profile.has(key):
 			continue

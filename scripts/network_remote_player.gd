@@ -76,8 +76,8 @@ func _set_avatar_layers(node: Node, layer_mask: int) -> void:
 
 
 func _sanitize_profile(profile: Variant) -> Dictionary:
-	var defaults := CHARACTER_APPEARANCE_SCRIPT.get_default_appearance()
-	var clean := defaults.duplicate(true)
+	var defaults: Dictionary = CHARACTER_APPEARANCE_SCRIPT.get_default_appearance()
+	var clean: Dictionary = defaults.duplicate(true)
 	if not (profile is Dictionary):
 		return clean
 	var incoming: Dictionary = profile
