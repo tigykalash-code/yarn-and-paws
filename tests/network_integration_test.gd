@@ -1,0 +1,198 @@
+extends SceneTree
+
+const MAIN_SCENE: PackedScene = preload("res://scenes/main.tscn")
+var game: Node3D
+var manager: Node
+var player: CharacterBody3D
+var role := ""
+var port := 24567
+
+
+func _initialize() -> void:
+	var args := OS.get_cmdline_user_args()
+	if args.size() < 2:
+		push_error("Usage: network_integration_test.gd -- host|client [address] [port]")
+		quit(2)
+		return
+	role = str(args[0])
+	if role == "host":
+		port = int(args[1])
+	elif role == "client" and args.size() >= 3:
+		port = int(args[2])
+	else:
+		push_error("Invalid network integration test arguments.")
+		quit(2)
+		return
+	call_deferred("_run")
+
+
+func _run() -> void:
+	game = MAIN_SCENE.instantiate() as Node3D
+	root.add_child(game)
+	await process_frame
+	await process_frame
+	manager = root.get_node_or_null("NetworkManager")
+	player = game.get_node_or_null("Player") as CharacterBody3D
+	if manager == null or player == null:
+		_fail("The game scene or NetworkManager did not initialize.")
+		return
+	if role == "host":
+		await _run_host()
+	else:
+		await _run_client()
+
+
+func _run_host() -> void:
+	var error := int(manager.call("host_game", port))
+	if error != OK:
+		_fail("Host could not open ENet port %d (error %d)." % [port, error])
+		return
+	print("NETWORK_TEST_HOST: listening on UDP %d" % port)
+
+	var has_guest := await _wait_for_peer_count(2, 30.0)
+	if not has_guest:
+		_fail("Client did not connect to the host within 30 seconds.")
+		return
+	var remote_client := await _wait_for_node("NetworkPlayers/RemotePlayer_2", 15.0)
+	if remote_client == null:
+		_fail("Host did not spawn the connected client's character proxy.")
+		return
+
+	player.global_position = Vector3(1.25, 0.04, 4.7)
+	player.rotation.y = 0.42
+	player.head.rotation.x = 0.14
+	player.velocity = Vector3(1.1, 0.0, 0.0)
+	var got_guest_position := await _wait_for_remote_position(remote_client, 2.35, 20.0)
+	if not got_guest_position:
+		_fail("Host did not receive the client's validated movement state.")
+		return
+	if int(remote_client.get_multiplayer_authority()) != 1:
+		_fail("The server must own the replicated player proxy.")
+		return
+	if absf(float(remote_client.get("network_yaw")) - 0.68) > 0.12:
+		_fail("Client yaw did not reach the authoritative host proxy.")
+		return
+	var received_speed := float(remote_client.get("network_move_speed"))
+	if not bool(remote_client.get("network_is_crouching")) or received_speed < 0.1 or received_speed > 8.0:
+		_fail("Client crouch or bounded movement speed did not reach the host proxy.")
+		return
+	var accepted_position: Vector3 = remote_client.get("network_position")
+	if absf(accepted_position.x) > 10.0 or accepted_position.y < -4.0 or accepted_position.y > 50.0:
+		_fail("Host proxy contains an out-of-bounds player position.")
+		return
+	print("NETWORK_TEST_HOST: validated guest movement and host state relay")
+	await create_timer(1.0).timeout
+	manager.call("disconnect_session", "Network integration test complete.")
+	print("NETWORK_TEST_HOST: PASS")
+	quit(0)
+
+
+func _run_client() -> void:
+	var args := OS.get_cmdline_user_args()
+	var address := str(args[1])
+	var error := int(manager.call("join_game", address, port))
+	if error != OK:
+		_fail("Client could not start ENet connection (error %d)." % error)
+		return
+	print("NETWORK_TEST_CLIENT: connecting to %s:%d" % [address, port])
+
+	var connected := await _wait_for_client_state(25.0)
+	if not connected:
+		_fail("Client did not complete ENet connection within 25 seconds.")
+		return
+	var remote_host := await _wait_for_node("NetworkPlayers/RemotePlayer_1", 15.0)
+	var local_proxy := await _wait_for_node("NetworkPlayers/RemotePlayer_2", 15.0)
+	if remote_host == null or local_proxy == null:
+		_fail("Client did not receive both host and local player proxies from MultiplayerSpawner.")
+		return
+
+	player.global_position = Vector3(2.35, 0.04, 4.7)
+	player.rotation.y = 0.68
+	player.head.rotation.x = 0.20
+	Input.action_press("move_right")
+	Input.action_press("crouch")
+	var got_host_position := await _wait_for_remote_position(remote_host, 1.25, 15.0)
+	if not got_host_position:
+		_fail("Client did not receive the host's server-owned movement snapshot.")
+		return
+	var got_local_position := await _wait_for_remote_position(local_proxy, 2.35, 15.0)
+	if not got_local_position:
+		_fail("Client did not receive its movement after host validation and relay.")
+		return
+	if int(local_proxy.get_multiplayer_authority()) != 1:
+		_fail("Client-side player proxy does not report server authority.")
+		return
+	if not bool(remote_host.get("network_is_grounded")):
+		_fail("The host's grounded movement state was not replicated.")
+		return
+
+	await create_timer(0.15).timeout
+	manager.call("submit_local_motion", {
+		"position": Vector3(999.0, 0.04, 999.0),
+		"yaw": 0.0,
+		"head_pitch": 0.0,
+		"move_speed": 99.0,
+		"is_crouching": false,
+		"is_seated": false,
+		"is_sleeping": false,
+		"is_grounded": true
+	})
+	await create_timer(0.25).timeout
+	var relayed_position: Vector3 = local_proxy.get("network_position")
+	if absf(relayed_position.x) > 10.0 or absf(relayed_position.z) > 30.0:
+		_fail("Server validation did not reject the invalid client movement packet.")
+		return
+
+	Input.action_release("move_right")
+	Input.action_release("crouch")
+	print("NETWORK_TEST_CLIENT: received host and relayed client snapshots; invalid packet rejected")
+	manager.call("disconnect_session", "Network integration test complete.")
+	print("NETWORK_TEST_CLIENT: PASS")
+	quit(0)
+
+
+func _wait_for_peer_count(required_count: int, timeout_seconds: float) -> bool:
+	var elapsed := 0.0
+	while elapsed < timeout_seconds:
+		if int(manager.call("get_connected_peer_count")) >= required_count:
+			return true
+		await create_timer(0.05).timeout
+		elapsed += 0.05
+	return false
+
+
+func _wait_for_client_state(timeout_seconds: float) -> bool:
+	var elapsed := 0.0
+	while elapsed < timeout_seconds:
+		if bool(manager.call("is_client")):
+			return true
+		await create_timer(0.05).timeout
+		elapsed += 0.05
+	return false
+
+
+func _wait_for_node(node_path: String, timeout_seconds: float) -> Node:
+	var elapsed := 0.0
+	while elapsed < timeout_seconds:
+		var found := game.get_node_or_null(node_path)
+		if found != null:
+			return found
+		await create_timer(0.05).timeout
+		elapsed += 0.05
+	return null
+
+
+func _wait_for_remote_position(remote_player: Node, expected_x: float, timeout_seconds: float) -> bool:
+	var elapsed := 0.0
+	while elapsed < timeout_seconds:
+		var network_position: Vector3 = remote_player.get("network_position")
+		if absf(network_position.x - expected_x) <= 0.18:
+			return true
+		await create_timer(0.05).timeout
+		elapsed += 0.05
+	return false
+
+
+func _fail(message: String) -> void:
+	push_error("Yarn & Paws network integration test failed: " + message)
+	quit(1)

@@ -59,6 +59,50 @@ jobs:
           set -euo pipefail
           timeout 120s "$GODOT_BIN" --headless --path . --script res://tests/smoke_test.gd
 
+      - name: Run two-process LAN multiplayer integration test
+        shell: bash
+        run: |
+          set -euo pipefail
+          PORT=24671
+          HOST_LOG="$RUNNER_TEMP/yarn-and-paws-network-host.log"
+          CLIENT_LOG="$RUNNER_TEMP/yarn-and-paws-network-client.log"
+          "$GODOT_BIN" --headless --path . --script res://tests/network_integration_test.gd -- host "$PORT" >"$HOST_LOG" 2>&1 &
+          HOST_PID=$!
+          cleanup() {
+            if kill -0 "$HOST_PID" 2>/dev/null; then
+              kill "$HOST_PID" 2>/dev/null || true
+            fi
+          }
+          trap cleanup EXIT
+          for attempt in $(seq 1 60); do
+            if ! kill -0 "$HOST_PID" 2>/dev/null; then
+              cat "$HOST_LOG"
+              echo "Network host process exited before becoming ready."
+              exit 1
+            fi
+            if grep -q "NETWORK_TEST_HOST: listening" "$HOST_LOG"; then
+              break
+            fi
+            sleep 0.25
+          done
+          if ! grep -q "NETWORK_TEST_HOST: listening" "$HOST_LOG"; then
+            cat "$HOST_LOG"
+            echo "Network host did not report ready."
+            exit 1
+          fi
+          if ! timeout 75s "$GODOT_BIN" --headless --path . --script res://tests/network_integration_test.gd -- client 127.0.0.1 "$PORT" >"$CLIENT_LOG" 2>&1; then
+            cat "$CLIENT_LOG"
+            cat "$HOST_LOG"
+            exit 1
+          fi
+          if ! wait "$HOST_PID"; then
+            cat "$HOST_LOG"
+            cat "$CLIENT_LOG"
+            exit 1
+          fi
+          cat "$HOST_LOG"
+          cat "$CLIENT_LOG"
+
       - name: Export Windows executable
         shell: bash
         run: |

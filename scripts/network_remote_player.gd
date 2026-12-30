@@ -38,7 +38,7 @@ func configure(data: Dictionary) -> void:
 	network_is_grounded = bool(data.get("is_grounded", true))
 
 	name = "RemotePlayer_%d" % network_peer_id
-	set_multiplayer_authority(network_peer_id, true)
+	set_multiplayer_authority(1, true)
 	_setup_synchronizer()
 	_rebuild_avatar()
 
@@ -49,16 +49,15 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	# The owner writes replicated target values. Other peers interpolate the
-	# received snapshots to keep movement smooth between network updates.
-	if not is_multiplayer_authority():
-		var distance_to_target := position.distance_to(network_position)
-		if distance_to_target > TELEPORT_SNAP_DISTANCE:
-			position = network_position
-		else:
-			var blend := 1.0 - exp(-REMOTE_INTERPOLATION_SPEED * delta)
-			position = position.lerp(network_position, blend)
-		rotation.y = lerp_angle(rotation.y, network_yaw, 1.0 - exp(-REMOTE_INTERPOLATION_SPEED * delta))
+	# The server is authoritative for every proxy. Both the server and clients
+	# interpolate the server-approved snapshots for smooth visual movement.
+	var distance_to_target := position.distance_to(network_position)
+	if distance_to_target > TELEPORT_SNAP_DISTANCE:
+		position = network_position
+	else:
+		var blend := 1.0 - exp(-REMOTE_INTERPOLATION_SPEED * delta)
+		position = position.lerp(network_position, blend)
+	rotation.y = lerp_angle(rotation.y, network_yaw, 1.0 - exp(-REMOTE_INTERPOLATION_SPEED * delta))
 
 	_apply_avatar_state()
 

@@ -21,7 +21,7 @@ func _run_smoke_tests() -> void:
 	await process_frame
 	print("SMOKE_STAGE: initial_scene_ready")
 	var network_manager := root.get_node_or_null("NetworkManager")
-	if network_manager == null or not network_manager.has_method("host_game") or not network_manager.has_method("join_game") or not network_manager.has_method("disconnect_session") or int(network_manager.get("session_state")) != 0:
+	if network_manager == null or not network_manager.has_method("host_game") or not network_manager.has_method("join_game") or not network_manager.has_method("disconnect_session") or not network_manager.has_method("submit_local_motion") or int(network_manager.get("session_state")) != 0:
 		_fail("The offline network session manager is missing or is not in its clean initial state.")
 		return
 	if int(network_manager.call("get_connected_peer_count")) != 1 or int(network_manager.call("get_local_peer_id")) != 1:
@@ -91,7 +91,7 @@ func _run_smoke_tests() -> void:
 		for property_path in required_remote_properties:
 			if not remote_config.has_property(property_path):
 				has_all_remote_properties = false
-	if remote_test.name != "RemotePlayer_2" or remote_test.get_node_or_null("Avatar/CharacterAvatar") == null or remote_sync == null or not has_all_remote_properties:
+	if remote_test.name != "RemotePlayer_2" or remote_test.get_node_or_null("Avatar/CharacterAvatar") == null or remote_sync == null or remote_test.get_multiplayer_authority() != 1 or not has_all_remote_properties:
 		_fail("The remote player avatar is missing one or more movement-state replication properties.")
 		return
 

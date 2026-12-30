@@ -75,6 +75,7 @@ var player: CharacterBody3D
 var network_players_root: Node3D
 var network_player_spawner: MultiplayerSpawner
 var network_player_profiles: Dictionary = {}
+var _network_motion_send_accumulator: float = 0.0
 var prompt_label: Label
 var message_label: Label
 var inventory_panel: PanelContainer
@@ -2391,6 +2392,8 @@ func _setup_network_player_replication() -> void:
 		NetworkManager.peer_left.connect(_on_network_peer_left)
 	if not NetworkManager.player_profile_updated.is_connected(_on_network_player_profile_updated):
 		NetworkManager.player_profile_updated.connect(_on_network_player_profile_updated)
+	if not NetworkManager.player_motion_received.is_connected(_on_network_player_motion_received):
+		NetworkManager.player_motion_received.connect(_on_network_player_motion_received)
 	if not NetworkManager.status_changed.is_connected(_on_network_status_changed):
 		NetworkManager.status_changed.connect(_on_network_status_changed)
 	if not NetworkManager.connection_error.is_connected(_on_network_connection_error):
@@ -2482,22 +2485,45 @@ func _on_network_player_profile_updated(peer_id: int, profile: Dictionary) -> vo
 		remote_player.call("set_player_profile", profile)
 
 
+
+
+func _on_network_player_motion_received(peer_id: int, state: Dictionary) -> void:
+	if not NetworkManager.is_host() or network_players_root == null:
+		return
+	var remote_player := network_players_root.get_node_or_null("RemotePlayer_%d" % peer_id) as Node3D
+	if remote_player == null:
+		return
+	remote_player.set("network_position", state.get("position", remote_player.get("network_position")))
+	remote_player.set("network_yaw", float(state.get("yaw", 0.0)))
+	remote_player.set("network_head_pitch", float(state.get("head_pitch", 0.0)))
+	remote_player.set("network_move_speed", float(state.get("move_speed", 0.0)))
+	remote_player.set("network_is_crouching", bool(state.get("is_crouching", false)))
+	remote_player.set("network_is_seated", bool(state.get("is_seated", false)))
+	remote_player.set("network_is_sleeping", bool(state.get("is_sleeping", false)))
+	remote_player.set("network_is_grounded", bool(state.get("is_grounded", true)))
+
+
 func _sync_local_network_avatar() -> void:
 	if not NetworkManager.is_session_active() or network_players_root == null or player == null:
 		return
 	var local_proxy := network_players_root.get_node_or_null("RemotePlayer_%d" % NetworkManager.get_local_peer_id()) as Node3D
-	if local_proxy == null or not local_proxy.is_multiplayer_authority():
+	if local_proxy == null:
 		return
 
-	# The local player's proxy is the authoritative source of movement state.
-	local_proxy.set("network_position", player.position)
-	local_proxy.set("network_yaw", player.rotation.y)
-	local_proxy.set("network_head_pitch", player.head.rotation.x)
-	local_proxy.set("network_move_speed", Vector2(player.velocity.x, player.velocity.z).length())
-	local_proxy.set("network_is_crouching", player.is_crouching)
-	local_proxy.set("network_is_seated", player.is_seated)
-	local_proxy.set("network_is_sleeping", player.is_sleeping)
-	local_proxy.set("network_is_grounded", player.is_on_floor())
+	var motion_state := {
+		"position": player.global_position,
+		"yaw": player.rotation.y,
+		"head_pitch": player.head.rotation.x,
+		"move_speed": Vector2(player.velocity.x, player.velocity.z).length(),
+		"is_crouching": player.is_crouching,
+		"is_seated": player.is_seated,
+		"is_sleeping": player.is_sleeping,
+		"is_grounded": player.is_on_floor()
+	}
+	if NetworkManager.is_host():
+		_on_network_player_motion_received(NetworkManager.get_local_peer_id(), motion_state)
+	elif NetworkManager.is_client():
+		NetworkManager.submit_local_motion(motion_state)
 
 
 func _build_hud() -> void:
@@ -7122,7 +7148,10 @@ func _create_saved_yarn(ball_id: String, ball_position: Vector3, ball_rotation: 
 
 
 func _process(delta: float) -> void:
-	_sync_local_network_avatar()
+	_network_motion_send_accumulator += delta
+	if _network_motion_send_accumulator >= 0.05:
+		_network_motion_send_accumulator = fmod(_network_motion_send_accumulator, 0.05)
+		_sync_local_network_avatar()
 	for cloud in sky_clouds:
 		if cloud != null and is_instance_valid(cloud):
 			cloud.position.x += float(cloud.get_meta("drift_speed", 0.12)) * delta

@@ -8,6 +8,7 @@ signal session_ended(reason: String)
 signal peer_joined(peer_id: int)
 signal peer_left(peer_id: int)
 signal player_profile_updated(peer_id: int, profile: Dictionary)
+signal player_motion_received(peer_id: int, state: Dictionary)
 signal connection_error(message: String)
 
 enum SessionState {
@@ -24,6 +25,9 @@ const MAX_REMOTE_CLIENTS: int = MAX_TOTAL_PLAYERS - 1
 var session_state: int = SessionState.OFFLINE
 var _enet_peer: ENetMultiplayerPeer
 var _local_profile: Dictionary = CHARACTER_APPEARANCE_SCRIPT.get_default_appearance()
+var _last_motion_received_msec: Dictionary = {}
+var _last_authoritative_positions: Dictionary = {}
+var _last_authoritative_msec: Dictionary = {}
 
 
 func _ready() -> void:
@@ -152,6 +156,68 @@ func get_local_profile() -> Dictionary:
 	return _local_profile.duplicate(true)
 
 
+func submit_local_motion(state: Dictionary) -> void:
+	if session_state != SessionState.CLIENT:
+		return
+	_submit_motion_to_host.rpc_id(1, state)
+
+
+@rpc("any_peer", "call_remote", "unreliable")
+func _submit_motion_to_host(state: Dictionary) -> void:
+	if not is_host() or not (state is Dictionary):
+		return
+	var sender_id := multiplayer.get_remote_sender_id()
+	if sender_id <= 1 or not multiplayer.get_peers().has(sender_id):
+		return
+
+	var now_msec := Time.get_ticks_msec()
+	var previous_packet_msec := int(_last_motion_received_msec.get(sender_id, 0))
+	if previous_packet_msec > 0 and now_msec - previous_packet_msec < 30:
+		return
+
+	var position_value: Variant = state.get("position")
+	if not (position_value is Vector3):
+		return
+	var requested_position: Vector3 = position_value
+	if not (is_finite(requested_position.x) and is_finite(requested_position.y) and is_finite(requested_position.z)):
+		return
+	if absf(requested_position.x) > 300.0 or absf(requested_position.z) > 300.0 or requested_position.y < -4.0 or requested_position.y > 50.0:
+		return
+
+	var requested_speed := float(state.get("move_speed", -1.0))
+	if not is_finite(requested_speed) or requested_speed < 0.0 or requested_speed > 8.0:
+		return
+
+	var previous_position_value: Variant = _last_authoritative_positions.get(sender_id)
+	if previous_position_value is Vector3:
+		var previous_position: Vector3 = previous_position_value
+		var previous_msec := int(_last_authoritative_msec.get(sender_id, now_msec))
+		var elapsed := maxf(0.03, float(now_msec - previous_msec) / 1000.0)
+		var max_distance := maxf(1.25, elapsed * 8.5 + 0.40)
+		if previous_position.distance_to(requested_position) > max_distance:
+			return
+
+	var yaw := float(state.get("yaw", 0.0))
+	var head_pitch := float(state.get("head_pitch", 0.0))
+	if not (is_finite(yaw) and is_finite(head_pitch)):
+		return
+
+	var safe_state := {
+		"position": requested_position,
+		"yaw": wrapf(yaw, -PI, PI),
+		"head_pitch": clampf(head_pitch, deg_to_rad(-86.0), deg_to_rad(86.0)),
+		"move_speed": requested_speed,
+		"is_crouching": bool(state.get("is_crouching", false)),
+		"is_seated": bool(state.get("is_seated", false)),
+		"is_sleeping": bool(state.get("is_sleeping", false)),
+		"is_grounded": bool(state.get("is_grounded", true))
+	}
+	_last_motion_received_msec[sender_id] = now_msec
+	_last_authoritative_positions[sender_id] = requested_position
+	_last_authoritative_msec[sender_id] = now_msec
+	player_motion_received.emit(sender_id, safe_state)
+
+
 @rpc("any_peer", "call_remote", "reliable")
 func _submit_profile_to_host(profile: Dictionary) -> void:
 	if not is_host():
@@ -208,6 +274,9 @@ func _on_peer_connected(peer_id: int) -> void:
 
 
 func _on_peer_disconnected(peer_id: int) -> void:
+	_last_motion_received_msec.erase(peer_id)
+	_last_authoritative_positions.erase(peer_id)
+	_last_authoritative_msec.erase(peer_id)
 	peer_left.emit(peer_id)
 	status_changed.emit(session_state, "Игрок вышел. Игроков: %d/%d." % [get_connected_peer_count(), MAX_TOTAL_PLAYERS])
 
