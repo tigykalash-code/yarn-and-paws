@@ -1,6 +1,5 @@
 extends SceneTree
 
-const MAIN_SCENE: PackedScene = preload("res://scenes/main.tscn")
 var game: Node3D
 var manager: Node
 var player: CharacterBody3D
@@ -27,7 +26,11 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	game = MAIN_SCENE.instantiate() as Node3D
+	var main_scene := load("res://scenes/main.tscn") as PackedScene
+	if main_scene == null:
+		_fail("The main game scene could not be loaded after the project initialized.")
+		return
+	game = main_scene.instantiate() as Node3D
 	root.add_child(game)
 	await process_frame
 	await process_frame
