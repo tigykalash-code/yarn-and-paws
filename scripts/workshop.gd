@@ -2361,9 +2361,11 @@ func _spawn_player() -> void:
 func _setup_network_player_replication() -> void:
 	network_players_root = Node3D.new()
 	network_players_root.name = "NetworkPlayers"
+	network_players_root.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(network_players_root)
 
 	network_player_spawner = MultiplayerSpawner.new()
+	network_player_spawner.process_mode = Node.PROCESS_MODE_ALWAYS
 	network_player_spawner.name = "NetworkPlayerSpawner"
 	network_player_spawner.spawn_path = NodePath("../NetworkPlayers")
 	network_player_spawner.spawn_function = Callable(self, "_create_network_player")

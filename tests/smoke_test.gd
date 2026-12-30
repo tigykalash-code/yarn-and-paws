@@ -27,6 +27,31 @@ func _run_smoke_tests() -> void:
 	if int(network_manager.call("get_connected_peer_count")) != 1 or int(network_manager.call("get_local_peer_id")) != 1:
 		_fail("The offline multiplayer identity should begin as a single local player.")
 		return
+	var offline_peer_ids: Array = network_manager.call("get_connected_peer_ids")
+	if offline_peer_ids.size() != 1 or int(offline_peer_ids[0]) != 1:
+		_fail("The offline room roster should contain only the local player.")
+		return
+	var lobby_panel := game.get_node_or_null("HUD/MainMenuPanel/MultiplayerPanel") as PanelContainer
+	var lobby_status := game.get_node_or_null("HUD/MainMenuPanel/MultiplayerPanel/MultiplayerContent/RoomStatus") as Label
+	var lobby_players := game.get_node_or_null("HUD/MainMenuPanel/MultiplayerPanel/MultiplayerContent/RoomPlayers") as Label
+	var lobby_address := game.get_node_or_null("HUD/MainMenuPanel/MultiplayerPanel/MultiplayerContent/RoomAddressInput") as LineEdit
+	var host_button := game.get_node_or_null("HUD/MainMenuPanel/MultiplayerPanel/MultiplayerContent/HostRoomButton") as Button
+	var join_button := game.get_node_or_null("HUD/MainMenuPanel/MultiplayerPanel/MultiplayerContent/JoinRoomButton") as Button
+	var enter_button := game.get_node_or_null("HUD/MainMenuPanel/MultiplayerPanel/MultiplayerContent/EnterWorkshopButton") as Button
+	if lobby_panel == null or lobby_status == null or lobby_players == null or lobby_address == null or host_button == null or join_button == null or enter_button == null:
+		_fail("The multiplayer lobby is missing its room status, address field, player list, or main actions.")
+		return
+	if host_button.disabled or join_button.disabled or not enter_button.disabled or lobby_players.text.find("Игрок 1") < 0:
+		_fail("The offline lobby should allow hosting/joining, list the local player, and require a connection before entering.")
+		return
+	game.call("_open_multiplayer_lobby")
+	if not lobby_panel.visible or bool(game.get_node("HUD/MainMenuPanel/MenuCard").visible):
+		_fail("The multiplayer lobby does not open over the main menu correctly.")
+		return
+	game.call("_close_multiplayer_lobby")
+	if lobby_panel.visible or not bool(game.get_node("HUD/MainMenuPanel/MenuCard").visible):
+		_fail("The multiplayer lobby back button does not return to the main menu.")
+		return
 	var network_root := game.get_node_or_null("NetworkPlayers") as Node3D
 	var network_spawner := game.get_node_or_null("NetworkPlayerSpawner") as MultiplayerSpawner
 	if network_root == null or network_spawner == null or network_spawner.spawn_path != NodePath("../NetworkPlayers") or not network_spawner.spawn_function.is_valid():

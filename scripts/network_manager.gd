@@ -27,6 +27,7 @@ var _local_profile: Dictionary = CHARACTER_APPEARANCE_SCRIPT.get_default_appeara
 
 
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	multiplayer.peer_connected.connect(_on_peer_connected)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
 	multiplayer.connected_to_server.connect(_on_connected_to_server)
