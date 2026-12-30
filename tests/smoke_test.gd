@@ -20,6 +20,46 @@ func _run_smoke_tests() -> void:
 	await process_frame
 	await process_frame
 	print("SMOKE_STAGE: initial_scene_ready")
+	var network_manager := root.get_node_or_null("NetworkManager")
+	if network_manager == null or not network_manager.has_method("host_game") or not network_manager.has_method("join_game") or not network_manager.has_method("disconnect_session") or int(network_manager.get("session_state")) != 0:
+		_fail("The offline network session manager is missing or is not in its clean initial state.")
+		return
+	if int(network_manager.call("get_connected_peer_count")) != 1 or int(network_manager.call("get_local_peer_id")) != 1:
+		_fail("The offline multiplayer identity should begin as a single local player.")
+		return
+	var network_root := game.get_node_or_null("NetworkPlayers") as Node3D
+	var network_spawner := game.get_node_or_null("NetworkPlayerSpawner") as MultiplayerSpawner
+	if network_root == null or network_spawner == null or network_spawner.spawn_path != NodePath("../NetworkPlayers") or not network_spawner.spawn_function.is_valid():
+		_fail("The remote player container or custom MultiplayerSpawner is not configured.")
+		return
+	var local_player := game.get_node_or_null("Player") as CharacterBody3D
+	if local_player == null or int(local_player.get("network_peer_id")) != 1 or not bool(local_player.get("is_local_controlled")) or local_player.get_multiplayer_authority() != 1:
+		_fail("The local player does not have a distinct multiplayer identity and input authority.")
+		return
+	var remote_scene := load("res://scenes/network_remote_player.tscn") as PackedScene
+	if remote_scene == null:
+		_fail("The new remote-player scene could not be loaded.")
+		return
+	var remote_test := remote_scene.instantiate() as Node3D
+	remote_test.call("configure", {
+		"peer_id": 1,
+		"appearance": CHARACTER_APPEARANCE_SCRIPT.get_default_appearance(),
+		"position": Vector3(2.0, 0.04, 3.0),
+		"yaw": 0.35
+	})
+	root.add_child(remote_test)
+	await process_frame
+	var remote_sync := remote_test.get_node_or_null("MultiplayerSynchronizer") as MultiplayerSynchronizer
+	var remote_config: SceneReplicationConfig = remote_sync.replication_config if remote_sync != null else null
+	if remote_test.name != "RemotePlayer_1" or remote_test.get_node_or_null("Avatar/CharacterAvatar") == null or remote_sync == null or remote_config == null or not remote_config.has_property(NodePath(".:position")) or not remote_config.has_property(NodePath(".:rotation")):
+		_fail("The remote player avatar or its position/rotation replication configuration is incomplete.")
+		return
+	remote_test.queue_free()
+	await process_frame
+	var clean_profile: Dictionary = network_manager.call("_sanitize_profile", {"fur_color": 999, "accessory": "invalid"})
+	if int(clean_profile.get("fur_color", -1)) != CHARACTER_APPEARANCE_SCRIPT.get_fur_names().size() - 1 or str(clean_profile.get("accessory", "")) != "none":
+		_fail("Remote cosmetic profile validation did not clamp invalid values.")
+		return
 	var audio_manager := root.get_node_or_null("AudioManager")
 	if audio_manager == null or not audio_manager.call("has_sound", "yarn_pickup") or not audio_manager.call("has_sound", "cat_meow") or not audio_manager.call("has_music", "garden") or not audio_manager.call("has_music", "golden"):
 		_fail("The synthesized audio library or location music is missing.")

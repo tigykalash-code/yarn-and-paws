@@ -1,6 +1,7 @@
 extends Node3D
 
 const PLAYER_SCENE: PackedScene = preload("res://scenes/player.tscn")
+const REMOTE_PLAYER_SCENE: PackedScene = preload("res://scenes/network_remote_player.tscn")
 const WAREHOUSE_DOOR_SCRIPT: Script = preload("res://scripts/warehouse_door.gd")
 const STREET_DOOR_SCRIPT: Script = preload("res://scripts/street_door.gd")
 const MIRROR_SCRIPT: Script = preload("res://scripts/mirror.gd")
@@ -71,6 +72,9 @@ class YarnBallIcon extends Control:
 
 
 var player: CharacterBody3D
+var network_players_root: Node3D
+var network_player_spawner: MultiplayerSpawner
+var network_player_profiles: Dictionary = {}
 var prompt_label: Label
 var message_label: Label
 var inventory_panel: PanelContainer
@@ -253,12 +257,14 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_load_settings()
 	_load_character_appearance()
+	NetworkManager.set_local_profile(character_appearance)
 	_setup_input_map()
 	_build_environment()
 	_build_workshop()
 	_build_warehouse()
 	_build_street()
 	_build_upgrade_visuals()
+	_setup_network_player_replication()
 	_spawn_player()
 	_spawn_yarn_mountain()
 	_build_hud()
@@ -2340,12 +2346,118 @@ func _spawn_player() -> void:
 	player = PLAYER_SCENE.instantiate() as CharacterBody3D
 	player.process_mode = Node.PROCESS_MODE_PAUSABLE
 	player.position = Vector3(0, 0.04, 4.7)
+	player.call("configure_network_identity", NetworkManager.get_local_peer_id(), true)
 	add_child(player)
 	player.add_to_group("player")
 	player.add_to_group("players")
 	_refresh_player_avatar()
 	_apply_mouse_sensitivity()
 	player.connect("prompt_changed", _on_prompt_changed)
+
+
+
+
+
+func _setup_network_player_replication() -> void:
+	network_players_root = Node3D.new()
+	network_players_root.name = "NetworkPlayers"
+	add_child(network_players_root)
+
+	network_player_spawner = MultiplayerSpawner.new()
+	network_player_spawner.name = "NetworkPlayerSpawner"
+	network_player_spawner.spawn_path = NodePath("../NetworkPlayers")
+	network_player_spawner.spawn_function = Callable(self, "_create_network_player")
+	add_child(network_player_spawner)
+
+	if not NetworkManager.session_started.is_connected(_on_network_session_started):
+		NetworkManager.session_started.connect(_on_network_session_started)
+	if not NetworkManager.session_ended.is_connected(_on_network_session_ended):
+		NetworkManager.session_ended.connect(_on_network_session_ended)
+	if not NetworkManager.peer_joined.is_connected(_on_network_peer_joined):
+		NetworkManager.peer_joined.connect(_on_network_peer_joined)
+	if not NetworkManager.peer_left.is_connected(_on_network_peer_left):
+		NetworkManager.peer_left.connect(_on_network_peer_left)
+	if not NetworkManager.player_profile_updated.is_connected(_on_network_player_profile_updated):
+		NetworkManager.player_profile_updated.connect(_on_network_player_profile_updated)
+
+
+func _create_network_player(data: Variant) -> Node:
+	if not (data is Dictionary):
+		push_warning("Ignored invalid network player spawn data.")
+		return null
+	var spawn_data: Dictionary = data.duplicate(true)
+	var peer_id := int(spawn_data.get("peer_id", 1))
+	if network_player_profiles.has(peer_id):
+		spawn_data["appearance"] = network_player_profiles[peer_id].duplicate(true)
+	var remote_player := REMOTE_PLAYER_SCENE.instantiate()
+	remote_player.call("configure", spawn_data)
+	return remote_player
+
+
+func _spawn_network_player(peer_id: int, profile: Dictionary, spawn_position: Vector3, spawn_yaw: float) -> void:
+	if not NetworkManager.is_host() or network_player_spawner == null:
+		return
+	var node_name := "RemotePlayer_%d" % peer_id
+	if network_players_root.get_node_or_null(node_name) != null:
+		return
+	var spawn_data := {
+		"peer_id": peer_id,
+		"appearance": profile.duplicate(true),
+		"position": spawn_position,
+		"yaw": spawn_yaw
+	}
+	network_player_spawner.spawn(spawn_data)
+
+
+func _on_network_session_started(role: String) -> void:
+	if role == "host" and NetworkManager.is_host() and player != null:
+		var local_id := NetworkManager.get_local_peer_id()
+		_spawn_network_player(local_id, NetworkManager.get_local_profile(), player.global_position, player.rotation.y)
+	elif role == "client" and player != null:
+		player.call("configure_network_identity", NetworkManager.get_local_peer_id(), true)
+
+
+func _on_network_session_ended(_reason: String) -> void:
+	network_player_profiles.clear()
+	if network_players_root == null:
+		return
+	for remote_player in network_players_root.get_children():
+		remote_player.queue_free()
+
+
+func _on_network_peer_joined(peer_id: int) -> void:
+	if not NetworkManager.is_host() or player == null:
+		return
+	var spawn_offset := Vector3(float(peer_id - 1) * 0.95, 0.0, 0.0)
+	_spawn_network_player(peer_id, CHARACTER_APPEARANCE_SCRIPT.get_default_appearance(), player.global_position + spawn_offset, player.rotation.y)
+
+
+func _on_network_peer_left(peer_id: int) -> void:
+	network_player_profiles.erase(peer_id)
+	if not NetworkManager.is_host() or network_players_root == null:
+		return
+	var remote_player := network_players_root.get_node_or_null("RemotePlayer_%d" % peer_id)
+	if remote_player != null:
+		remote_player.queue_free()
+
+
+func _on_network_player_profile_updated(peer_id: int, profile: Dictionary) -> void:
+	network_player_profiles[peer_id] = profile.duplicate(true)
+	if network_players_root == null:
+		return
+	var remote_player := network_players_root.get_node_or_null("RemotePlayer_%d" % peer_id)
+	if remote_player != null and remote_player.has_method("set_player_profile"):
+		remote_player.call("set_player_profile", profile)
+
+
+func _sync_local_network_avatar() -> void:
+	if not NetworkManager.is_session_active() or network_players_root == null or player == null:
+		return
+	var local_proxy := network_players_root.get_node_or_null("RemotePlayer_%d" % NetworkManager.get_local_peer_id()) as Node3D
+	if local_proxy == null or not local_proxy.is_multiplayer_authority():
+		return
+	local_proxy.position = player.position
+	local_proxy.rotation = player.rotation
 
 
 func _build_hud() -> void:
@@ -3237,6 +3349,7 @@ func _apply_character_appearance() -> void:
 	_refresh_character_preview()
 	_refresh_player_avatar()
 	_save_character_appearance()
+	NetworkManager.set_local_profile(character_appearance)
 	if character_editor_status != null:
 		character_editor_status.text = "Изменения сохранены."
 
@@ -6717,6 +6830,7 @@ func _create_saved_yarn(ball_id: String, ball_position: Vector3, ball_rotation: 
 
 
 func _process(delta: float) -> void:
+	_sync_local_network_avatar()
 	for cloud in sky_clouds:
 		if cloud != null and is_instance_valid(cloud):
 			cloud.position.x += float(cloud.get_meta("drift_speed", 0.12)) * delta

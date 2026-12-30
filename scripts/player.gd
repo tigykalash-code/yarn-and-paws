@@ -32,23 +32,38 @@ var _resting_exit_position: Vector3 = Vector3.ZERO
 var _resting_original_position: Vector3 = Vector3.ZERO
 var _resting_original_yaw: float = 0.0
 var _resting_original_pitch: float = 0.0
+var network_peer_id: int = 1
+var is_local_controlled: bool = true
 
 
 func _ready() -> void:
 	interaction_ray.collide_with_areas = true
 	interaction_ray.hit_from_inside = true
 	interaction_ray.collision_mask = 3
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	camera.current = is_local_controlled
+	if is_local_controlled:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	else:
+		interaction_ray.enabled = false
 	var capsule := collision_shape.shape as CapsuleShape3D
 	if capsule != null:
 		collision_shape.shape = capsule.duplicate()
 	interaction_ray.add_exception(self)
 	# Collision layer 4 is the invisible, walkable surface of the yarn mountain.
 	collision_mask = collision_mask | 4
-	_create_first_person_crochet_hook()
+	if is_local_controlled:
+		_create_first_person_crochet_hook()
+
+
+func configure_network_identity(peer_id: int, local_controlled: bool = true) -> void:
+	network_peer_id = maxi(1, peer_id)
+	is_local_controlled = local_controlled
+	set_multiplayer_authority(network_peer_id, true)
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if not is_local_controlled:
+		return
 	if (is_seated or is_sleeping) and event.is_action_pressed("jump") and not event.is_echo():
 		leave_resting_place()
 		get_viewport().set_input_as_handled()
@@ -60,6 +75,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if not is_local_controlled:
+		return
 	if is_seated or is_sleeping:
 		velocity = Vector3.ZERO
 		return
@@ -120,6 +137,8 @@ func _update_footstep_audio(delta: float) -> void:
 
 
 func _process(_delta: float) -> void:
+	if not is_local_controlled:
+		return
 	interaction_ray.force_raycast_update()
 	var new_prompt := ""
 	if interaction_ray.is_colliding():
