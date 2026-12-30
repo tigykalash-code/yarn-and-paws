@@ -572,16 +572,29 @@ func _run_smoke_tests() -> void:
 	var mirror_plane_normal := mirror_surface.global_transform.basis.z.normalized()
 	var mirror_plane_point := mirror_surface.global_position
 	var signed_mirror_distance := (main_camera.global_position - mirror_plane_point).dot(mirror_plane_normal)
-	var viewer_normal := mirror_plane_normal if signed_mirror_distance > 0.0 else -mirror_plane_normal
-	var expected_mirror_position := mirror_plane_point + viewer_normal * 0.075
-	var avatar_root := game.get_node("Player/CharacterAvatar") as Node3D
-	var expected_avatar_target := avatar_root.global_position + Vector3.UP * 1.0
-	var expected_mirror_forward := (expected_avatar_target - expected_mirror_position).normalized()
+	var expected_mirror_position := main_camera.global_position - 2.0 * signed_mirror_distance * mirror_plane_normal
+	var source_basis := main_camera.global_transform.basis.orthonormalized()
+	var expected_mirror_forward := -source_basis.z.normalized()
+	expected_mirror_forward -= 2.0 * mirror_plane_normal * expected_mirror_forward.dot(mirror_plane_normal)
+	expected_mirror_forward = expected_mirror_forward.normalized()
+	var expected_mirror_up := source_basis.y.normalized()
+	expected_mirror_up -= 2.0 * mirror_plane_normal * expected_mirror_up.dot(mirror_plane_normal)
+	expected_mirror_up = (expected_mirror_up - expected_mirror_forward * expected_mirror_up.dot(expected_mirror_forward)).normalized()
 	var actual_mirror_forward := -mirror_camera.global_transform.basis.z.normalized()
+	var actual_mirror_up := mirror_camera.global_transform.basis.y.normalized()
 	var mirror_material_for_orientation := mirror_surface.material_override as StandardMaterial3D
-	if not mirror_camera.global_position.is_equal_approx(expected_mirror_position) or actual_mirror_forward.dot(expected_mirror_forward) < 0.985 or mirror_camera.global_transform.basis.determinant() < 0.999 or mirror_material_for_orientation.uv1_scale.x > -0.99 or absf(mirror_material_for_orientation.uv1_offset.x - 1.0) > 0.01:
-		_fail("The mirror camera must sit at the glass, aim at the avatar, and show a horizontally reversed image.")
+	if not mirror_camera.global_position.is_equal_approx(expected_mirror_position) or actual_mirror_forward.dot(expected_mirror_forward) < 0.999 or actual_mirror_up.dot(expected_mirror_up) < 0.999 or mirror_camera.global_transform.basis.determinant() < 0.999:
+		_fail("The mirror camera did not reproduce the true reflected position and orientation.")
 		return
+	if mirror_material_for_orientation.uv1_scale != Vector3.ONE or mirror_material_for_orientation.uv1_offset != Vector3.ZERO:
+		_fail("The mirror image must be reflected by the camera transform, not by a second texture flip.")
+		return
+	for frame_name in ["Mirror frame top", "Mirror frame bottom", "Mirror frame side A", "Mirror frame side B"]:
+		var frame_body := game.get_node(frame_name) as StaticBody3D
+		var frame_mesh := frame_body.get_child(1) as MeshInstance3D
+		if frame_mesh.layers != 4:
+			_fail("The wooden frame must not obstruct the virtual mirror camera.")
+			return
 	if (mirror_surface.layers & main_camera.cull_mask) == 0 or mirror_camera.cull_mask != 3 or (mirror_camera.cull_mask & 4) != 0 or not bool(mirror_editor.call("is_tracking_camera")) or int(mirror_editor.call("get_tracked_camera_instance_id")) != main_camera.get_instance_id():
 		_fail("The mirror glass is hidden from the player or the reflection camera is not tracking the active camera.")
 		return

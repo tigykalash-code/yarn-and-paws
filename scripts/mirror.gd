@@ -1,5 +1,8 @@
 extends StaticBody3D
 
+const MIRROR_RENDER_LAYER_MASK: int = 3 # Room objects + the player's avatar.
+const MIRROR_EXCLUSION_LAYER_MASK: int = 4 # Wall, mirror glass, and its wooden frame.
+
 var shop_owner: Node
 var mirror_viewport: SubViewport
 var reflection_camera: Camera3D
@@ -20,7 +23,7 @@ func initialize_reflection() -> void:
 
 	mirror_viewport = SubViewport.new()
 	mirror_viewport.name = "MirrorReflectionViewport"
-	mirror_viewport.size = Vector2i(780, 1440)
+	mirror_viewport.size = Vector2i(900, 1440)
 	mirror_viewport.world_3d = get_viewport().world_3d
 	mirror_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	mirror_viewport.render_target_clear_mode = SubViewport.CLEAR_MODE_ALWAYS
@@ -30,10 +33,9 @@ func initialize_reflection() -> void:
 
 	reflection_camera = Camera3D.new()
 	reflection_camera.name = "MirrorReflectionCamera"
-	reflection_camera.cull_mask = 3 # Room geometry + the player's dedicated avatar layer.
+	reflection_camera.cull_mask = MIRROR_RENDER_LAYER_MASK
 	reflection_camera.near = 0.03
 	reflection_camera.far = 180.0
-	reflection_camera.current = true
 	reflection_camera.keep_aspect = Camera3D.KEEP_HEIGHT
 	reflection_camera.process_priority = -100
 	mirror_viewport.add_child(reflection_camera)
@@ -55,16 +57,12 @@ func initialize_reflection() -> void:
 	reflection_surface.mesh = mirror_quad
 	reflection_surface.position = Vector3(0.065, 0.0, 0.0)
 	reflection_surface.rotation = Vector3(0.0, PI * 0.5, 0.0)
-	# Keep the mirror panel out of both the player's view and its own reflection render.
-	reflection_surface.layers = 4
+	reflection_surface.layers = MIRROR_EXCLUSION_LAYER_MASK
 	reflection_surface.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 	var mirror_material := StandardMaterial3D.new()
 	mirror_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mirror_material.albedo_texture = mirror_viewport.get_texture()
-	# The camera faces the character directly; flip the resulting image like a mirror.
-	mirror_material.uv1_scale = Vector3(-1.0, 1.0, 1.0)
-	mirror_material.uv1_offset = Vector3(1.0, 0.0, 0.0)
 	mirror_material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
 	mirror_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mirror_material.albedo_color = Color.WHITE
@@ -88,58 +86,85 @@ func _sync_reflection_camera() -> void:
 	var source_camera := main_viewport.get_camera_3d()
 	if source_camera == null or source_camera == reflection_camera:
 		return
-	# Keep the reflection camera directly inside the mirror, facing the room.
-	# Reflecting it behind the wall made the wall occlude the character image.
+
+	# A flat mirror produces a virtual camera behind the glass: reflect its
+	# position, viewing direction, and up vector across the glass plane.
 	var plane_normal := reflection_surface.global_transform.basis.z.normalized()
 	var plane_point := reflection_surface.global_position
 	var signed_distance := (source_camera.global_position - plane_point).dot(plane_normal)
 	if absf(signed_distance) < 0.01:
 		return
-	var viewer_normal := plane_normal if signed_distance > 0.0 else -plane_normal
-	var camera_position := plane_point + viewer_normal * 0.075
-	# Aim at the player's full 3D avatar rather than the first-person camera.
-	var player_root := source_camera.get_parent().get_parent() as Node3D
-	if player_root == null:
+
+	var reflected_position := source_camera.global_position - 2.0 * signed_distance * plane_normal
+	var source_basis := source_camera.global_transform.basis.orthonormalized()
+	var reflected_forward := _reflect_direction(-source_basis.z, plane_normal).normalized()
+	var reflected_up := _reflect_direction(source_basis.y, plane_normal).normalized()
+	if reflected_forward.length_squared() < 0.0001 or reflected_up.length_squared() < 0.0001:
 		return
-	var avatar := player_root.get_node_or_null("CharacterAvatar") as Node3D
-	var target_position := player_root.global_position + Vector3.UP * 1.0
-	if avatar != null:
-		target_position = avatar.global_position + Vector3.UP * 1.0
-	var view_distance := camera_position.distance_to(target_position)
-	if view_distance < 0.1:
+
+	# A reflection reverses handedness. Rebuild a valid right-handed camera basis;
+	# this produces the mirror's left/right reversal without flipping the texture.
+	reflected_up = (reflected_up - reflected_forward * reflected_up.dot(reflected_forward)).normalized()
+	var reflected_right := reflected_forward.cross(reflected_up).normalized()
+	if reflected_right.length_squared() < 0.0001 or reflected_up.length_squared() < 0.0001:
 		return
-	reflection_camera.projection = Camera3D.PROJECTION_PERSPECTIVE
+	var reflected_basis := Basis(
+		reflected_right,
+		reflected_up,
+		-reflected_forward
+	).orthonormalized()
+
+	reflection_camera.projection = source_camera.projection
+	reflection_camera.fov = source_camera.fov
+	reflection_camera.size = source_camera.size
 	reflection_camera.keep_aspect = Camera3D.KEEP_HEIGHT
-	reflection_camera.near = 0.03
-	reflection_camera.far = maxf(80.0, source_camera.far)
-	reflection_camera.cull_mask = 3
-	# Fit the whole avatar vertically in the portrait-shaped mirror.
-	var desired_view_height := 2.85
-	reflection_camera.fov = clampf(rad_to_deg(2.0 * atan(desired_view_height / (2.0 * view_distance))), 20.0, 68.0)
-	reflection_camera.global_position = camera_position
-	reflection_camera.look_at(target_position, Vector3.UP)
+	reflection_camera.frustum_offset = source_camera.frustum_offset
+	reflection_camera.h_offset = source_camera.h_offset
+	reflection_camera.v_offset = source_camera.v_offset
+	reflection_camera.near = maxf(0.03, source_camera.near)
+	reflection_camera.far = source_camera.far
+	reflection_camera.cull_mask = MIRROR_RENDER_LAYER_MASK
+	reflection_camera.global_transform = Transform3D(reflected_basis, reflected_position)
 	reflection_camera.make_current()
 	_last_source_camera_instance_id = source_camera.get_instance_id()
 	_last_reflection_side = signf(signed_distance)
+
 
 func _reflect_direction(direction: Vector3, normal: Vector3) -> Vector3:
 	return direction - 2.0 * normal * direction.dot(normal)
 
 
-func get_reflected_camera_position(_source_camera: Camera3D = null) -> Vector3:
-	if reflection_camera != null and is_instance_valid(reflection_camera):
-		return reflection_camera.global_position
-	return Vector3.ZERO
+func get_reflected_camera_position(source_camera: Camera3D = null) -> Vector3:
+	var source := source_camera
+	if source == null and get_viewport() != null:
+		source = get_viewport().get_camera_3d()
+	if source == null or reflection_surface == null:
+		return Vector3.ZERO
+	var normal := reflection_surface.global_transform.basis.z.normalized()
+	var point := reflection_surface.global_position
+	var distance := (source.global_position - point).dot(normal)
+	return source.global_position - 2.0 * distance * normal
 
-func get_reflected_camera_forward(_source_camera: Camera3D = null) -> Vector3:
-	if reflection_camera != null and is_instance_valid(reflection_camera):
-		return -reflection_camera.global_transform.basis.z.normalized()
-	return Vector3.ZERO
 
-func get_reflected_camera_up(_source_camera: Camera3D = null) -> Vector3:
-	if reflection_camera != null and is_instance_valid(reflection_camera):
-		return reflection_camera.global_transform.basis.y.normalized()
-	return Vector3.ZERO
+func get_reflected_camera_forward(source_camera: Camera3D = null) -> Vector3:
+	var source := source_camera
+	if source == null and get_viewport() != null:
+		source = get_viewport().get_camera_3d()
+	if source == null or reflection_surface == null:
+		return Vector3.ZERO
+	var normal := reflection_surface.global_transform.basis.z.normalized()
+	return _reflect_direction(-source.global_transform.basis.z.normalized(), normal).normalized()
+
+
+func get_reflected_camera_up(source_camera: Camera3D = null) -> Vector3:
+	var source := source_camera
+	if source == null and get_viewport() != null:
+		source = get_viewport().get_camera_3d()
+	if source == null or reflection_surface == null:
+		return Vector3.ZERO
+	var normal := reflection_surface.global_transform.basis.z.normalized()
+	return _reflect_direction(source.global_transform.basis.y.normalized(), normal).normalized()
+
 
 func get_mirror_plane_normal() -> Vector3:
 	if reflection_surface == null:
@@ -158,10 +183,8 @@ func get_tracked_camera_instance_id() -> int:
 func get_reflection_camera() -> Camera3D:
 	return reflection_camera if reflection_camera != null and is_instance_valid(reflection_camera) else null
 
+
 func is_reflection_active() -> bool:
-	# The mirror is created before the player. Force a first sync when queried so the
-	# first visible frame already uses the active player's camera instead of waiting
-	# for the mirror's next _process tick.
 	if _reflection_initialized:
 		_sync_reflection_camera()
 	return _reflection_initialized and mirror_viewport != null and reflection_camera != null and reflection_surface != null and reflection_camera.current and is_tracking_camera()

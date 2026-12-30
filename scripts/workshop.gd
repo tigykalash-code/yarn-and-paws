@@ -725,10 +725,14 @@ func _build_workshop() -> void:
 	mirror.set("shop_owner", self)
 	mirror.add_to_group("interactable")
 	mirror.call("initialize_reflection")
-	_add_box(self, "Mirror frame top", Vector3(-8.62, 3.08, -1.6), Vector3(0.26, 0.14, 1.65), Color(0.57, 0.34, 0.23))
-	_add_box(self, "Mirror frame bottom", Vector3(-8.62, 0.36, -1.6), Vector3(0.26, 0.14, 1.65), Color(0.57, 0.34, 0.23))
-	_add_box(self, "Mirror frame side A", Vector3(-8.62, 1.72, -2.39), Vector3(0.26, 2.8, 0.14), Color(0.57, 0.34, 0.23))
-	_add_box(self, "Mirror frame side B", Vector3(-8.62, 1.72, -0.81), Vector3(0.26, 2.8, 0.14), Color(0.57, 0.34, 0.23))
+	var mirror_frame_top := _add_box(self, "Mirror frame top", Vector3(-8.62, 3.08, -1.6), Vector3(0.26, 0.14, 1.65), Color(0.57, 0.34, 0.23))
+	var mirror_frame_bottom := _add_box(self, "Mirror frame bottom", Vector3(-8.62, 0.36, -1.6), Vector3(0.26, 0.14, 1.65), Color(0.57, 0.34, 0.23))
+	var mirror_frame_side_a := _add_box(self, "Mirror frame side A", Vector3(-8.62, 1.72, -2.39), Vector3(0.26, 2.8, 0.14), Color(0.57, 0.34, 0.23))
+	var mirror_frame_side_b := _add_box(self, "Mirror frame side B", Vector3(-8.62, 1.72, -0.81), Vector3(0.26, 2.8, 0.14), Color(0.57, 0.34, 0.23))
+	# The virtual mirror camera is behind the glass. Hide the frame from that camera
+	# while keeping it visible to the first-person player.
+	for mirror_frame in [mirror_frame_top, mirror_frame_bottom, mirror_frame_side_a, mirror_frame_side_b]:
+		_set_body_visual_layers(mirror_frame, 4)
 	_build_wall_clock()
 
 	_add_box(self, "Storage cabinet", Vector3(-5.9, 0.72, 3.7), Vector3(2.1, 1.45, 0.8), Color(0.71, 0.52, 0.39))
