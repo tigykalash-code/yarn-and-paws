@@ -269,6 +269,7 @@ func _sanitize_profile(profile: Dictionary) -> Dictionary:
 
 
 func _on_peer_connected(peer_id: int) -> void:
+	print("NETWORK_DEBUG: peer_connected id=", peer_id, " host=", is_host(), " peers=", multiplayer.get_peers())
 	peer_joined.emit(peer_id)
 	status_changed.emit(session_state, "Игрок подключился. Игроков: %d/%d." % [get_connected_peer_count(), MAX_TOTAL_PLAYERS])
 

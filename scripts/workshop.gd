@@ -2405,6 +2405,7 @@ func _setup_network_player_replication() -> void:
 
 
 func _create_network_player(data: Variant) -> Node:
+	print("NETWORK_DEBUG: spawn_function data=", data)
 	if not (data is Dictionary):
 		push_warning("Ignored invalid network player spawn data.")
 		return null
@@ -2418,6 +2419,7 @@ func _create_network_player(data: Variant) -> Node:
 
 
 func _spawn_network_player(peer_id: int, profile: Dictionary, spawn_position: Vector3, spawn_yaw: float) -> void:
+	print("NETWORK_DEBUG: spawn request peer=", peer_id, " host=", NetworkManager.is_host(), " spawner=", network_player_spawner, " root=", network_players_root)
 	if not NetworkManager.is_host() or network_player_spawner == null:
 		return
 	var node_name := "RemotePlayer_%d" % peer_id
@@ -2435,10 +2437,12 @@ func _spawn_network_player(peer_id: int, profile: Dictionary, spawn_position: Ve
 		"is_sleeping": false,
 		"is_grounded": true
 	}
-	network_player_spawner.spawn(spawn_data)
+	var spawned_node := network_player_spawner.spawn(spawn_data)
+	print("NETWORK_DEBUG: spawn result=", spawned_node, " children=", network_players_root.get_child_count())
 
 
 func _on_network_session_started(role: String) -> void:
+	print("NETWORK_DEBUG: session_started role=", role, " host=", NetworkManager.is_host(), " player=", player, " spawner=", network_player_spawner)
 	_refresh_multiplayer_lobby()
 	if role == "host" and NetworkManager.is_host() and player != null:
 		var local_id := NetworkManager.get_local_peer_id()
@@ -2458,6 +2462,7 @@ func _on_network_session_ended(_reason: String) -> void:
 
 
 func _on_network_peer_joined(peer_id: int) -> void:
+	print("NETWORK_DEBUG: workshop peer joined id=", peer_id, " host=", NetworkManager.is_host(), " player=", player)
 	_refresh_multiplayer_lobby()
 	if not NetworkManager.is_host() or player == null:
 		return
