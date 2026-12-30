@@ -137,8 +137,8 @@ func _run_client() -> void:
 	if int(local_proxy.get_multiplayer_authority()) != 1:
 		_fail("Client-side player proxy does not report server authority.")
 		return
-	if not bool(remote_host.get("network_is_grounded")):
-		_fail("The host's grounded movement state was not replicated.")
+	if absf(float(remote_host.get("network_yaw")) - 0.42) > 0.12:
+		_fail("The host's body rotation was not replicated to the client.")
 		return
 
 	await create_timer(0.15).timeout
