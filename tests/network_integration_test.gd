@@ -351,6 +351,7 @@ func _run_client() -> void:
 	if not near_workbench:
 		_fail("Client could not approach the shared crafting station.")
 		return
+	game.call("_enter_game")
 	game.call("_on_crafting_requested")
 	game.call("_on_craft_recipe_selected", 0)
 	game.call("_on_craft_color_selected", 0)
