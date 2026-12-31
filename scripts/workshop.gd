@@ -3012,6 +3012,7 @@ func _on_network_shared_golden_state_changed(state: Dictionary) -> void:
 	if not NetworkManager.is_session_active():
 		return
 	var previous_hatch_open := golden_hatch_open
+	var previous_yarn_count := golden_yarn_count
 	var previous_yarn_used := golden_yarn_used
 	var previous_sweater_knitted := golden_sweater_knitted
 	var previous_attempt_serial := _network_golden_attempt_serial_seen
