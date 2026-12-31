@@ -689,6 +689,7 @@ func _build_workshop() -> void:
 	workbench.name = "CrochetWorkbench"
 	workbench.set_script(CRAFTING_STATION_SCRIPT)
 	workbench.add_to_group("interactable")
+	workbench.add_to_group("crafting_stations")
 	workbench.process_mode = Node.PROCESS_MODE_PAUSABLE
 	workbench.connect("crafting_requested", _on_crafting_requested)
 	for x in [-1.45, 1.85]:

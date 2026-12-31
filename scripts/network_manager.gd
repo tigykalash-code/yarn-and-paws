@@ -505,6 +505,7 @@ func _server_apply_craft_stitch(peer_id: int, recipe_id: String, color_key: Stri
 		if str(session.get("recipe_id", "")) != recipe_id or str(session.get("color", "")) != color_key:
 			_reject_crafting(peer_id, "Сначала закончи текущую игрушку или выйди из вязания.")
 			return false
+	session["active"] = true
 
 	var now_msec := Time.get_ticks_msec()
 	var previous_stitch_msec := int(_last_craft_stitch_msec.get(peer_id, 0))
