@@ -114,6 +114,9 @@ const STORY_NOTE_DATA: Dictionary = {
 }
 const BASE_INVENTORY_CAPACITY: int = 3
 const MAX_INVENTORY_UPGRADE_LEVEL: int = 15
+const GOLDEN_YARN_REQUIRED_COUNT: int = 5
+const GOLDEN_SWEATER_LOOP_TARGET: int = 100
+const GOLDEN_SWEATER_MIN_ACCURATE_STITCHES: int = 50
 const CRAFT_RECIPES: Array[Dictionary] = [
 	{"id": "plush_cat", "name": "Вязаный котик", "yarn_cost": 2, "loops": 10, "base_price": 10, "unlock_level": 0},
 	{"id": "star_charm", "name": "Звёздочка-брелок", "yarn_cost": 1, "loops": 10, "base_price": 5, "unlock_level": 1},
@@ -125,7 +128,7 @@ const CRAFT_RECIPES: Array[Dictionary] = [
 	{"id": "yarn_basket", "name": "Корзинка для пряжи", "yarn_cost": 6, "loops": 10, "base_price": 24, "unlock_level": 3},
 	{"id": "cozy_bear", "name": "Плюшевый мишка", "yarn_cost": 5, "loops": 10, "base_price": 25, "unlock_level": 4},
 	{"id": "heart_cushion", "name": "Подушка-сердечко", "yarn_cost": 4, "loops": 10, "base_price": 22, "unlock_level": 4},
-	{"id": "golden_sweater", "name": "Золотой свитер", "yarn_cost": 5, "loops": 15, "base_price": 0, "unlock_level": 99}
+	{"id": "golden_sweater", "name": "Золотой свитер", "yarn_cost": 5, "golden_yarn_cost": 5, "loops": 100, "minimum_accurate_stitches": 50, "base_price": 0, "unlock_level": 99}
 ]
 const ORDER_QUEUE_CAPACITY: int = 3
 const CUSTOMER_WAIT_TIME: float = 60.0
@@ -226,12 +229,14 @@ var story_journal_panel: PanelContainer
 var story_journal_label: Label
 var story_journal_open: bool = false
 var golden_hatch: StaticBody3D
-var golden_yarn_item: StaticBody3D
+var golden_yarn_items: Array[StaticBody3D] = []
 var golden_yarn_held_visual: Node3D
 var golden_vault_root: Node3D
 var golden_hatch_open: bool = false
 var golden_hatch_area_cleared: bool = false
 var golden_yarn_found: bool = false
+var golden_yarn_count: int = 0
+var golden_yarn_collected_ids: Array[int] = []
 var golden_yarn_used: bool = false
 var golden_sweater_knitted: bool = false
 var golden_pattern_panel: PanelContainer
@@ -1232,7 +1237,7 @@ func _build_workshop_collection() -> void:
 func _update_collection_board() -> void:
 	if collection_board_label == null:
 		return
-	var recipe_count := _get_unlocked_recipes().size()
+	var recipe_count := _get_unlocked_recipes(false).size()
 	collection_board_label.text = "УСПЕХИ МАГАЗИНА\nИгрушки: %d\nКотики: %d\nСхемы: %d / 10\nРепутация: %d" % [crafted_toys.size(), customers_served, recipe_count, shop_reputation]
 
 
@@ -1835,24 +1840,37 @@ func _build_golden_hideout() -> void:
 	vault_light.light_cull_mask = 7
 	golden_vault_root.add_child(vault_light)
 	golden_vault_root.visible = false
-	_create_golden_yarn_item()
+	for yarn_index in range(GOLDEN_YARN_REQUIRED_COUNT):
+		_create_golden_yarn_item(yarn_index)
 	golden_hatch.call("set_story_unlocked", false)
 
 
-func _create_golden_yarn_item() -> void:
+func _create_golden_yarn_item(yarn_index: int) -> void:
 	if golden_vault_root == null or not is_instance_valid(golden_vault_root):
 		return
-	if golden_yarn_item != null and is_instance_valid(golden_yarn_item):
+	if yarn_index < 0 or yarn_index >= GOLDEN_YARN_REQUIRED_COUNT:
 		return
-	if golden_yarn_found or golden_yarn_used:
+	if golden_yarn_collected_ids.has(yarn_index) or golden_yarn_used:
 		return
-	golden_yarn_item = StaticBody3D.new()
-	golden_yarn_item.name = "GoldenYarnStoryItem"
-	golden_yarn_item.set_script(GOLDEN_YARN_SCRIPT)
-	golden_yarn_item.position = Vector3(0.0, -3.95, -0.48)
-	golden_yarn_item.call("configure", self)
-	golden_yarn_item.collision_layer = 0
-	golden_vault_root.add_child(golden_yarn_item)
+	for existing_item in golden_yarn_items:
+		if existing_item != null and is_instance_valid(existing_item) and int(existing_item.get_meta("golden_yarn_index", -1)) == yarn_index:
+			return
+	var positions: Array[Vector3] = [
+		Vector3(-1.55, -3.95, -1.10),
+		Vector3(-0.78, -3.95, -0.55),
+		Vector3(0.0, -3.95, -1.15),
+		Vector3(0.78, -3.95, -0.55),
+		Vector3(1.55, -3.95, -1.10)
+	]
+	var item := StaticBody3D.new()
+	item.name = "GoldenYarnStoryItem_%d" % (yarn_index + 1)
+	item.set_script(GOLDEN_YARN_SCRIPT)
+	item.position = positions[yarn_index]
+	item.set_meta("golden_yarn_index", yarn_index)
+	item.call("configure", self, yarn_index)
+	item.collision_layer = 0
+	golden_vault_root.add_child(item)
+	golden_yarn_items.append(item)
 
 
 func _refresh_golden_hideout() -> void:
@@ -1870,12 +1888,22 @@ func _refresh_golden_hideout() -> void:
 	golden_hatch.call("set_open", golden_hatch_open and unlocked, false)
 	if golden_vault_root != null and is_instance_valid(golden_vault_root):
 		golden_vault_root.visible = golden_hatch_open and unlocked
-	if not golden_yarn_found and not golden_yarn_used:
-		_create_golden_yarn_item()
-	if golden_yarn_item != null and is_instance_valid(golden_yarn_item):
-		var yarn_item_visible := golden_hatch_open and not golden_yarn_found and not golden_yarn_used
-		golden_yarn_item.visible = yarn_item_visible
-		golden_yarn_item.collision_layer = 2 if yarn_item_visible else 0
+	if not golden_yarn_used:
+		for yarn_index in range(GOLDEN_YARN_REQUIRED_COUNT):
+			_create_golden_yarn_item(yarn_index)
+	for item in golden_yarn_items:
+		if item == null or not is_instance_valid(item):
+			continue
+		var yarn_index := int(item.get_meta("golden_yarn_index", -1))
+		var already_collected := golden_yarn_collected_ids.has(yarn_index)
+		if already_collected:
+			item.visible = false
+			item.collision_layer = 0
+			item.queue_free()
+			continue
+		var item_visible := golden_hatch_open and unlocked and not golden_yarn_used
+		item.visible = item_visible
+		item.collision_layer = 2 if item_visible else 0
 
 
 func open_golden_hatch() -> String:
@@ -1884,19 +1912,16 @@ func open_golden_hatch() -> String:
 	if story_step < 4:
 		return "Сначала собери все подсказки о золотой нити."
 	if golden_hatch_open:
-		return "Люк уже открыт. Внизу виден старый тайник."
+		return "Люк уже открыт. В тайнике видны пять золотых мотков."
 	golden_hatch_open = true
 	golden_hatch.call("set_story_unlocked", true)
 	golden_hatch.call("set_open", true, true)
 	if golden_vault_root != null and is_instance_valid(golden_vault_root):
 		golden_vault_root.visible = true
-	if golden_yarn_item != null and is_instance_valid(golden_yarn_item):
-		var yarn_item_visible := not golden_yarn_found and not golden_yarn_used
-		golden_yarn_item.visible = yarn_item_visible
-		golden_yarn_item.collision_layer = 2 if yarn_item_visible else 0
+	_refresh_golden_hideout()
 	_save_game()
-	_show_message("Люк открылся. Под горой пряжи скрывается старая каменная комната!", 5.0)
-	return "Ты открыл люк. Спустись в тайник — там что-то золотое."
+	_show_message("Люк открылся. В тайнике под горой спрятаны пять золотых мотков!", 5.0)
+	return "Ты открыл люк. Спустись в тайник и собери все пять золотых мотков."
 
 
 func exit_golden_hideout() -> String:
@@ -1909,26 +1934,38 @@ func exit_golden_hideout() -> String:
 	return "Ты поднялся обратно в ангар."
 
 
-func collect_golden_yarn() -> String:
-	if not golden_hatch_open or golden_yarn_found or golden_yarn_used:
-		return "Золотой моток тихо мерцает."
-	if golden_yarn_item != null and is_instance_valid(golden_yarn_item):
-		golden_yarn_item.queue_free()
-	golden_yarn_item = null
-	golden_yarn_found = true
-	story_step = 5
+func collect_golden_yarn(yarn_index: int = 0) -> String:
+	if not golden_hatch_open or golden_yarn_used:
+		return "Золотые мотки пока недоступны."
+	if yarn_index < 0 or yarn_index >= GOLDEN_YARN_REQUIRED_COUNT or golden_yarn_collected_ids.has(yarn_index):
+		return "Этот золотой моток уже подобран."
+	var collected_item: StaticBody3D
+	for item in golden_yarn_items:
+		if item != null and is_instance_valid(item) and int(item.get_meta("golden_yarn_index", -1)) == yarn_index:
+			collected_item = item
+			break
+	if collected_item != null and is_instance_valid(collected_item):
+		collected_item.queue_free()
+		golden_yarn_items.erase(collected_item)
+	golden_yarn_collected_ids.append(yarn_index)
+	golden_yarn_collected_ids.sort()
+	golden_yarn_count = mini(golden_yarn_collected_ids.size(), GOLDEN_YARN_REQUIRED_COUNT)
+	golden_yarn_found = golden_yarn_count >= GOLDEN_YARN_REQUIRED_COUNT
 	_restore_held_golden_yarn()
 	_refresh_recipe_options()
 	_update_story_tracker()
 	_save_game()
-	_open_golden_pattern_panel()
-	return "Ты нашёл золотой моток! Он появился у тебя в лапах. Открыта выкройка золотого свитера."
+	if golden_yarn_found:
+		story_step = 5
+		_update_story_tracker()
+		_save_game()
+		_open_golden_pattern_panel()
+		return "Ты собрал все пять золотых мотков! Они появились у тебя в лапах. Открыта выкройка золотого свитера."
+	return "Золотой моток подобран: %d/%d. Собери остальные в тайнике." % [golden_yarn_count, GOLDEN_YARN_REQUIRED_COUNT]
 
 
 func _create_held_golden_yarn_visual() -> void:
-	if player == null or not is_instance_valid(player):
-		return
-	if golden_yarn_held_visual != null and is_instance_valid(golden_yarn_held_visual):
+	if player == null or not is_instance_valid(player) or golden_yarn_count <= 0 or golden_yarn_used:
 		return
 	var camera := player.get_node_or_null("Head/Camera3D") as Camera3D
 	if camera == null:
@@ -1939,12 +1976,6 @@ func _create_held_golden_yarn_visual() -> void:
 	golden_yarn_held_visual.rotation_degrees = Vector3(18.0, -14.0, -18.0)
 	golden_yarn_held_visual.scale = Vector3.ONE * 0.82
 	camera.add_child(golden_yarn_held_visual)
-	var core := MeshInstance3D.new()
-	core.name = "GoldenYarnInPawsCore"
-	var sphere := SphereMesh.new()
-	sphere.radius = 0.25
-	sphere.height = 0.5
-	core.mesh = sphere
 	var gold := StandardMaterial3D.new()
 	gold.albedo_color = Color(1.0, 0.67, 0.12)
 	gold.metallic = 0.28
@@ -1952,23 +1983,37 @@ func _create_held_golden_yarn_visual() -> void:
 	gold.emission_enabled = true
 	gold.emission = Color(1.0, 0.48, 0.05)
 	gold.emission_energy_multiplier = 1.35
-	core.material_override = gold
-	golden_yarn_held_visual.add_child(core)
-	for strand_index in range(5):
-		var strand := MeshInstance3D.new()
-		strand.name = "GoldenYarnInPawsStrand_%d" % strand_index
-		var torus := TorusMesh.new()
-		torus.inner_radius = 0.19
-		torus.outer_radius = 0.225
-		strand.mesh = torus
-		strand.rotation_degrees = Vector3(float(strand_index) * 27.0 + 18.0, float(strand_index) * 61.0, float(strand_index) * 39.0)
-		var strand_material := StandardMaterial3D.new()
-		strand_material.albedo_color = Color(1.0, 0.88, 0.43) if strand_index % 2 == 0 else Color(0.96, 0.56, 0.08)
-		strand_material.emission_enabled = true
-		strand_material.emission = Color(1.0, 0.64, 0.13)
-		strand_material.emission_energy_multiplier = 1.3
-		strand.material_override = strand_material
-		golden_yarn_held_visual.add_child(strand)
+	var bright := StandardMaterial3D.new()
+	bright.albedo_color = Color(1.0, 0.88, 0.43)
+	bright.emission_enabled = true
+	bright.emission = Color(1.0, 0.64, 0.13)
+	bright.emission_energy_multiplier = 1.3
+	for yarn_index in range(golden_yarn_count):
+		var ball := Node3D.new()
+		ball.name = "GoldenYarnInPawsBall_%d" % (yarn_index + 1)
+		var column := float(yarn_index % 3) - 1.0
+		var row := float(int(yarn_index / 3)) - 0.5
+		ball.position = Vector3(column * 0.19, row * 0.20, 0.0)
+		ball.rotation_degrees = Vector3(float(yarn_index) * 17.0, float(yarn_index) * 31.0, float(yarn_index) * 13.0)
+		golden_yarn_held_visual.add_child(ball)
+		var core := MeshInstance3D.new()
+		core.name = "GoldenYarnCore"
+		var sphere := SphereMesh.new()
+		sphere.radius = 0.135
+		sphere.height = 0.27
+		core.mesh = sphere
+		core.material_override = gold
+		ball.add_child(core)
+		for strand_index in range(3):
+			var strand := MeshInstance3D.new()
+			strand.name = "GoldenYarnStrand_%d" % strand_index
+			var torus := TorusMesh.new()
+			torus.inner_radius = 0.098
+			torus.outer_radius = 0.12
+			strand.mesh = torus
+			strand.rotation_degrees = Vector3(float(strand_index) * 43.0 + 20.0, float(strand_index) * 59.0, float(strand_index) * 37.0)
+			strand.material_override = bright if strand_index % 2 == 0 else gold
+			ball.add_child(strand)
 	var glow := OmniLight3D.new()
 	glow.name = "GoldenYarnInPawsGlow"
 	glow.light_color = Color(1.0, 0.68, 0.20)
@@ -1979,12 +2024,14 @@ func _create_held_golden_yarn_visual() -> void:
 
 
 func _restore_held_golden_yarn() -> void:
-	if golden_yarn_found and not golden_yarn_used:
-		_create_held_golden_yarn_visual()
-	else:
-		if golden_yarn_held_visual != null and is_instance_valid(golden_yarn_held_visual):
-			golden_yarn_held_visual.queue_free()
+	if golden_yarn_held_visual != null and is_instance_valid(golden_yarn_held_visual):
+		var old_visual := golden_yarn_held_visual
 		golden_yarn_held_visual = null
+		if old_visual.get_parent() != null:
+			old_visual.get_parent().remove_child(old_visual)
+		old_visual.queue_free()
+	if golden_yarn_count > 0 and not golden_yarn_used:
+		_create_held_golden_yarn_visual()
 	if craft_recipe_option != null:
 		_refresh_recipe_options()
 
@@ -5263,7 +5310,8 @@ func _refresh_recipe_options() -> void:
 	var available_recipes := _get_unlocked_recipes()
 	for index in range(available_recipes.size()):
 		var recipe: Dictionary = available_recipes[index]
-		craft_recipe_option.add_item("%s  •  %d мотк.  •  %d петель" % [recipe.name, recipe.yarn_cost, recipe.loops])
+		var material_label := "золот. мотк." if str(recipe.get("id", "")) == "golden_sweater" else "мотк."
+		craft_recipe_option.add_item("%s  •  %d %s  •  %d петель" % [recipe.name, int(recipe.get("golden_yarn_cost", recipe.get("yarn_cost", 0))), material_label, recipe.loops])
 		craft_recipe_option.set_item_metadata(index, recipe.id)
 		if str(recipe.id) == str(selected_craft_recipe.get("id", "plush_cat")):
 			selected = index
@@ -5282,18 +5330,27 @@ func _on_craft_recipe_selected(index: int) -> void:
 			break
 	craft_loop_count = 0
 	craft_accuracy_score = 0
+	if golden_yarn_held_visual != null and is_instance_valid(golden_yarn_held_visual):
+		golden_yarn_held_visual.visible = recipe_id != "golden_sweater"
 	_update_craft_progress_label()
 	_update_craft_availability()
 
 
 func _update_craft_availability() -> void:
-	if selected_craft_recipe.is_empty() or selected_craft_color.is_empty():
+	if selected_craft_recipe.is_empty():
 		craft_button.disabled = true
 		return
 	var recipe_id := str(selected_craft_recipe.get("id", ""))
-	if recipe_id == "golden_sweater" and (not golden_yarn_found or golden_yarn_used):
+	if recipe_id == "golden_sweater":
+		var enough_golden_yarn := golden_yarn_count >= GOLDEN_YARN_REQUIRED_COUNT and not golden_yarn_used
+		craft_button.disabled = not enough_golden_yarn
+		if not enough_golden_yarn:
+			craft_status_label.text = "Нужно собрать 5 золотых мотков в тайнике: %d/5." % golden_yarn_count
+		else:
+			craft_status_label.text = "Золотые мотки готовы. Свяжи 100 петель и попади точно минимум 50 раз."
+		return
+	if selected_craft_color.is_empty():
 		craft_button.disabled = true
-		craft_status_label.text = "Для золотого свитера сначала найди золотой моток в тайнике."
 		return
 	var required := int(selected_craft_recipe.get("yarn_cost", 3))
 	var available := _get_inventory_total()
@@ -5431,7 +5488,11 @@ func _update_craft_progress_label() -> void:
 
 
 func _craft_stitch() -> void:
+	var recipe_id := str(selected_craft_recipe.get("id", ""))
 	if NetworkManager.is_session_active():
+		if recipe_id == "golden_sweater":
+			craft_status_label.text = "Золотой свитер можно связать только в одиночном сюжетном прохождении."
+			return
 		if selected_craft_recipe.is_empty() or selected_craft_color.is_empty():
 			craft_status_label.text = "Выбери схему и цвет пряжи."
 			return
@@ -5443,10 +5504,16 @@ func _craft_stitch() -> void:
 		if request_result != "Петля связана.":
 			craft_status_label.text = "Ожидаем подтверждение хоста…"
 		return
-	if selected_craft_color.is_empty() or _get_inventory_total() < int(selected_craft_recipe.get("yarn_cost", 3)):
-		craft_button.disabled = true
-		craft_status_label.text = "Не хватает пряжи для выбранного изделия."
-		return
+	if recipe_id == "golden_sweater":
+		if golden_yarn_count < GOLDEN_YARN_REQUIRED_COUNT or golden_yarn_used:
+			craft_button.disabled = true
+			craft_status_label.text = "Для золотого свитера нужны все 5 золотых мотков."
+			return
+	else:
+		if selected_craft_color.is_empty() or _get_inventory_total() < int(selected_craft_recipe.get("yarn_cost", 3)):
+			craft_button.disabled = true
+			craft_status_label.text = "Не хватает пряжи для выбранного изделия."
+			return
 
 	if craft_loop_count == 0:
 		craft_accuracy_score = 0
@@ -5488,40 +5555,47 @@ func _get_craft_quality(accurate_stitches: int) -> String:
 func _finish_crafted_toy() -> void:
 	if NetworkManager.is_session_active():
 		return
-	var crafting_recipe_id := str(selected_craft_recipe.get("id", ""))
-	if crafted_toys.size() >= MAX_DISPLAY_TOYS and crafting_recipe_id != "golden_sweater":
-		craft_status_label.text = "Стол готовых изделий заполнен. Возьми или продай одну из игрушек."
-		craft_loop_count = 0
-		craft_accuracy_score = 0
-		return
-	var yarn_cost := int(selected_craft_recipe.get("yarn_cost", 3))
 	var recipe_id := str(selected_craft_recipe.get("id", ""))
-	if recipe_id == "golden_sweater" and (not golden_yarn_found or golden_yarn_used):
-		craft_status_label.text = "Для золотого свитера нужен найденный золотой моток."
-		return
-	if not _remove_yarn(selected_craft_color, yarn_cost):
-		craft_status_label.text = "Не хватает пряжи, чтобы закончить игрушку."
-		craft_loop_count = 0
-		craft_accuracy_score = 0
-		return
-
 	if recipe_id == "golden_sweater":
+		if golden_yarn_count < GOLDEN_YARN_REQUIRED_COUNT or golden_yarn_used:
+			craft_status_label.text = "Для золотого свитера нужны все 5 золотых мотков из тайника."
+			craft_loop_count = 0
+			craft_accuracy_score = 0
+			_update_craft_progress_label()
+			return
 		var final_stitches := craft_accuracy_score
+		if final_stitches < GOLDEN_SWEATER_MIN_ACCURATE_STITCHES:
+			# Golden yarn is only consumed when the sweater meets the minimum stitch quality.
+			# On failure, all five skeins stay in the story inventory for another attempt.
+			craft_loop_count = 0
+			craft_accuracy_score = 0
+			if golden_yarn_held_visual != null and is_instance_valid(golden_yarn_held_visual):
+				golden_yarn_held_visual.visible = true
+			_update_craft_progress_label()
+			craft_status_label.text = "Пока не получилось: точных петель %d из 100, нужно минимум 50. Все 5 золотых мотков возвращены в инвентарь — попробуй ещё раз!" % final_stitches
+			craft_button.disabled = false
+			_save_game()
+			return
+
+		# Success consumes the five story skeins, equips the sweater, then starts the ending.
 		golden_yarn_used = true
 		golden_yarn_found = false
+		golden_yarn_count = 0
+		golden_yarn_collected_ids.clear()
 		golden_sweater_knitted = true
 		story_step = 6
 		completion_time_seconds = game_elapsed_seconds
-		if golden_yarn_held_visual != null and is_instance_valid(golden_yarn_held_visual):
-			golden_yarn_held_visual.queue_free()
-		golden_yarn_held_visual = null
+		_restore_held_golden_yarn()
 		if golden_pattern_panel != null:
 			golden_pattern_panel.visible = false
 		golden_pattern_open = false
 		craft_loop_count = 0
 		craft_accuracy_score = 0
-		craft_status_label.text = "Ты связал золотой свитер! Точные петли: %d из 15." % final_stitches
+		craft_status_label.text = "Золотой свитер готов! Точные петли: %d из 100. Ты автоматически надел его." % final_stitches
 		craft_progress_label.text = "Золотой свитер готов."
+		var avatar := player.get_node_or_null("CharacterAvatar") as Node3D
+		if avatar != null:
+			_add_golden_sweater_to_avatar(avatar)
 		_refresh_recipe_options()
 		_update_story_tracker()
 		_update_economy_ui()
@@ -5529,6 +5603,18 @@ func _finish_crafted_toy() -> void:
 		_save_game()
 		if not skip_ending_cutscene_for_tests:
 			call_deferred("_begin_ending_cutscene")
+		return
+
+	if crafted_toys.size() >= MAX_DISPLAY_TOYS:
+		craft_status_label.text = "Стол готовых изделий заполнен. Возьми или продай одну из игрушек."
+		craft_loop_count = 0
+		craft_accuracy_score = 0
+		return
+	var yarn_cost := int(selected_craft_recipe.get("yarn_cost", 3))
+	if not _remove_yarn(selected_craft_color, yarn_cost):
+		craft_status_label.text = "Не хватает пряжи, чтобы закончить игрушку."
+		craft_loop_count = 0
+		craft_accuracy_score = 0
 		return
 
 	var quality := _get_craft_quality(craft_accuracy_score)
@@ -5938,7 +6024,7 @@ func _build_golden_story_panels() -> void:
 	preview.add_child(collar)
 	layout.add_child(preview)
 	var details := Label.new()
-	details.text = "Для вязания нужно:\n• 5 обычных мотков пряжи\n• 15 петель\n• найденный золотой моток"
+	details.text = "Для вязания нужно:\n• 5 золотых мотков из тайника\n• 100 петель\n• не меньше 50 точных петель из 100"
 	details.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	details.add_theme_font_size_override("font_size", 18)
 	details.add_theme_color_override("font_color", Color(1.0, 0.94, 0.83))
@@ -6073,9 +6159,10 @@ func _show_victory_screen() -> void:
 func _add_golden_sweater_to_avatar(avatar: Node3D) -> void:
 	if avatar == null:
 		return
-	var previous := avatar.get_node_or_null("GoldenSweaterOnAvatar")
+	var previous := avatar.get_node_or_null("GoldenSweaterOnAvatar") as Node3D
 	if previous != null:
-		previous.queue_free()
+		ending_sweater_visual = previous
+		return
 	ending_sweater_visual = Node3D.new()
 	ending_sweater_visual.name = "GoldenSweaterOnAvatar"
 	avatar.add_child(ending_sweater_visual)
@@ -6582,10 +6669,13 @@ func _update_story_tracker() -> void:
 			story_body_label.text = "Легенда о золотом клубке открыта. Поговори с двумя разными котиками и найди две старые записки. Слухи: %d/2 • Записки: %d/2" % [mini(story_rumors_heard.size(), 2), mini(story_notes_found.size(), 2)]
 		4:
 			story_heading_label.text = "ГЛАВА 3 • ТАЙНИК ПОД ГОРОЙ"
-			story_body_label.text = "Подсказки собраны. Ищи звёздную метку и открой люк под горой пряжи в ангаре."
+			if not golden_hatch_open:
+				story_body_label.text = "Подсказки собраны. Ищи звёздную метку и открой люк под горой пряжи в ангаре."
+			else:
+				story_body_label.text = "Спустись в тайник и собери пять золотых мотков: %d/5." % golden_yarn_count
 		5:
 			story_heading_label.text = "ГЛАВА 4 • ЗОЛОТАЯ ВЫКРОЙКА"
-			story_body_label.text = "Золотой моток у тебя в лапах. Вернись к рабочему столу и свяжи золотой свитер: 5 обычных мотков и 15 петель."
+			story_body_label.text = "Пять золотых мотков у тебя в лапах. Свяжи 100 петель и попади точно не меньше 50 раз, чтобы свитер получился."
 		6:
 			story_heading_label.text = "ФИНАЛ • ПОЛЁТ К ЛУНЕ"
 			story_body_label.text = "Золотой свитер готов. Золотое сияние поднимает тебя к Луне..."
@@ -8205,6 +8295,12 @@ func _start_new_game() -> void:
 	golden_hatch_open = false
 	golden_hatch_area_cleared = false
 	golden_yarn_found = false
+	golden_yarn_count = 0
+	golden_yarn_collected_ids.clear()
+	for golden_item in golden_yarn_items:
+		if golden_item != null and is_instance_valid(golden_item):
+			golden_item.queue_free()
+	golden_yarn_items.clear()
 	golden_yarn_used = false
 	golden_sweater_knitted = false
 	game_elapsed_seconds = 0.0
@@ -8352,6 +8448,8 @@ func _save_game() -> void:
 		"golden_hatch_open": golden_hatch_open,
 		"golden_hatch_area_cleared": golden_hatch_area_cleared,
 		"golden_yarn_found": golden_yarn_found,
+		"golden_yarn_count": golden_yarn_count,
+		"golden_yarn_collected_ids": golden_yarn_collected_ids.duplicate(),
 		"golden_yarn_used": golden_yarn_used,
 		"golden_sweater_knitted": golden_sweater_knitted,
 		"game_elapsed_seconds": game_elapsed_seconds,
@@ -8417,7 +8515,29 @@ func _load_game() -> bool:
 	golden_hatch_open = bool(data.get("golden_hatch_open", false))
 	golden_hatch_area_cleared = bool(data.get("golden_hatch_area_cleared", false))
 	golden_yarn_found = bool(data.get("golden_yarn_found", false))
+	golden_yarn_count = clampi(int(data.get("golden_yarn_count", 0)), 0, GOLDEN_YARN_REQUIRED_COUNT)
+	golden_yarn_collected_ids.clear()
+	var saved_golden_ids: Variant = data.get("golden_yarn_collected_ids", [])
+	if saved_golden_ids is Array:
+		for raw_golden_id in saved_golden_ids:
+			var golden_id := int(raw_golden_id)
+			if golden_id >= 0 and golden_id < GOLDEN_YARN_REQUIRED_COUNT and not golden_yarn_collected_ids.has(golden_id):
+				golden_yarn_collected_ids.append(golden_id)
+	golden_yarn_collected_ids.sort()
+	if golden_yarn_found and golden_yarn_count == 0 and not bool(data.get("golden_yarn_used", false)):
+		# Migrate older saves where one pickup represented the complete golden-yarn quest item.
+		golden_yarn_count = GOLDEN_YARN_REQUIRED_COUNT
+		golden_yarn_collected_ids.clear()
+		for golden_id in range(GOLDEN_YARN_REQUIRED_COUNT):
+			golden_yarn_collected_ids.append(golden_id)
+	if not golden_yarn_collected_ids.is_empty():
+		golden_yarn_count = mini(golden_yarn_count, golden_yarn_collected_ids.size())
+	golden_yarn_found = golden_yarn_count >= GOLDEN_YARN_REQUIRED_COUNT and not bool(data.get("golden_yarn_used", false))
 	golden_yarn_used = bool(data.get("golden_yarn_used", false))
+	if golden_yarn_used:
+		golden_yarn_count = 0
+		golden_yarn_collected_ids.clear()
+		golden_yarn_found = false
 	golden_sweater_knitted = bool(data.get("golden_sweater_knitted", false))
 	game_elapsed_seconds = maxf(0.0, float(data.get("game_elapsed_seconds", 0.0)))
 	completion_time_seconds = maxf(0.0, float(data.get("completion_time_seconds", 0.0)))

@@ -1,10 +1,12 @@
 extends StaticBody3D
 
 var story_owner: Node
+var yarn_index: int = 0
 
 
-func configure(owner: Node) -> void:
+func configure(owner: Node, item_index: int = 0) -> void:
 	story_owner = owner
+	yarn_index = clampi(item_index, 0, 4)
 	collision_layer = 2
 	collision_mask = 0
 	add_to_group("interactable")
@@ -77,4 +79,4 @@ func get_interaction_text() -> String:
 func interact() -> String:
 	if story_owner == null or not is_instance_valid(story_owner):
 		return "Золотой моток тихо мерцает."
-	return str(story_owner.call("collect_golden_yarn"))
+	return str(story_owner.call("collect_golden_yarn", yarn_index))
