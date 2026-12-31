@@ -568,7 +568,7 @@ func _server_apply_craft_stitch(peer_id: int, recipe_id: String, color_key: Stri
 
 
 func _remove_craft_yarn(source_colors: Array[String], selected_color: String, amount: int) -> Array[String]:
-	var remaining := source_colors.duplicate()
+	var remaining: Array[String] = source_colors.duplicate()
 	var to_remove := maxi(0, amount)
 	for pass_index in range(2):
 		for color_index in range(remaining.size() - 1, -1, -1):
