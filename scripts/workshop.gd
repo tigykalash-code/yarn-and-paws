@@ -2607,7 +2607,7 @@ func _on_network_toy_ownership_changed(peer_id: int, toy_record: Dictionary, is_
 	var table_visual := _find_crafted_toy_visual(visual_id)
 	var owner_proxy := network_players_root.get_node_or_null("RemotePlayer_%d" % peer_id) if network_players_root != null else null
 	if owner_proxy != null and owner_proxy.has_method("set_network_held_toy"):
-		owner_proxy.call("set_network_held_toy", toy_record if is_held and peer_id != NetworkManager.get_local_peer_id() else {})
+		owner_proxy.call("set_network_held_toy", toy_record if is_held else {})
 	if is_held:
 		if table_visual != null:
 			table_visual.visible = false
