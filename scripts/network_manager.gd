@@ -23,6 +23,8 @@ signal shared_story_action_rejected(peer_id: int, reason: String)
 signal customer_order_state_changed(state: Dictionary)
 signal customer_sale_completed(peer_id: int, toy_record: Dictionary, result: Dictionary)
 signal customer_sale_rejected(peer_id: int, reason: String)
+signal shared_golden_state_changed(state: Dictionary)
+signal golden_action_rejected(peer_id: int, reason: String)
 
 const STORY_NOTE_IDS: Array[String] = ["workshop_letter", "warehouse_log"]
 const STORY_RUMOR_PERSONALITIES: Array[String] = ["Мечтатель", "Коллекционер", "Практик", "Перфекционист", "Весельчак", "Модница"]
@@ -73,6 +75,18 @@ var _shared_customer_order_state: Dictionary = {
 	"bad_reviews": 0,
 	"recent_orders": []
 }
+var _shared_golden_state: Dictionary = {
+	"hatch_open": false,
+	"collected_ids": [],
+	"yarn_used": false,
+	"sweater_knitted": false,
+	"stitch_count": 0,
+	"accurate_stitch_count": 0,
+	"attempt_serial": 0,
+	"last_attempt_accuracy": 0,
+	"last_attempt_success": false
+}
+var _last_golden_stitch_msec: Dictionary = {}
 
 
 func _ready() -> void:
@@ -144,6 +158,8 @@ func disconnect_session(reason: String = "Ты покинул комнату.") 
 	status_changed.emit(session_state, "Одиночная игра.")
 	session_ended.emit(reason)
 	_shared_story_state = {"story_step": 0, "story_notes_found": [], "story_rumors_heard": []}
+	_shared_golden_state = _sanitize_shared_golden_state({})
+	_last_golden_stitch_msec.clear()
 
 
 func is_session_active() -> bool:
@@ -406,6 +422,232 @@ func _reject_story_action(peer_id: int, reason: String) -> void:
 func _notify_story_action_rejected(reason: String) -> void:
 	shared_story_action_rejected.emit(get_local_peer_id(), reason)
 
+
+func get_shared_golden_state() -> Dictionary:
+	return _shared_golden_state.duplicate(true)
+
+
+func initialize_shared_golden_state(state: Dictionary) -> void:
+	if not is_host():
+		return
+	_shared_golden_state = _sanitize_shared_golden_state(state)
+	_broadcast_shared_golden_state.rpc(_shared_golden_state)
+
+
+func request_shared_golden_state() -> void:
+	if is_client():
+		_request_shared_golden_state.rpc_id(1)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _request_shared_golden_state() -> void:
+	if not is_host():
+		return
+	_send_shared_golden_state_to_peer(multiplayer.get_remote_sender_id())
+
+
+func _send_shared_golden_state_to_peer(peer_id: int) -> void:
+	if not is_host() or peer_id <= 1 or not multiplayer.get_peers().has(peer_id):
+		return
+	_receive_shared_golden_state.rpc_id(peer_id, _shared_golden_state)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _receive_shared_golden_state(state: Dictionary) -> void:
+	_shared_golden_state = _sanitize_shared_golden_state(state)
+	shared_golden_state_changed.emit(get_shared_golden_state())
+
+
+@rpc("authority", "call_local", "reliable")
+func _broadcast_shared_golden_state(state: Dictionary) -> void:
+	_shared_golden_state = _sanitize_shared_golden_state(state)
+	shared_golden_state_changed.emit(get_shared_golden_state())
+
+
+func _sanitize_shared_golden_state(state: Dictionary) -> Dictionary:
+	var clean: Dictionary = {
+		"hatch_open": bool(state.get("hatch_open", false)),
+		"collected_ids": [],
+		"yarn_used": bool(state.get("yarn_used", false)),
+		"sweater_knitted": bool(state.get("sweater_knitted", false)),
+		"stitch_count": clampi(int(state.get("stitch_count", 0)), 0, 100),
+		"accurate_stitch_count": clampi(int(state.get("accurate_stitch_count", 0)), 0, 100),
+		"attempt_serial": clampi(int(state.get("attempt_serial", 0)), 0, 1000000),
+		"last_attempt_accuracy": clampi(int(state.get("last_attempt_accuracy", 0)), 0, 100),
+		"last_attempt_success": bool(state.get("last_attempt_success", false))
+	}
+	var raw_ids: Variant = state.get("collected_ids", [])
+	if raw_ids is Array:
+		for raw_id in raw_ids:
+			var yarn_id := int(raw_id)
+			if yarn_id >= 0 and yarn_id < 5 and not clean["collected_ids"].has(yarn_id):
+				clean["collected_ids"].append(yarn_id)
+	clean["collected_ids"].sort()
+	if bool(clean["sweater_knitted"]):
+		clean["yarn_used"] = true
+		clean["collected_ids"].clear()
+		clean["stitch_count"] = 100
+		clean["last_attempt_success"] = true
+	elif bool(clean["yarn_used"]):
+		clean["collected_ids"].clear()
+	return clean
+
+
+func request_golden_hatch_open() -> String:
+	if not is_session_active():
+		return "Сетевая комната не активна."
+	if is_host():
+		return "Люк открыт!" if _server_try_open_golden_hatch(get_local_peer_id()) else "Не удалось открыть люк."
+	if is_client():
+		_submit_golden_hatch_open.rpc_id(1)
+		return "Запрос на открытие люка отправлен хосту."
+	return "Сейчас нельзя открыть люк."
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _submit_golden_hatch_open() -> void:
+	if is_host():
+		_server_try_open_golden_hatch(multiplayer.get_remote_sender_id())
+
+
+func _server_try_open_golden_hatch(peer_id: int) -> bool:
+	if not is_host() or (peer_id != 1 and not multiplayer.get_peers().has(peer_id)):
+		return false
+	if int(_shared_story_state.get("story_step", 0)) < 4:
+		_reject_golden_action(peer_id, "Сначала собери все подсказки о золотой нити.")
+		return false
+	var workshop := get_tree().get_first_node_in_group("game_workshop")
+	if workshop == null or not workshop.has_method("get_network_golden_hatch_position"):
+		_reject_golden_action(peer_id, "Тайный люк пока недоступен.")
+		return false
+	var hatch_position: Variant = workshop.call("get_network_golden_hatch_position")
+	var player_position: Variant = _get_authoritative_player_position(peer_id)
+	if not (hatch_position is Vector3) or not (player_position is Vector3) or (player_position as Vector3).distance_to(hatch_position as Vector3) > 5.0:
+		_reject_golden_action(peer_id, "Подойди ближе к тайному люку.")
+		return false
+	if bool(_shared_golden_state.get("hatch_open", false)):
+		return true
+	_shared_golden_state["hatch_open"] = true
+	_broadcast_shared_golden_state.rpc(_shared_golden_state)
+	return true
+
+
+func request_golden_yarn_collection(yarn_index: int) -> String:
+	if not is_session_active() or yarn_index < 0 or yarn_index >= 5:
+		return "Золотой моток сейчас недоступен."
+	if is_host():
+		return "Золотой моток подобран!" if _server_try_collect_golden_yarn(get_local_peer_id(), yarn_index) else "Не удалось подобрать золотой моток."
+	if is_client():
+		_submit_golden_yarn_collection.rpc_id(1, yarn_index)
+		return "Запрос на подбор золотого мотка отправлен хосту."
+	return "Сейчас нельзя подобрать золотой моток."
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _submit_golden_yarn_collection(yarn_index: int) -> void:
+	if is_host():
+		_server_try_collect_golden_yarn(multiplayer.get_remote_sender_id(), yarn_index)
+
+
+func _server_try_collect_golden_yarn(peer_id: int, yarn_index: int) -> bool:
+	if not is_host() or yarn_index < 0 or yarn_index >= 5:
+		return false
+	if peer_id != 1 and not multiplayer.get_peers().has(peer_id):
+		return false
+	if not bool(_shared_golden_state.get("hatch_open", false)) or bool(_shared_golden_state.get("yarn_used", false)):
+		_reject_golden_action(peer_id, "Золотые мотки пока недоступны.")
+		return false
+	var collected_ids: Array = _shared_golden_state.get("collected_ids", [])
+	if collected_ids.has(yarn_index):
+		_reject_golden_action(peer_id, "Этот золотой моток уже подобрал другой игрок.")
+		return false
+	var workshop := get_tree().get_first_node_in_group("game_workshop")
+	if workshop == null or not workshop.has_method("get_network_golden_yarn_position"):
+		_reject_golden_action(peer_id, "Золотой моток сейчас недоступен.")
+		return false
+	var item_position: Variant = workshop.call("get_network_golden_yarn_position", yarn_index)
+	var player_position: Variant = _get_authoritative_player_position(peer_id)
+	if not (item_position is Vector3) or not (player_position is Vector3) or (player_position as Vector3).distance_to(item_position as Vector3) > 4.0:
+		_reject_golden_action(peer_id, "Подойди ближе к золотому мотку, чтобы поднять его.")
+		return false
+	collected_ids.append(yarn_index)
+	collected_ids.sort()
+	_shared_golden_state["collected_ids"] = collected_ids
+	_broadcast_shared_golden_state.rpc(_shared_golden_state)
+	if collected_ids.size() >= 5:
+		set_shared_story_step(5)
+	return true
+
+
+func request_golden_sweater_stitch(precise_stitch: bool) -> String:
+	if not is_session_active():
+		return "Сетевая комната не активна."
+	if is_host():
+		return "Петля связана!" if _server_apply_golden_sweater_stitch(get_local_peer_id(), precise_stitch) else "Не удалось связать петлю."
+	if is_client():
+		_submit_golden_sweater_stitch.rpc_id(1, precise_stitch)
+		return "Запрос на петлю отправлен хосту."
+	return "Сейчас нельзя вязать золотой свитер."
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _submit_golden_sweater_stitch(precise_stitch: bool) -> void:
+	if is_host():
+		_server_apply_golden_sweater_stitch(multiplayer.get_remote_sender_id(), precise_stitch)
+
+
+func _server_apply_golden_sweater_stitch(peer_id: int, precise_stitch: bool) -> bool:
+	if not is_host() or (peer_id != 1 and not multiplayer.get_peers().has(peer_id)):
+		return false
+	if bool(_shared_golden_state.get("yarn_used", false)) or bool(_shared_golden_state.get("sweater_knitted", false)):
+		_reject_golden_action(peer_id, "Золотой свитер уже связан.")
+		return false
+	if _shared_golden_state.get("collected_ids", []).size() < 5:
+		_reject_golden_action(peer_id, "Для золотого свитера нужно собрать все пять золотых мотков.")
+		return false
+	var player_position: Variant = _get_authoritative_player_position(peer_id)
+	if not (player_position is Vector3) or not _is_near_crafting_station(player_position as Vector3):
+		_reject_golden_action(peer_id, "Подойди к вязальному столу, чтобы вязать золотой свитер.")
+		return false
+	var now_msec := Time.get_ticks_msec()
+	var previous_stitch_msec := int(_last_golden_stitch_msec.get(peer_id, 0))
+	if previous_stitch_msec > 0 and now_msec - previous_stitch_msec < 70:
+		return false
+	_last_golden_stitch_msec[peer_id] = now_msec
+	_shared_golden_state["stitch_count"] = int(_shared_golden_state.get("stitch_count", 0)) + 1
+	if precise_stitch:
+		_shared_golden_state["accurate_stitch_count"] = int(_shared_golden_state.get("accurate_stitch_count", 0)) + 1
+	if int(_shared_golden_state["stitch_count"]) >= 100:
+		var accurate_count := int(_shared_golden_state["accurate_stitch_count"])
+		_shared_golden_state["attempt_serial"] = int(_shared_golden_state.get("attempt_serial", 0)) + 1
+		_shared_golden_state["last_attempt_accuracy"] = accurate_count
+		if accurate_count >= 50:
+			_shared_golden_state["yarn_used"] = true
+			_shared_golden_state["sweater_knitted"] = true
+			_shared_golden_state["collected_ids"] = []
+			_shared_golden_state["stitch_count"] = 100
+			_shared_golden_state["last_attempt_success"] = true
+		else:
+			_shared_golden_state["stitch_count"] = 0
+			_shared_golden_state["accurate_stitch_count"] = 0
+			_shared_golden_state["last_attempt_success"] = false
+	_broadcast_shared_golden_state.rpc(_shared_golden_state)
+	if bool(_shared_golden_state.get("sweater_knitted", false)):
+		set_shared_story_step(6)
+	return true
+
+
+func _reject_golden_action(peer_id: int, reason: String) -> void:
+	if peer_id == 1:
+		golden_action_rejected.emit(peer_id, reason)
+	elif multiplayer.get_peers().has(peer_id):
+		_notify_golden_action_rejected.rpc_id(peer_id, reason)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _notify_golden_action_rejected(reason: String) -> void:
+	golden_action_rejected.emit(get_local_peer_id(), reason)
+func get_shared_customer_order_state() -> Dictionary:
 
 func get_shared_customer_order_state() -> Dictionary:
 	return _shared_customer_order_state.duplicate(true)
@@ -1305,6 +1547,7 @@ func _on_peer_connected(peer_id: int) -> void:
 	peer_joined.emit(peer_id)
 	_send_shared_story_state_to_peer(peer_id)
 	_send_customer_order_state_to_peer(peer_id)
+	_send_shared_golden_state_to_peer(peer_id)
 	status_changed.emit(session_state, "Игрок подключился. Игроков: %d/%d." % [get_connected_peer_count(), MAX_TOTAL_PLAYERS])
 
 
@@ -1313,6 +1556,7 @@ func _on_peer_disconnected(peer_id: int) -> void:
 	_craft_sessions_by_peer.erase(peer_id)
 	_player_yarn_colors.erase(peer_id)
 	_last_craft_stitch_msec.erase(peer_id)
+	_last_golden_stitch_msec.erase(peer_id)
 	_last_authoritative_states.erase(peer_id)
 	_last_motion_received_msec.erase(peer_id)
 	_last_authoritative_positions.erase(peer_id)
@@ -1336,6 +1580,8 @@ func _on_connection_failed() -> void:
 	connection_error.emit("Соединение не установлено. Проверь адрес и доступность комнаты.")
 	session_ended.emit("Подключение не удалось.")
 	_shared_story_state = {"story_step": 0, "story_notes_found": [], "story_rumors_heard": []}
+	_shared_golden_state = _sanitize_shared_golden_state({})
+	_last_golden_stitch_msec.clear()
 
 
 func _on_server_disconnected() -> void:
@@ -1345,3 +1591,5 @@ func _on_server_disconnected() -> void:
 	status_changed.emit(session_state, "Соединение с комнатой потеряно.")
 	session_ended.emit("Хост отключился.")
 	_shared_story_state = {"story_step": 0, "story_notes_found": [], "story_rumors_heard": []}
+	_shared_golden_state = _sanitize_shared_golden_state({})
+	_last_golden_stitch_msec.clear()

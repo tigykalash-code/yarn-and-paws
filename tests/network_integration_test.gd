@@ -31,6 +31,7 @@ func _run() -> void:
 		_fail("The main game scene could not be loaded after the project initialized.")
 		return
 	game = main_scene.instantiate() as Node3D
+	game.set("skip_ending_cutscene_for_tests", true)
 	root.add_child(game)
 	await process_frame
 	await process_frame
@@ -224,6 +225,29 @@ func _run_host() -> void:
 		_fail("The server did not clear the guest's held-toy ownership after sale.")
 		return
 	print("NETWORK_TEST_HOST: guest sale confirmed once; shared inventory and ownership cleared")
+	manager.call("set_shared_story_step", 4)
+	var host_hatch_open := await _wait_for_shared_golden_hatch(manager, 30.0)
+	if not host_hatch_open:
+		_fail("The guest did not open the shared golden hideout hatch.")
+		return
+	var host_golden_count := await _wait_for_shared_golden_count(manager, 5, 45.0)
+	if not host_golden_count:
+		_fail("The host did not receive all five shared golden skeins.")
+		return
+	if bool(game.get("golden_pattern_open")):
+		game.call("_close_golden_pattern_panel")
+	var host_sweater_knitted := await _wait_for_shared_golden_sweater(manager, 60.0)
+	if not host_sweater_knitted:
+		_fail("The host did not receive the team's completed golden sweater.")
+		return
+	if not bool(game.get("golden_yarn_used")) or int(game.get("golden_yarn_count")) != 0:
+		_fail("The five golden skeins were not consumed after the successful team attempt.")
+		return
+	var host_avatar := game.get_node_or_null("Player/CharacterAvatar") as Node3D
+	if host_avatar == null or host_avatar.get_node_or_null("GoldenSweaterOnAvatar") == null:
+		_fail("The host avatar did not automatically equip the shared golden sweater.")
+		return
+	print("NETWORK_TEST_HOST: hatch, five golden skeins, failed retry preservation and team sweater synchronized")
 	await create_timer(1.0).timeout
 	manager.call("disconnect_session", "Network integration test complete.")
 	print("NETWORK_TEST_HOST: PASS")
@@ -531,9 +555,155 @@ func _run_client() -> void:
 		return
 
 	print("NETWORK_TEST_CLIENT: shared yarn pickup, toy hold/drop, furniture, crafting and customer sale passed")
+
+	var story_unlocked_for_golden := await _wait_for_shared_story_step(manager, 4, 8.0)
+	if not story_unlocked_for_golden:
+		_fail("The host did not unlock the golden hideout chapter for the team.")
+		return
+	var hatch_position: Vector3 = game.call("get_network_golden_hatch_position")
+	var hatch_approach := hatch_position + Vector3(0.0, 0.0, 1.8)
+	var hatch_start := player.global_position
+	for step in range(1, 81):
+		player.global_position = hatch_start.lerp(hatch_approach, float(step) / 80.0)
+		await create_timer(0.06).timeout
+	await create_timer(0.35).timeout
+	var hatch_request_reply := str(manager.call("request_golden_hatch_open"))
+	var hatch_open_synced := await _wait_for_shared_golden_hatch(manager, 8.0)
+	if not hatch_open_synced or not bool(game.get("golden_hatch_open")) or not bool(game.get("golden_vault_root").visible):
+		_fail("The guest could not open and synchronize the shared golden hideout. Reply: " + hatch_request_reply)
+		return
+	for golden_id in range(5):
+		var golden_position: Vector3 = game.call("get_network_golden_yarn_position", golden_id)
+		if not (is_finite(golden_position.x) and is_finite(golden_position.y) and is_finite(golden_position.z)):
+			_fail("The guest could not locate golden skein %d inside the hideout." % (golden_id + 1))
+			return
+		var current_position := player.global_position
+		var yarn_approach := Vector3(golden_position.x, -3.92, golden_position.z + 0.8)
+		for step in range(1, 15):
+			player.global_position = current_position.lerp(yarn_approach, float(step) / 14.0)
+			await create_timer(0.06).timeout
+		await create_timer(0.25).timeout
+		var pickup_reply := str(manager.call("request_golden_yarn_collection", golden_id))
+		var expected_count := golden_id + 1
+		var golden_count_synced := await _wait_for_shared_golden_count(manager, expected_count, 8.0)
+		if not golden_count_synced:
+			_fail("Golden skein %d was not added to the shared team collection. Reply: %s" % [golden_id + 1, pickup_reply])
+			return
+	if int(game.get("golden_yarn_count")) != 5 or not bool(game.get("golden_yarn_found")):
+		_fail("The guest did not see all five golden skeins in the shared story inventory.")
+		return
+	if bool(game.get("golden_pattern_open")):
+		game.call("_close_golden_pattern_panel")
+
+	var hideout_position := player.global_position
+	var workbench_position := Vector3(0.2, 0.04, 0.5)
+	for step in range(1, 51):
+		player.global_position = hideout_position.lerp(workbench_position, float(step) / 50.0)
+		await create_timer(0.06).timeout
+	await create_timer(0.45).timeout
+	game.call("_on_crafting_requested")
+	var recipe_option := game.get("craft_recipe_option") as OptionButton
+	var golden_recipe_index := -1
+	if recipe_option != null:
+		for option_index in range(recipe_option.item_count):
+			if str(recipe_option.get_item_metadata(option_index)) == "golden_sweater":
+				golden_recipe_index = option_index
+				break
+	if golden_recipe_index < 0:
+		_fail("The shared golden sweater recipe did not unlock for the guest.")
+		return
+	game.call("_on_craft_recipe_selected", golden_recipe_index)
+	var meter := game.get("craft_meter") as ProgressBar
+	if meter == null:
+		_fail("The golden sweater stitch meter is missing.")
+		return
+	for stitch_index in range(100):
+		meter.value = 0.78 if stitch_index < 49 else 0.10
+		game.call("_craft_stitch")
+		await create_timer(0.085).timeout
+	var failed_attempt_shared := await _wait_for_golden_attempt(manager, 1, 10.0)
+	if not failed_attempt_shared:
+		_fail("The team's first 100-loop golden sweater attempt did not finish.")
+		return
+	var failed_state: Dictionary = manager.call("get_shared_golden_state")
+	if bool(failed_state.get("last_attempt_success", true)) or failed_state.get("collected_ids", []).size() != 5 or bool(failed_state.get("yarn_used", true)):
+		_fail("A failed sweater attempt consumed the five shared golden skeins instead of returning them.")
+		return
+	for stitch_index in range(100):
+		meter.value = 0.78 if stitch_index < 50 else 0.10
+		game.call("_craft_stitch")
+		await create_timer(0.085).timeout
+	var successful_attempt_shared := await _wait_for_shared_golden_sweater(manager, 12.0)
+	if not successful_attempt_shared:
+		_fail("The team's second 100-loop golden sweater attempt did not succeed with 50 accurate stitches.")
+		return
+	if not bool(game.get("golden_sweater_knitted")) or not bool(game.get("golden_yarn_used")):
+		_fail("The guest did not receive the completed shared sweater state.")
+		return
+	var guest_avatar := game.get_node_or_null("Player/CharacterAvatar") as Node3D
+	if guest_avatar == null or guest_avatar.get_node_or_null("GoldenSweaterOnAvatar") == null:
+		_fail("The guest avatar did not automatically equip the golden sweater.")
+		return
+	print("NETWORK_TEST_CLIENT: shared hatch and five skeins, failed attempt preserved yarn, 50/100 team knitting completed and sweater equipped")
 	manager.call("disconnect_session", "Network integration test complete.")
 	print("NETWORK_TEST_CLIENT: PASS")
 	quit(0)
+
+
+func _wait_for_shared_story_step(network_manager: Node, expected_step: int, timeout_seconds: float) -> bool:
+	var elapsed := 0.0
+	while elapsed < timeout_seconds:
+		var state: Dictionary = network_manager.call("get_shared_story_state")
+		if int(state.get("story_step", 0)) >= expected_step:
+			return true
+		await create_timer(0.05).timeout
+		elapsed += 0.05
+	return false
+
+
+func _wait_for_shared_golden_hatch(network_manager: Node, timeout_seconds: float) -> bool:
+	var elapsed := 0.0
+	while elapsed < timeout_seconds:
+		var state: Dictionary = network_manager.call("get_shared_golden_state")
+		if bool(state.get("hatch_open", false)):
+			return true
+		await create_timer(0.05).timeout
+		elapsed += 0.05
+	return false
+
+
+func _wait_for_shared_golden_count(network_manager: Node, expected_count: int, timeout_seconds: float) -> bool:
+	var elapsed := 0.0
+	while elapsed < timeout_seconds:
+		var state: Dictionary = network_manager.call("get_shared_golden_state")
+		var collected: Array = state.get("collected_ids", [])
+		if collected.size() >= expected_count:
+			return true
+		await create_timer(0.05).timeout
+		elapsed += 0.05
+	return false
+
+
+func _wait_for_golden_attempt(network_manager: Node, expected_serial: int, timeout_seconds: float) -> bool:
+	var elapsed := 0.0
+	while elapsed < timeout_seconds:
+		var state: Dictionary = network_manager.call("get_shared_golden_state")
+		if int(state.get("attempt_serial", 0)) >= expected_serial:
+			return true
+		await create_timer(0.05).timeout
+		elapsed += 0.05
+	return false
+
+
+func _wait_for_shared_golden_sweater(network_manager: Node, timeout_seconds: float) -> bool:
+	var elapsed := 0.0
+	while elapsed < timeout_seconds:
+		var state: Dictionary = network_manager.call("get_shared_golden_state")
+		if bool(state.get("sweater_knitted", false)) and bool(state.get("yarn_used", false)):
+			return true
+		await create_timer(0.05).timeout
+		elapsed += 0.05
+	return false
 
 
 func _wait_for_customer_instance(workshop: Node, timeout_seconds: float) -> Node3D:

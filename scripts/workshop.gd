@@ -227,6 +227,13 @@ var story_notes_found: Array[String] = []
 var story_rumors_heard: Array[Dictionary] = []
 var _network_story_backup: Dictionary = {}
 var _network_story_backup_valid: bool = false
+var _network_golden_backup: Dictionary = {}
+var _network_golden_backup_valid: bool = false
+var _network_golden_attempt_serial_seen: int = 0
+var _network_golden_pattern_pending: bool = false
+var _network_golden_pattern_shown: bool = false
+var shared_golden_stitch_count: int = 0
+var shared_golden_accuracy_count: int = 0
 var story_journal_button: Button
 var story_journal_panel: PanelContainer
 var story_journal_label: Label
@@ -1911,7 +1918,59 @@ func _refresh_golden_hideout() -> void:
 		item.collision_layer = 2 if item_visible else 0
 
 
+func get_network_golden_hatch_position() -> Vector3:
+	return golden_hatch.global_position if golden_hatch != null and is_instance_valid(golden_hatch) else Vector3.INF
+
+
+func get_network_golden_yarn_position(yarn_index: int) -> Vector3:
+	for item in golden_yarn_items:
+		if item != null and is_instance_valid(item) and int(item.get_meta("golden_yarn_index", -1)) == yarn_index:
+			return item.global_position + Vector3(0.0, 0.30, 0.0)
+	return Vector3.INF
+
+
+func _get_local_golden_story_state() -> Dictionary:
+	return {
+		"hatch_open": golden_hatch_open,
+		"hatch_area_cleared": golden_hatch_area_cleared,
+		"collected_ids": golden_yarn_collected_ids.duplicate(),
+		"yarn_used": golden_yarn_used,
+		"sweater_knitted": golden_sweater_knitted,
+		"stitch_count": craft_loop_count if str(selected_craft_recipe.get("id", "")) == "golden_sweater" else shared_golden_stitch_count,
+		"accurate_stitch_count": craft_accuracy_score if str(selected_craft_recipe.get("id", "")) == "golden_sweater" else shared_golden_accuracy_count,
+		"completion_time_seconds": completion_time_seconds,
+		"game_completed": game_completed
+	}
+
+
+func _restore_local_golden_story_state(state: Dictionary) -> void:
+	golden_hatch_open = bool(state.get("hatch_open", false))
+	golden_hatch_area_cleared = bool(state.get("hatch_area_cleared", golden_hatch_area_cleared))
+	completion_time_seconds = maxf(0.0, float(state.get("completion_time_seconds", completion_time_seconds)))
+	game_completed = bool(state.get("game_completed", game_completed))
+	golden_yarn_collected_ids.clear()
+	var raw_ids: Variant = state.get("collected_ids", [])
+	if raw_ids is Array:
+		for raw_id in raw_ids:
+			var yarn_id := int(raw_id)
+			if yarn_id >= 0 and yarn_id < GOLDEN_YARN_REQUIRED_COUNT and not golden_yarn_collected_ids.has(yarn_id):
+				golden_yarn_collected_ids.append(yarn_id)
+	golden_yarn_collected_ids.sort()
+	golden_yarn_used = bool(state.get("yarn_used", false))
+	golden_sweater_knitted = bool(state.get("sweater_knitted", false))
+	if golden_yarn_used:
+		golden_yarn_collected_ids.clear()
+	golden_yarn_count = golden_yarn_collected_ids.size()
+	golden_yarn_found = golden_yarn_count >= GOLDEN_YARN_REQUIRED_COUNT and not golden_yarn_used
+	shared_golden_stitch_count = clampi(int(state.get("stitch_count", 0)), 0, GOLDEN_SWEATER_LOOP_TARGET)
+	shared_golden_accuracy_count = clampi(int(state.get("accurate_stitch_count", 0)), 0, shared_golden_stitch_count)
+	craft_loop_count = shared_golden_stitch_count
+	craft_accuracy_score = shared_golden_accuracy_count
+
+
 func open_golden_hatch() -> String:
+	if NetworkManager.is_session_active():
+		return NetworkManager.request_golden_hatch_open()
 	if golden_hatch == null or not is_instance_valid(golden_hatch):
 		return "Люк пока не найден."
 	if story_step < 4:
@@ -1940,6 +1999,8 @@ func exit_golden_hideout() -> String:
 
 
 func collect_golden_yarn(yarn_index: int = 0) -> String:
+	if NetworkManager.is_session_active():
+		return NetworkManager.request_golden_yarn_collection(yarn_index)
 	if not golden_hatch_open or golden_yarn_used:
 		return "Золотые мотки пока недоступны."
 	if yarn_index < 0 or yarn_index >= GOLDEN_YARN_REQUIRED_COUNT or golden_yarn_collected_ids.has(yarn_index):
@@ -2751,6 +2812,10 @@ func _setup_network_player_replication() -> void:
 		NetworkManager.shared_story_state_changed.connect(_on_network_shared_story_state_changed)
 	if not NetworkManager.shared_story_action_rejected.is_connected(_on_network_story_action_rejected):
 		NetworkManager.shared_story_action_rejected.connect(_on_network_story_action_rejected)
+	if not NetworkManager.shared_golden_state_changed.is_connected(_on_network_shared_golden_state_changed):
+		NetworkManager.shared_golden_state_changed.connect(_on_network_shared_golden_state_changed)
+	if not NetworkManager.golden_action_rejected.is_connected(_on_network_golden_action_rejected):
+		NetworkManager.golden_action_rejected.connect(_on_network_golden_action_rejected)
 	if not NetworkManager.customer_order_state_changed.is_connected(_on_network_customer_order_state_changed):
 		NetworkManager.customer_order_state_changed.connect(_on_network_customer_order_state_changed)
 	if not NetworkManager.customer_sale_completed.is_connected(_on_network_customer_sale_completed):
@@ -2805,6 +2870,8 @@ func _spawn_network_player(peer_id: int, profile: Dictionary, spawn_position: Ve
 
 
 func _on_network_session_started(role: String) -> void:
+	_network_golden_pattern_pending = false
+	_network_golden_pattern_shown = false
 	_refresh_multiplayer_lobby()
 	_update_story_tracker()
 	if role == "host" and NetworkManager.is_host():
@@ -2813,6 +2880,7 @@ func _on_network_session_started(role: String) -> void:
 			"story_notes_found": story_notes_found.duplicate(),
 			"story_rumors_heard": story_rumors_heard.duplicate(true)
 		})
+		NetworkManager.initialize_shared_golden_state(_get_local_golden_story_state())
 		_ensure_order_queue()
 		_publish_network_customer_order_state()
 	elif role == "client":
@@ -2822,8 +2890,11 @@ func _on_network_session_started(role: String) -> void:
 			"story_rumors_heard": story_rumors_heard.duplicate(true)
 		}
 		_network_story_backup_valid = true
+		_network_golden_backup = _get_local_golden_story_state()
+		_network_golden_backup_valid = true
 		NetworkManager.request_shared_story_state()
 		NetworkManager.request_customer_order_state()
+		NetworkManager.request_shared_golden_state()
 	NetworkManager.register_local_yarn_inventory(_get_flat_yarn_inventory())
 	if role == "host" and NetworkManager.is_host() and player != null:
 		var local_id := NetworkManager.get_local_peer_id()
@@ -2850,6 +2921,18 @@ func _on_network_session_ended(_reason: String) -> void:
 		_network_story_backup_valid = false
 		_refresh_golden_hideout()
 		_update_story_journal()
+		_save_game()
+	if _network_golden_backup_valid:
+		_restore_local_golden_story_state(_network_golden_backup)
+		_network_golden_backup.clear()
+		_network_golden_backup_valid = false
+		_network_golden_attempt_serial_seen = 0
+		_network_golden_pattern_pending = false
+		_network_golden_pattern_shown = false
+		_refresh_golden_hideout()
+		_restore_held_golden_yarn()
+		_refresh_recipe_options()
+		_update_story_tracker()
 		_save_game()
 	_refresh_multiplayer_lobby()
 	_update_story_tracker()
@@ -2924,6 +3007,112 @@ func _on_network_shared_story_state_changed(state: Dictionary) -> void:
 	elif story_rumors_heard.size() > previous_rumor_count:
 		_show_message("Услышан новый слух о золотой нити. Запись появилась у всех игроков.")
 
+
+func _on_network_shared_golden_state_changed(state: Dictionary) -> void:
+	if not NetworkManager.is_session_active():
+		return
+	var previous_hatch_open := golden_hatch_open
+	var previous_yarn_used := golden_yarn_used
+	var previous_sweater_knitted := golden_sweater_knitted
+	var previous_attempt_serial := _network_golden_attempt_serial_seen
+	golden_hatch_open = bool(state.get("hatch_open", golden_hatch_open))
+	golden_yarn_collected_ids.clear()
+	var raw_ids: Variant = state.get("collected_ids", [])
+	if raw_ids is Array:
+		for raw_id in raw_ids:
+			var yarn_id := int(raw_id)
+			if yarn_id >= 0 and yarn_id < GOLDEN_YARN_REQUIRED_COUNT and not golden_yarn_collected_ids.has(yarn_id):
+				golden_yarn_collected_ids.append(yarn_id)
+	golden_yarn_collected_ids.sort()
+	golden_yarn_used = bool(state.get("yarn_used", golden_yarn_used))
+	golden_sweater_knitted = bool(state.get("sweater_knitted", golden_sweater_knitted))
+	if golden_yarn_used:
+		golden_yarn_collected_ids.clear()
+	golden_yarn_count = golden_yarn_collected_ids.size()
+	golden_yarn_found = golden_yarn_count >= GOLDEN_YARN_REQUIRED_COUNT and not golden_yarn_used
+	var shared_loop_count := clampi(int(state.get("stitch_count", craft_loop_count)), 0, GOLDEN_SWEATER_LOOP_TARGET)
+	var shared_accuracy_count := clampi(int(state.get("accurate_stitch_count", craft_accuracy_score)), 0, shared_loop_count)
+	var attempt_serial := int(state.get("attempt_serial", _network_golden_attempt_serial_seen))
+	var last_attempt_accuracy := clampi(int(state.get("last_attempt_accuracy", 0)), 0, GOLDEN_SWEATER_LOOP_TARGET)
+	var last_attempt_success := bool(state.get("last_attempt_success", false))
+	_network_golden_attempt_serial_seen = attempt_serial
+	shared_golden_stitch_count = shared_loop_count
+	shared_golden_accuracy_count = shared_accuracy_count
+	if crafting_open and str(selected_craft_recipe.get("id", "")) == "golden_sweater":
+		craft_loop_count = shared_loop_count
+		craft_accuracy_score = shared_accuracy_count
+		_update_craft_progress_label()
+	if previous_hatch_open != golden_hatch_open or previous_yarn_count != golden_yarn_count or previous_yarn_used != golden_yarn_used or previous_sweater_knitted != golden_sweater_knitted:
+		_refresh_golden_hideout()
+		_restore_held_golden_yarn()
+		_refresh_recipe_options()
+		_update_story_tracker()
+		_update_craft_availability()
+		if golden_yarn_found and not _network_golden_pattern_shown:
+			if in_main_menu:
+				_network_golden_pattern_pending = true
+			else:
+				_network_golden_pattern_pending = false
+				_network_golden_pattern_shown = true
+				_open_golden_pattern_panel()
+		if NetworkManager.is_host():
+			_save_game()
+	if attempt_serial > previous_attempt_serial:
+		if last_attempt_success:
+			_complete_network_golden_sweater(last_attempt_accuracy)
+		else:
+			_show_message("Пока не получилось: точных петель %d из 100, нужно минимум 50. Все пять золотых мотков остались у команды — можно попробовать снова!" % last_attempt_accuracy, 6.0)
+			shared_golden_stitch_count = 0
+			shared_golden_accuracy_count = 0
+			if crafting_open and str(selected_craft_recipe.get("id", "")) == "golden_sweater":
+				craft_status_label.text = "Не хватило точных петель (%d/50). Пять мотков сохранены — начинаем заново." % last_attempt_accuracy
+				craft_loop_count = 0
+				craft_accuracy_score = 0
+				_update_craft_progress_label()
+				_update_craft_availability()
+			if NetworkManager.is_host():
+				_save_game()
+
+
+func _complete_network_golden_sweater(accurate_stitches: int) -> void:
+	if not golden_sweater_knitted:
+		return
+	golden_yarn_used = true
+	golden_yarn_found = false
+	golden_yarn_count = 0
+	golden_yarn_collected_ids.clear()
+	story_step = maxi(story_step, 6)
+	completion_time_seconds = game_elapsed_seconds
+	shared_golden_stitch_count = 0
+	shared_golden_accuracy_count = 0
+	craft_loop_count = 0
+	craft_accuracy_score = 0
+	_restore_held_golden_yarn()
+	golden_pattern_open = false
+	if golden_pattern_panel != null:
+		golden_pattern_panel.visible = false
+	if crafting_open:
+		_close_crafting()
+	else:
+		get_tree().paused = false
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	var avatar := player.get_node_or_null("CharacterAvatar") as Node3D if player != null else null
+	if avatar != null:
+		_add_golden_sweater_to_avatar(avatar)
+	_refresh_recipe_options()
+	_update_story_tracker()
+	_show_message("Золотой свитер готов! Команда связала %d точных петель из 100. Свитер автоматически надет!" % accurate_stitches, 6.0)
+	_save_game()
+	if not skip_ending_cutscene_for_tests and not ending_in_progress and not game_completed:
+		call_deferred("_begin_ending_cutscene")
+
+
+func _on_network_golden_action_rejected(peer_id: int, reason: String) -> void:
+	if peer_id == NetworkManager.get_local_peer_id():
+		_show_message(reason)
+
+
+func _on_network_story_action_rejected(peer_id: int, reason: String) -> void:
 
 func _on_network_story_action_rejected(peer_id: int, reason: String) -> void:
 	if peer_id == NetworkManager.get_local_peer_id():
@@ -5555,7 +5744,21 @@ func _craft_stitch() -> void:
 	var recipe_id := str(selected_craft_recipe.get("id", ""))
 	if NetworkManager.is_session_active():
 		if recipe_id == "golden_sweater":
-			craft_status_label.text = "Золотой свитер можно связать только в одиночном сюжетном прохождении."
+			if golden_yarn_count < GOLDEN_YARN_REQUIRED_COUNT or golden_yarn_used:
+				craft_status_label.text = "Команде нужно собрать все пять золотых мотков."
+				return
+			var precise_golden_stitch := _is_precise_stitch(craft_meter.value)
+			var golden_reply := NetworkManager.request_golden_sweater_stitch(precise_golden_stitch)
+			if golden_reply.begins_with("Не удалось"):
+				craft_status_label.text = golden_reply
+				return
+			AudioManager.play_sound("stitch", "Effects", -5.0)
+			if precise_golden_stitch:
+				AudioManager.play_sound("thread_pull", "Effects", -10.0)
+			if player.has_method("play_crochet_action"):
+				player.call("play_crochet_action")
+			_play_character_action("craft")
+			craft_status_label.text = "Команда вяжет общий золотой свитер…"
 			return
 		if selected_craft_recipe.is_empty() or selected_craft_color.is_empty():
 			craft_status_label.text = "Выбери схему и цвет пряжи."
@@ -5587,6 +5790,9 @@ func _craft_stitch() -> void:
 	if precise_stitch:
 		craft_accuracy_score += 1
 		craft_status_label.text = "Отлично! Петля ровная — так держать."
+	if recipe_id == "golden_sweater":
+		shared_golden_stitch_count = craft_loop_count + 1
+		shared_golden_accuracy_count = craft_accuracy_score
 	else:
 		craft_status_label.text = "Петля готова, но можно точнее. Попробуй попасть в зелёную зону."
 	AudioManager.play_sound("stitch", "Effects", -5.0)
@@ -5633,6 +5839,8 @@ func _finish_crafted_toy() -> void:
 			# On failure, all five skeins stay in the story inventory for another attempt.
 			craft_loop_count = 0
 			craft_accuracy_score = 0
+			shared_golden_stitch_count = 0
+			shared_golden_accuracy_count = 0
 			if golden_yarn_held_visual != null and is_instance_valid(golden_yarn_held_visual):
 				golden_yarn_held_visual.visible = true
 			_update_craft_progress_label()
@@ -5647,6 +5855,8 @@ func _finish_crafted_toy() -> void:
 		golden_yarn_count = 0
 		golden_yarn_collected_ids.clear()
 		golden_sweater_knitted = true
+		shared_golden_stitch_count = 0
+		shared_golden_accuracy_count = 0
 		story_step = 6
 		completion_time_seconds = game_elapsed_seconds
 		_restore_held_golden_yarn()
@@ -6201,6 +6411,8 @@ func _show_victory_screen() -> void:
 	ending_in_progress = false
 	game_completed = true
 	story_step = 7
+	if NetworkManager.is_session_active() and NetworkManager.is_host():
+		NetworkManager.set_shared_story_step(7)
 	if completion_time_seconds <= 0.0:
 		completion_time_seconds = game_elapsed_seconds
 	if victory_time_label != null:
@@ -8684,6 +8896,11 @@ func _enter_game() -> void:
 	get_tree().paused = false
 	if NetworkManager.is_client():
 		NetworkManager.request_customer_order_state()
+		NetworkManager.request_shared_golden_state()
+	if (_network_golden_pattern_pending or (golden_yarn_found and not _network_golden_pattern_shown)) and golden_yarn_found and not golden_sweater_knitted:
+		_network_golden_pattern_pending = false
+		_network_golden_pattern_shown = true
+		_open_golden_pattern_panel()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
@@ -8718,6 +8935,11 @@ func _start_new_game() -> void:
 	golden_yarn_items.clear()
 	golden_yarn_used = false
 	golden_sweater_knitted = false
+	shared_golden_stitch_count = 0
+	shared_golden_accuracy_count = 0
+	_network_golden_pattern_pending = false
+	_network_golden_pattern_shown = false
+	_network_golden_attempt_serial_seen = 0
 	game_elapsed_seconds = 0.0
 	completion_time_seconds = 0.0
 	game_completed = false
@@ -8867,6 +9089,8 @@ func _save_game() -> void:
 		"golden_yarn_collected_ids": golden_yarn_collected_ids.duplicate(),
 		"golden_yarn_used": golden_yarn_used,
 		"golden_sweater_knitted": golden_sweater_knitted,
+		"golden_sweater_loop_count": shared_golden_stitch_count,
+		"golden_sweater_accuracy_count": shared_golden_accuracy_count,
 		"game_elapsed_seconds": game_elapsed_seconds,
 		"completion_time_seconds": completion_time_seconds,
 		"game_completed": game_completed,
@@ -8958,6 +9182,8 @@ func _load_game() -> bool:
 		golden_yarn_collected_ids.clear()
 		golden_yarn_found = false
 	golden_sweater_knitted = bool(data.get("golden_sweater_knitted", false))
+	shared_golden_stitch_count = clampi(int(data.get("golden_sweater_loop_count", 0)), 0, GOLDEN_SWEATER_LOOP_TARGET)
+	shared_golden_accuracy_count = clampi(int(data.get("golden_sweater_accuracy_count", 0)), 0, shared_golden_stitch_count)
 	game_elapsed_seconds = maxf(0.0, float(data.get("game_elapsed_seconds", 0.0)))
 	completion_time_seconds = maxf(0.0, float(data.get("completion_time_seconds", 0.0)))
 	game_completed = bool(data.get("game_completed", false))

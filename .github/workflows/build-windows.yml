@@ -90,7 +90,7 @@ jobs:
             echo "Network host did not report ready."
             exit 1
           fi
-          if ! timeout 75s "$GODOT_BIN" --headless --path . --script res://tests/network_integration_test.gd -- client 127.0.0.1 "$PORT" >"$CLIENT_LOG" 2>&1; then
+          if ! timeout 150s "$GODOT_BIN" --headless --path . --script res://tests/network_integration_test.gd -- client 127.0.0.1 "$PORT" >"$CLIENT_LOG" 2>&1; then
             cat "$CLIENT_LOG"
             cat "$HOST_LOG"
             exit 1
