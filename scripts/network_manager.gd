@@ -20,6 +20,9 @@ signal crafting_action_rejected(peer_id: int, reason: String)
 signal connection_error(message: String)
 signal shared_story_state_changed(state: Dictionary)
 signal shared_story_action_rejected(peer_id: int, reason: String)
+signal customer_order_state_changed(state: Dictionary)
+signal customer_sale_completed(peer_id: int, toy_record: Dictionary, result: Dictionary)
+signal customer_sale_rejected(peer_id: int, reason: String)
 
 const STORY_NOTE_IDS: Array[String] = ["workshop_letter", "warehouse_log"]
 const STORY_RUMOR_PERSONALITIES: Array[String] = ["Мечтатель", "Коллекционер", "Практик", "Перфекционист", "Весельчак", "Модница"]
@@ -52,6 +55,23 @@ var _shared_story_state: Dictionary = {
 	"story_step": 0,
 	"story_notes_found": [],
 	"story_rumors_heard": []
+}
+var _shared_customer_order_state: Dictionary = {
+	"orders_resolved": 0,
+	"pending_order_queue": [],
+	"active_order": {},
+	"active_order_position": Vector3.ZERO,
+	"customer_time_left": 0.0,
+	"customer_spawn_cooldown": 0.0,
+	"day_cycle_phase": 10.0 / 24.0,
+	"daytime_active": true,
+	"coins": 0,
+	"customers_served": 0,
+	"shop_reputation": 0,
+	"shop_rating_total": 0,
+	"shop_rating_count": 0,
+	"bad_reviews": 0,
+	"recent_orders": []
 }
 
 
@@ -385,6 +405,186 @@ func _reject_story_action(peer_id: int, reason: String) -> void:
 @rpc("authority", "call_remote", "reliable")
 func _notify_story_action_rejected(reason: String) -> void:
 	shared_story_action_rejected.emit(get_local_peer_id(), reason)
+
+
+func get_shared_customer_order_state() -> Dictionary:
+	return _shared_customer_order_state.duplicate(true)
+
+
+func publish_customer_order_state(state: Dictionary) -> void:
+	if not is_host():
+		return
+	_shared_customer_order_state = _sanitize_customer_order_state(state)
+	_broadcast_customer_order_state.rpc(_shared_customer_order_state)
+
+
+func request_customer_order_state() -> void:
+	if is_client():
+		_request_customer_order_state.rpc_id(1)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _request_customer_order_state() -> void:
+	if not is_host():
+		return
+	_send_customer_order_state_to_peer(multiplayer.get_remote_sender_id())
+
+
+func _send_customer_order_state_to_peer(peer_id: int) -> void:
+	if not is_host() or peer_id <= 1 or not multiplayer.get_peers().has(peer_id):
+		return
+	_receive_customer_order_state.rpc_id(peer_id, _shared_customer_order_state)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _receive_customer_order_state(state: Dictionary) -> void:
+	_shared_customer_order_state = _sanitize_customer_order_state(state)
+	customer_order_state_changed.emit(get_shared_customer_order_state())
+
+
+@rpc("authority", "call_local", "reliable")
+func _broadcast_customer_order_state(state: Dictionary) -> void:
+	_shared_customer_order_state = _sanitize_customer_order_state(state)
+	customer_order_state_changed.emit(get_shared_customer_order_state())
+
+
+func _sanitize_customer_order_state(state: Dictionary) -> Dictionary:
+	var clean: Dictionary = {
+		"orders_resolved": clampi(int(state.get("orders_resolved", 0)), 0, 1000000),
+		"pending_order_queue": [],
+		"active_order": {},
+		"active_order_position": state.get("active_order_position", Vector3.ZERO) if state.get("active_order_position", Vector3.ZERO) is Vector3 else Vector3.ZERO,
+		"customer_time_left": clampf(float(state.get("customer_time_left", 0.0)), 0.0, 180.0),
+		"customer_spawn_cooldown": clampf(float(state.get("customer_spawn_cooldown", 0.0)), 0.0, 180.0),
+		"day_cycle_phase": clampf(float(state.get("day_cycle_phase", 10.0 / 24.0)), 0.0, 0.999999),
+		"daytime_active": bool(state.get("daytime_active", true)),
+		"coins": clampi(int(state.get("coins", 0)), 0, 2000000000),
+		"customers_served": clampi(int(state.get("customers_served", 0)), 0, 1000000),
+		"shop_reputation": clampi(int(state.get("shop_reputation", 0)), 0, 1000000),
+		"shop_rating_total": clampi(int(state.get("shop_rating_total", 0)), 0, 5000000),
+		"shop_rating_count": clampi(int(state.get("shop_rating_count", 0)), 0, 1000000),
+		"bad_reviews": clampi(int(state.get("bad_reviews", 0)), 0, 1000000),
+		"recent_orders": []
+	}
+	var raw_queue: Variant = state.get("pending_order_queue", [])
+	if raw_queue is Array:
+		for raw_order in raw_queue:
+			if clean["pending_order_queue"].size() >= 3:
+				break
+			var safe_order := _sanitize_customer_order(raw_order)
+			if not safe_order.is_empty():
+				clean["pending_order_queue"].append(safe_order)
+	var active_order := _sanitize_customer_order(state.get("active_order", {}))
+	if not active_order.is_empty():
+		clean["active_order"] = active_order
+	var raw_history: Variant = state.get("recent_orders", [])
+	if raw_history is Array:
+		for raw_entry in raw_history:
+			if clean["recent_orders"].size() >= 5 or not (raw_entry is Dictionary):
+				continue
+			var history_entry: Dictionary = {}
+			for key in ["customer", "personality", "item", "recipe_id", "quality", "required_quality"]:
+				history_entry[key] = str(raw_entry.get(key, "")).substr(0, 64)
+			history_entry["price"] = clampi(int(raw_entry.get("price", 0)), 0, 1000000)
+			history_entry["tip"] = clampi(int(raw_entry.get("tip", 0)), 0, 1000000)
+			history_entry["fulfilled"] = bool(raw_entry.get("fulfilled", false))
+			history_entry["rating"] = clampi(int(raw_entry.get("rating", 0)), 0, 5)
+			clean["recent_orders"].append(history_entry)
+	return clean
+
+
+func _sanitize_customer_order(raw_order: Variant) -> Dictionary:
+	if not (raw_order is Dictionary):
+		return {}
+	var order: Dictionary = {
+		"order_number": clampi(int(raw_order.get("order_number", 0)), 0, 1000000),
+		"customer_name": str(raw_order.get("customer_name", "Котик")).substr(0, 48),
+		"customer_index": clampi(int(raw_order.get("customer_index", 0)), 0, 5),
+		"fur_color": str(raw_order.get("fur_color", "e0bb90")).substr(0, 16),
+		"recipe_id": str(raw_order.get("recipe_id", "plush_cat")).substr(0, 48),
+		"recipe_name": str(raw_order.get("recipe_name", "Вязаный котик")).substr(0, 64),
+		"required_quality": str(raw_order.get("required_quality", "Простое")).substr(0, 24),
+		"personality_name": str(raw_order.get("personality_name", "Мечтатель")).substr(0, 32),
+		"visit_number": clampi(int(raw_order.get("visit_number", 1)), 1, 1000000)
+	}
+	return order if int(order["order_number"]) > 0 else {}
+
+
+func request_customer_sale(order_number: int) -> String:
+	if not is_session_active() or order_number <= 0:
+		return "Покупатель сейчас недоступен."
+	if is_host():
+		return "Игрушка продана!" if _server_try_customer_sale(get_local_peer_id(), order_number) else "Продажа не состоялась."
+	if is_client():
+		_submit_customer_sale.rpc_id(1, order_number)
+		return "Запрос на продажу отправлен хосту."
+	return "Сейчас нельзя продать игрушку."
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _submit_customer_sale(order_number: int) -> void:
+	if not is_host():
+		return
+	_server_try_customer_sale(multiplayer.get_remote_sender_id(), order_number)
+
+
+func _server_try_customer_sale(peer_id: int, order_number: int) -> bool:
+	if not is_host() or order_number <= 0:
+		return false
+	if peer_id != 1 and not multiplayer.get_peers().has(peer_id):
+		return false
+	var held_record: Variant = _held_toy_records_by_peer.get(peer_id, {})
+	if not (held_record is Dictionary) or held_record.is_empty():
+		_reject_customer_sale(peer_id, "Сначала возьми готовую игрушку со стола.")
+		return false
+	var visual_id := str(held_record.get("visual_id", ""))
+	if visual_id.is_empty() or int(_toy_owner_by_id.get(visual_id, -1)) != peer_id:
+		_reject_customer_sale(peer_id, "Не удалось подтвердить, кто держит эту игрушку.")
+		return false
+	var workshop := get_tree().get_first_node_in_group("game_workshop")
+	if workshop == null or not workshop.has_method("get_network_active_customer_order_id") or not workshop.has_method("get_network_active_customer_position") or not workshop.has_method("resolve_network_customer_sale") or not workshop.has_method("get_network_customer_order_state"):
+		_reject_customer_sale(peer_id, "Покупатель сейчас недоступен.")
+		return false
+	if int(workshop.call("get_network_active_customer_order_id")) != order_number:
+		_reject_customer_sale(peer_id, "Этот заказ уже завершён или котик ушёл.")
+		return false
+	var player_position: Variant = _get_authoritative_player_position(peer_id)
+	var customer_position: Variant = workshop.call("get_network_active_customer_position")
+	if not (player_position is Vector3) or not (customer_position is Vector3):
+		_reject_customer_sale(peer_id, "Не удалось проверить твоё положение рядом с покупателем.")
+		return false
+	if (player_position as Vector3).distance_to(customer_position as Vector3) > 8.0:
+		_reject_customer_sale(peer_id, "Подойди ближе к котику, чтобы передать игрушку.")
+		return false
+	var result: Variant = workshop.call("resolve_network_customer_sale", peer_id, order_number, held_record.duplicate(true))
+	if not (result is Dictionary) or not bool(result.get("success", false)):
+		var reason := str(result.get("message", "Котик пока не может принять эту игрушку.")) if result is Dictionary else "Котик пока не может принять эту игрушку."
+		_reject_customer_sale(peer_id, reason)
+		return false
+	_held_toy_records_by_peer.erase(peer_id)
+	_toy_owner_by_id.erase(visual_id)
+	_shared_customer_order_state = _sanitize_customer_order_state(workshop.call("get_network_customer_order_state"))
+	_broadcast_customer_sale.rpc(peer_id, held_record, result)
+	_broadcast_customer_order_state.rpc(_shared_customer_order_state)
+	return true
+
+
+func _reject_customer_sale(peer_id: int, reason: String) -> void:
+	if peer_id == 1:
+		customer_sale_rejected.emit(peer_id, reason)
+	elif multiplayer.get_peers().has(peer_id):
+		_notify_customer_sale_rejected.rpc_id(peer_id, reason)
+
+
+@rpc("authority", "call_local", "reliable")
+func _broadcast_customer_sale(peer_id: int, toy_record: Dictionary, result: Dictionary) -> void:
+	if peer_id > 0 and toy_record is Dictionary and result is Dictionary:
+		customer_sale_completed.emit(peer_id, toy_record.duplicate(true), result.duplicate(true))
+
+
+@rpc("authority", "call_remote", "reliable")
+func _notify_customer_sale_rejected(reason: String) -> void:
+	customer_sale_rejected.emit(get_local_peer_id(), reason)
 
 
 func _count_shared_yarn() -> int:
@@ -1104,6 +1304,7 @@ func _sanitize_profile(profile: Dictionary) -> Dictionary:
 func _on_peer_connected(peer_id: int) -> void:
 	peer_joined.emit(peer_id)
 	_send_shared_story_state_to_peer(peer_id)
+	_send_customer_order_state_to_peer(peer_id)
 	status_changed.emit(session_state, "Игрок подключился. Игроков: %d/%d." % [get_connected_peer_count(), MAX_TOTAL_PLAYERS])
 
 

@@ -305,6 +305,7 @@ var wall_clock_elapsed: float = 0.0
 var wall_clock_last_tick: int = -1
 var audio_zone_refresh_timer: float = 0.0
 var customer_warning_sound_played: bool = false
+var network_customer_sync_accumulator: float = 0.0
 const DAY_CYCLE_DURATION: float = 1440.0
 var day_cycle_phase: float = 10.0 / 24.0
 var daytime_active: bool = true
@@ -2750,6 +2751,12 @@ func _setup_network_player_replication() -> void:
 		NetworkManager.shared_story_state_changed.connect(_on_network_shared_story_state_changed)
 	if not NetworkManager.shared_story_action_rejected.is_connected(_on_network_story_action_rejected):
 		NetworkManager.shared_story_action_rejected.connect(_on_network_story_action_rejected)
+	if not NetworkManager.customer_order_state_changed.is_connected(_on_network_customer_order_state_changed):
+		NetworkManager.customer_order_state_changed.connect(_on_network_customer_order_state_changed)
+	if not NetworkManager.customer_sale_completed.is_connected(_on_network_customer_sale_completed):
+		NetworkManager.customer_sale_completed.connect(_on_network_customer_sale_completed)
+	if not NetworkManager.customer_sale_rejected.is_connected(_on_network_customer_sale_rejected):
+		NetworkManager.customer_sale_rejected.connect(_on_network_customer_sale_rejected)
 	if not NetworkManager.status_changed.is_connected(_on_network_status_changed):
 		NetworkManager.status_changed.connect(_on_network_status_changed)
 	if not NetworkManager.connection_error.is_connected(_on_network_connection_error):
@@ -2806,6 +2813,8 @@ func _on_network_session_started(role: String) -> void:
 			"story_notes_found": story_notes_found.duplicate(),
 			"story_rumors_heard": story_rumors_heard.duplicate(true)
 		})
+		_ensure_order_queue()
+		_publish_network_customer_order_state()
 	elif role == "client":
 		_network_story_backup = {
 			"story_step": story_step,
@@ -2814,6 +2823,7 @@ func _on_network_session_started(role: String) -> void:
 		}
 		_network_story_backup_valid = true
 		NetworkManager.request_shared_story_state()
+		NetworkManager.request_customer_order_state()
 	NetworkManager.register_local_yarn_inventory(_get_flat_yarn_inventory())
 	if role == "host" and NetworkManager.is_host() and player != null:
 		var local_id := NetworkManager.get_local_peer_id()
@@ -6821,6 +6831,7 @@ func _spawn_customer(restore_timer: bool = false) -> void:
 	customer.add_to_group("customers")
 	customer.add_to_group("interactable")
 	customer.call("configure", self, customer_name, fur_color, preferred_recipe_id, preferred_recipe_name, required_quality, personality_name, visit_number)
+	customer.set_meta("order_number", int(order.get("order_number", orders_resolved + 1)))
 
 	var collision := CollisionShape3D.new()
 	collision.name = "CollisionShape3D"
@@ -7117,6 +7128,156 @@ func _spawn_customer(restore_timer: bool = false) -> void:
 	AudioManager.play_sound("new_order", "Effects", -4.0)
 	_update_order_queue_ui()
 	_update_customer_timer_display()
+	if NetworkManager.is_host() and NetworkManager.is_session_active():
+		_publish_network_customer_order_state()
+
+
+func get_network_active_customer_order_id() -> int:
+	if active_customer == null or not is_instance_valid(active_customer):
+		return 0
+	return int(active_customer.get_meta("order_number", 0))
+
+
+func get_network_active_customer_position() -> Vector3:
+	if active_customer == null or not is_instance_valid(active_customer):
+		return Vector3.ZERO
+	return active_customer.global_position
+
+
+func get_network_customer_order_state() -> Dictionary:
+	var active_order: Dictionary = {}
+	var active_position := Vector3.ZERO
+	if active_customer != null and is_instance_valid(active_customer):
+		if not pending_order_queue.is_empty():
+			active_order = pending_order_queue[0].duplicate(true)
+		active_position = active_customer.global_position
+	return {
+		"orders_resolved": orders_resolved,
+		"pending_order_queue": pending_order_queue.duplicate(true),
+		"active_order": active_order,
+		"active_order_position": active_position,
+		"customer_time_left": customer_time_left,
+		"customer_spawn_cooldown": customer_spawn_cooldown,
+		"day_cycle_phase": day_cycle_phase,
+		"daytime_active": daytime_active,
+		"coins": coins,
+		"customers_served": customers_served,
+		"shop_reputation": shop_reputation,
+		"shop_rating_total": shop_rating_total,
+		"shop_rating_count": shop_rating_count,
+		"bad_reviews": bad_reviews,
+		"recent_orders": recent_orders.duplicate(true)
+	}
+
+
+func _publish_network_customer_order_state() -> void:
+	if NetworkManager.is_session_active() and NetworkManager.is_host():
+		NetworkManager.publish_customer_order_state(get_network_customer_order_state())
+
+
+func _on_network_customer_order_state_changed(state: Dictionary) -> void:
+	if not NetworkManager.is_session_active():
+		return
+	orders_resolved = clampi(int(state.get("orders_resolved", orders_resolved)), 0, 1000000)
+	pending_order_queue.clear()
+	var raw_queue: Variant = state.get("pending_order_queue", [])
+	if raw_queue is Array:
+		for raw_order in raw_queue:
+			if raw_order is Dictionary and pending_order_queue.size() < ORDER_QUEUE_CAPACITY:
+				pending_order_queue.append(raw_order.duplicate(true))
+	coins = maxi(0, int(state.get("coins", coins)))
+	customers_served = maxi(0, int(state.get("customers_served", customers_served)))
+	shop_reputation = maxi(0, int(state.get("shop_reputation", shop_reputation)))
+	shop_rating_total = maxi(0, int(state.get("shop_rating_total", shop_rating_total)))
+	shop_rating_count = maxi(0, int(state.get("shop_rating_count", shop_rating_count)))
+	bad_reviews = maxi(0, int(state.get("bad_reviews", bad_reviews)))
+	recent_orders.clear()
+	var raw_history: Variant = state.get("recent_orders", [])
+	if raw_history is Array:
+		for raw_entry in raw_history:
+			if raw_entry is Dictionary and recent_orders.size() < 5:
+				recent_orders.append(raw_entry.duplicate(true))
+	customer_time_left = clampf(float(state.get("customer_time_left", customer_time_left)), 0.0, 180.0)
+	customer_spawn_cooldown = clampf(float(state.get("customer_spawn_cooldown", customer_spawn_cooldown)), 0.0, 180.0)
+	day_cycle_phase = clampf(float(state.get("day_cycle_phase", day_cycle_phase)), 0.0, 0.999999)
+	daytime_active = bool(state.get("daytime_active", daytime_active))
+	var active_order: Dictionary = state.get("active_order", {})
+	var incoming_order_number := int(active_order.get("order_number", 0)) if not active_order.is_empty() else 0
+	var current_order_number := get_network_active_customer_order_id()
+	if incoming_order_number != current_order_number:
+		if active_customer != null and is_instance_valid(active_customer):
+			active_customer.remove_from_group("customers")
+			active_customer.remove_from_group("interactable")
+			var old_customer_body := active_customer as CollisionObject3D
+			if old_customer_body != null:
+				old_customer_body.collision_layer = 0
+				old_customer_body.collision_mask = 0
+			active_customer.queue_free()
+			active_customer = null
+		if incoming_order_number > 0 and not in_main_menu:
+			_spawn_customer(true)
+			if active_customer != null:
+				active_customer.set_meta("order_number", incoming_order_number)
+				active_customer.global_position = state.get("active_order_position", active_customer.global_position)
+	else:
+		if incoming_order_number > 0 and active_customer != null and is_instance_valid(active_customer):
+			var host_position: Variant = state.get("active_order_position", active_customer.global_position)
+			if host_position is Vector3:
+				active_customer.global_position = host_position
+	_update_day_night_visuals()
+	_update_customer_timer_display()
+	_update_economy_ui()
+	_update_order_history_ui()
+	_update_order_queue_ui()
+	_update_story_tracker()
+
+
+func _on_network_customer_sale_completed(peer_id: int, toy_record: Dictionary, result: Dictionary) -> void:
+	var visual_id := str(toy_record.get("visual_id", ""))
+	if visual_id.is_empty():
+		return
+	for index in range(crafted_toys.size() - 1, -1, -1):
+		if str(crafted_toys[index].get("visual_id", "")) == visual_id:
+			crafted_toys.remove_at(index)
+			break
+	var visual := _find_crafted_toy_visual(visual_id)
+	if visual != null:
+		visual.remove_from_group("crafted_toys")
+		visual.queue_free()
+	if held_toy_visual != null and is_instance_valid(held_toy_visual) and str(held_toy_visual.get_meta("visual_id", "")) == visual_id:
+		held_toy_visual.queue_free()
+		held_toy_visual = null
+	if held_toy_visual_id == visual_id:
+		held_toy_visual_id = ""
+	var remote_player := network_players_root.get_node_or_null("RemotePlayer_%d" % peer_id) if network_players_root != null else null
+	if remote_player != null and remote_player.has_method("set_network_held_toy"):
+		remote_player.call("set_network_held_toy", {})
+	if active_customer != null and is_instance_valid(active_customer) and get_network_active_customer_order_id() == int(result.get("order_number", 0)):
+		active_customer.remove_from_group("customers")
+		active_customer.remove_from_group("interactable")
+		var customer_body := active_customer as CollisionObject3D
+		if customer_body != null:
+			customer_body.collision_layer = 0
+			customer_body.collision_mask = 0
+		if active_customer.has_method("say_dialogue_line"):
+			active_customer.call("say_dialogue_line", str(result.get("reaction", "Спасибо за игрушку!")), 1.8, "excited")
+		if active_customer.has_method("play_delivery_reaction"):
+			active_customer.call("play_delivery_reaction", str(result.get("quality", "Хорошее")))
+		else:
+			active_customer.queue_free()
+		active_customer = null
+		customer_time_left = 0.0
+	if peer_id == NetworkManager.get_local_peer_id():
+		_play_character_action("give")
+		_show_message(str(result.get("message", "Котик с радостью принял игрушку!")))
+	_update_economy_ui()
+	_update_order_history_ui()
+	_update_customer_timer_display()
+
+
+func _on_network_customer_sale_rejected(peer_id: int, reason: String) -> void:
+	if peer_id == NetworkManager.get_local_peer_id():
+		_show_message(reason)
 
 
 func _get_customer_wait_time() -> float:
@@ -7155,6 +7316,8 @@ func _update_customer_timer_display() -> void:
 
 
 func _expire_active_customer() -> void:
+	if NetworkManager.is_session_active() and not NetworkManager.is_host():
+		return
 	if active_customer == null or not is_instance_valid(active_customer):
 		return
 	var buyer_name := str(active_customer.get("customer_name"))
@@ -7202,6 +7365,7 @@ func _expire_active_customer() -> void:
 	_update_customer_timer_display()
 	_save_game()
 	_show_message("%s не дождался заказа и ушёл. Он оставил 0 звёзд. Репутация мастерской снизилась." % buyer_name)
+	_publish_network_customer_order_state()
 
 
 func _clear_active_customer() -> void:
@@ -7373,9 +7537,11 @@ func get_customer_interaction_text(customer: Node) -> String:
 
 func sell_toy_to_customer(customer: Node) -> String:
 	if NetworkManager.is_session_active():
+		if customer == null or not is_instance_valid(customer) or customer != active_customer:
+			return "Этот котик уже ушёл за покупкой."
 		if held_toy_visual_id.is_empty():
 			return _try_story_rumor(customer)
-		return "Совместная продажа игрушек появится на следующем сетевом этапе."
+		return NetworkManager.request_customer_sale(get_network_active_customer_order_id())
 	if customer == null or customer != active_customer or not is_instance_valid(customer):
 		return "Этот котик уже ушёл за покупкой."
 	if held_toy_visual_id.is_empty():
@@ -7515,6 +7681,115 @@ func sell_toy_to_customer(customer: Node) -> String:
 	return "%s: %s «%s» качества «%s» продано за %d монет!" % [
 		buyer_name, reaction, toy_name, quality, price
 	]
+
+func resolve_network_customer_sale(peer_id: int, order_number: int, held_record: Dictionary) -> Dictionary:
+	if not NetworkManager.is_host():
+		return {"success": false, "message": "Продажу может подтвердить только хост."}
+	if active_customer == null or not is_instance_valid(active_customer) or get_network_active_customer_order_id() != order_number:
+		return {"success": false, "message": "Этот котик уже ушёл за покупкой."}
+	var visual_id := str(held_record.get("visual_id", ""))
+	var held_index := -1
+	for index in range(crafted_toys.size()):
+		if str(crafted_toys[index].get("visual_id", "")) == visual_id:
+			held_index = index
+			break
+	if visual_id.is_empty() or held_index < 0:
+		return {"success": false, "message": "Игрушка не найдена на общем столе."}
+	var toy: Dictionary = crafted_toys[held_index]
+	var requested_recipe := str(active_customer.get("preferred_recipe_id"))
+	var requested_name := str(active_customer.get("preferred_recipe_name"))
+	var required_quality := str(active_customer.get("required_quality"))
+	if required_quality.is_empty():
+		required_quality = "Простое"
+	if str(toy.get("recipe_id", "")) != requested_recipe:
+		return {"success": false, "message": _customer_dialogue_reply(active_customer, "wrong_item", str(toy.get("name", "другое изделие")))}
+	var quality := str(toy.get("quality", "Простое"))
+	if _quality_rank(quality) < _quality_rank(required_quality):
+		return {"success": false, "message": _customer_dialogue_reply(active_customer, "low_quality", "", quality, required_quality)}
+	var toy_name := str(toy.get("name", requested_name))
+	var personality_name := str(active_customer.get("personality_name"))
+	var quality_bonus := 0
+	var reaction := "Спасибо! Это именно то, что я заказывал."
+	if active_customer.has_method("get_delivery_line"):
+		reaction = str(active_customer.call("get_delivery_line", quality, toy_name))
+	var spoken_reaction := reaction
+	if _quality_rank(quality) > _quality_rank(required_quality):
+		quality_bonus = 2
+		if personality_name == "Коллекционер" and quality == "Отличное":
+			quality_bonus += 2
+		reaction += " Качество даже лучше, чем я просил!"
+	if has_showcase:
+		quality_bonus += 2
+		reaction += " Витрина подчеркнула красоту изделия!"
+	var price := _get_toy_price(quality, toy_name) + quality_bonus
+	crafted_toys.remove_at(held_index)
+	var buyer_name := str(active_customer.get("customer_name"))
+	recent_orders.push_front({
+		"customer": buyer_name,
+		"personality": personality_name,
+		"item": toy_name,
+		"recipe_id": str(toy.get("recipe_id", requested_recipe)),
+		"quality": quality,
+		"required_quality": required_quality,
+		"price": price,
+		"tip": quality_bonus,
+		"fulfilled": true,
+		"rating": 5
+	})
+	while recent_orders.size() > 5:
+		recent_orders.pop_back()
+	coins += price
+	customers_served += 1
+	orders_resolved += 1
+	if story_step == 2 and str(toy.get("recipe_id", "")) == "plush_cat":
+		_advance_story(3, "%s: В старых историях говорят о золотом клубке, спрятанном в горе пряжи. Из него можно связать особенный свитер!" % buyer_name, 6.0)
+	shop_reputation += 1
+	if quality_bonus > 0:
+		shop_reputation += 1
+	shop_rating_total += 5
+	shop_rating_count += 1
+	if not pending_order_queue.is_empty():
+		pending_order_queue.pop_front()
+	_ensure_order_queue()
+	var customer_position := active_customer.global_position
+	if active_customer.has_method("say_dialogue_line"):
+		active_customer.call("say_dialogue_line", spoken_reaction, 1.5, "excited")
+	if active_customer.has_method("play_delivery_reaction"):
+		active_customer.call("play_delivery_reaction", quality)
+	else:
+		active_customer.queue_free()
+	active_customer.remove_from_group("customers")
+	active_customer.remove_from_group("interactable")
+	var customer_body := active_customer as CollisionObject3D
+	if customer_body != null:
+		customer_body.collision_layer = 0
+		customer_body.collision_mask = 0
+	active_customer = null
+	customer_time_left = 0.0
+	customer_spawn_cooldown = 12.0
+	customer_warning_sound_played = false
+	_update_customer_timer_display()
+	_update_economy_ui()
+	_update_order_history_ui()
+	_update_order_queue_ui()
+	_save_game()
+	var result_message := "%s: %s «%s» качества «%s» продано за %d монет." % [buyer_name, reaction, toy_name, quality, price]
+	if quality_bonus > 0:
+		result_message = "%s: %s «%s» качества «%s» продано за %d монет, включая %d монеты чаевых!" % [buyer_name, reaction, toy_name, quality, price, quality_bonus]
+	AudioManager.play_sound("coin_cash", "Effects", -3.0)
+	AudioManager.play_sound("reputation_up", "Effects", -7.0)
+	AudioManager.play_3d("cat_happy", customer_position, "Cats", -3.0)
+	AudioManager.play_3d("cat_purr", customer_position, "Cats", -9.0)
+	return {
+		"success": true,
+		"message": result_message,
+		"reaction": spoken_reaction,
+		"quality": quality,
+		"order_number": order_number
+	}
+
+
+
 
 func _add_toy_part(parent: Node3D, part_name: String, part_mesh: Mesh, part_position: Vector3, part_material: Material, part_scale: Vector3 = Vector3.ONE, part_rotation: Vector3 = Vector3.ZERO) -> MeshInstance3D:
 	var part := MeshInstance3D.new()
@@ -8966,7 +9241,8 @@ func _process(delta: float) -> void:
 
 	if not in_main_menu and not get_tree().paused:
 		_advance_day_cycle(delta)
-		if daytime_active:
+		var can_manage_customer_orders := not NetworkManager.is_session_active() or NetworkManager.is_host()
+		if can_manage_customer_orders and daytime_active:
 			if active_customer == null:
 				customer_spawn_cooldown = maxf(0.0, customer_spawn_cooldown - delta)
 				if customer_spawn_cooldown <= 0.0:
@@ -8978,6 +9254,11 @@ func _process(delta: float) -> void:
 				_update_customer_timer_display()
 				if customer_time_left <= 0.0:
 					_expire_active_customer()
+		if NetworkManager.is_host() and NetworkManager.is_session_active():
+			network_customer_sync_accumulator += delta
+			if network_customer_sync_accumulator >= 0.75:
+				network_customer_sync_accumulator = 0.0
+				_publish_network_customer_order_state()
 		autosave_time += delta
 		if autosave_time >= 45.0:
 			autosave_time = 0.0

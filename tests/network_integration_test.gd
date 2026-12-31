@@ -60,6 +60,28 @@ func _run_host() -> void:
 			"line": "Тестовая запись о золотой нити."
 		}]
 	})
+	game.set("in_main_menu", false)
+	game.set("day_cycle_phase", 10.0 / 24.0)
+	game.set("daytime_active", true)
+	game.set("orders_resolved", 0)
+	game.set("customers_served", 0)
+	game.set("pending_order_queue", [])
+	game.set("customer_spawn_cooldown", 0.0)
+	game.call("_ensure_order_queue")
+	var sale_order: Dictionary = game.call("_make_customer_order", 0)
+	sale_order["order_number"] = 101
+	sale_order["recipe_id"] = "plush_cat"
+	sale_order["recipe_name"] = "Вязаный котик"
+	sale_order["required_quality"] = "Простое"
+	sale_order["personality_name"] = "Мечтатель"
+	game.set("pending_order_queue", [sale_order])
+	game.set("customer_time_left", 60.0)
+	game.call("_spawn_customer")
+	game.set("customer_time_left", 150.0)
+	game.call("_publish_network_customer_order_state")
+	if game.get("active_customer") == null:
+		_fail("Host could not spawn the shared test customer.")
+		return
 
 	var has_guest := await _wait_for_peer_count(2, 30.0)
 	if not has_guest:
@@ -189,6 +211,19 @@ func _run_host() -> void:
 		_fail("The host received an unexpected recipe or quality for the network-crafted toy.")
 		return
 	print("NETWORK_TEST_HOST: guest crafting result and quality synchronized")
+	var delivered_visual_id := str(completed_record.get("visual_id", ""))
+	var host_sale_confirmed := await _wait_for_customer_sale(game, 1, 12.0)
+	if not host_sale_confirmed:
+		_fail("Host did not receive the guest's completed customer sale.")
+		return
+	if not game.call("get_network_toy_record", delivered_visual_id).is_empty():
+		_fail("The sold toy remained in the shared workshop inventory on the host.")
+		return
+	var guest_held_after_sale: Dictionary = manager.call("get_held_toy_record", client_peer_id)
+	if not guest_held_after_sale.is_empty():
+		_fail("The server did not clear the guest's held-toy ownership after sale.")
+		return
+	print("NETWORK_TEST_HOST: guest sale confirmed once; shared inventory and ownership cleared")
 	await create_timer(1.0).timeout
 	manager.call("disconnect_session", "Network integration test complete.")
 	print("NETWORK_TEST_HOST: PASS")
@@ -447,10 +482,80 @@ func _run_client() -> void:
 		return
 	game.call("_close_crafting")
 
-	print("NETWORK_TEST_CLIENT: shared yarn pickup, toy hold/drop, furniture and authoritative 10-stitch crafting passed")
+	var sale_toy_id := str(crafted_record.get("visual_id", ""))
+	if sale_toy_id.is_empty():
+		_fail("The guest's crafted toy has no stable network ID for delivery.")
+		return
+	var sale_toy_position: Vector3 = game.call("get_network_toy_world_position", sale_toy_id)
+	var sale_toy_approach := sale_toy_position + Vector3(0.0, 0.0, 2.0)
+	var sale_toy_start := player.global_position
+	for step in range(1, 31):
+		player.global_position = sale_toy_start.lerp(sale_toy_approach, float(step) / 30.0)
+		await create_timer(0.06).timeout
+	var reached_sale_toy := await _wait_for_remote_node_position(local_proxy, sale_toy_approach, 6.0)
+	if not reached_sale_toy:
+		_fail("Guest could not approach its newly crafted toy for delivery.")
+		return
+	var sale_pickup_reply := str(manager.call("request_toy_pickup", sale_toy_id))
+	var sale_toy_held := await _wait_for_local_toy_hold(game, sale_toy_id, 5.0)
+	if not sale_toy_held:
+		_fail("Guest could not obtain the newly crafted toy for the customer sale. Reply: " + sale_pickup_reply)
+		return
+	var sale_customer := await _wait_for_customer_instance(game, 12.0)
+	if sale_customer == null:
+		_fail("Guest did not receive the host's active customer order.")
+		return
+	var customer_position := sale_customer.global_position
+	var customer_approach := customer_position + Vector3(0.0, 0.0, 3.0)
+	var customer_approach_start := player.global_position
+	for step in range(1, 51):
+		player.global_position = customer_approach_start.lerp(customer_approach, float(step) / 50.0)
+		await create_timer(0.06).timeout
+	var reached_sale_customer := await _wait_for_remote_node_position(local_proxy, customer_approach, 6.0)
+	if not reached_sale_customer:
+		_fail("Guest could not approach the synchronized garden customer.")
+		return
+	var sale_order_number := int(sale_customer.get_meta("order_number", 0))
+	if sale_order_number <= 0:
+		_fail("The synchronized customer did not have a stable order ID.")
+		return
+	var sale_request_reply := str(manager.call("request_customer_sale", sale_order_number))
+	var customer_sale_accepted := await _wait_for_customer_sale(game, 1, 10.0)
+	if not customer_sale_accepted:
+		_fail("Host did not approve the guest's sale. Request: " + sale_request_reply)
+		return
+	if not game.call("get_network_toy_record", sale_toy_id).is_empty():
+		_fail("The sold toy was not removed from the guest's shared workbench.")
+		return
+	if not str(game.get("held_toy_visual_id")).is_empty():
+		_fail("The guest still held a toy after the customer accepted it.")
+		return
+
+	print("NETWORK_TEST_CLIENT: shared yarn pickup, toy hold/drop, furniture, crafting and customer sale passed")
 	manager.call("disconnect_session", "Network integration test complete.")
 	print("NETWORK_TEST_CLIENT: PASS")
 	quit(0)
+
+
+func _wait_for_customer_instance(workshop: Node, timeout_seconds: float) -> Node3D:
+	var elapsed := 0.0
+	while elapsed < timeout_seconds:
+		var customer := workshop.get("active_customer") as Node3D
+		if customer != null and is_instance_valid(customer):
+			return customer
+		await create_timer(0.05).timeout
+		elapsed += 0.05
+	return null
+
+
+func _wait_for_customer_sale(workshop: Node, expected_served: int, timeout_seconds: float) -> bool:
+	var elapsed := 0.0
+	while elapsed < timeout_seconds:
+		if int(workshop.get("customers_served")) >= expected_served:
+			return true
+		await create_timer(0.05).timeout
+		elapsed += 0.05
+	return false
 
 
 func _wait_for_shared_story_note(network_manager: Node, note_id: String, timeout_seconds: float) -> bool:
