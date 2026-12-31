@@ -1,5 +1,7 @@
 extends Node3D
 
+const GAME_TITLE: String = "МУР-МОТОК"
+
 const PLAYER_SCENE: PackedScene = preload("res://scenes/player.tscn")
 const REMOTE_PLAYER_SCENE: PackedScene = preload("res://scenes/network_remote_player.tscn")
 const WAREHOUSE_DOOR_SCRIPT: Script = preload("res://scripts/warehouse_door.gd")
@@ -3855,7 +3857,7 @@ func _build_hud() -> void:
 	menu_card.add_child(menu_box)
 
 	var menu_title := Label.new()
-	menu_title.text = "МУР-МОТОК"
+	menu_title.text = GAME_TITLE
 	menu_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	menu_title.add_theme_font_size_override("font_size", 46)
 	menu_title.add_theme_color_override("font_color", Color(1.0, 0.85, 0.62))
@@ -3865,7 +3867,7 @@ func _build_hud() -> void:
 	menu_box.add_child(menu_title)
 
 	var menu_subtitle := Label.new()
-	menu_subtitle.text = "УЮТНАЯ МАСТЕРСКАЯ ПРЯЖИ"
+	menu_subtitle.text = "ИГРА О ПРЯЖЕ, ИГРУШКАХ И КОТИКАХ"
 	menu_subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	menu_subtitle.add_theme_font_size_override("font_size", 20)
 	menu_subtitle.add_theme_color_override("font_color", Color(1.0, 0.91, 0.79))
