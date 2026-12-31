@@ -119,7 +119,8 @@ func _run_host() -> void:
 		"color": "e88da8",
 		"display_slot": 0
 	}
-	game.set("crafted_toys", [test_toy])
+	var host_toys: Array = game.get("crafted_toys")
+	host_toys.append(test_toy)
 	var host_toy_record: Dictionary = game.call("get_network_toy_record", "network_test_toy")
 	var host_toy_position: Vector3 = game.call("get_network_toy_world_position", "network_test_toy")
 	print("NETWORK_TEST_HOST: fixture record=", host_toy_record, " world_position=", host_toy_position)
@@ -349,6 +350,8 @@ func _wait_for_node(node_path: String, timeout_seconds: float) -> Node:
 func _wait_for_remote_position(remote_player: Node, expected_x: float, timeout_seconds: float) -> bool:
 	var elapsed := 0.0
 	while elapsed < timeout_seconds:
+		if not is_instance_valid(remote_player):
+			return false
 		var network_position: Vector3 = remote_player.get("network_position")
 		if absf(network_position.x - expected_x) <= 0.18:
 			return true
@@ -360,6 +363,8 @@ func _wait_for_remote_position(remote_player: Node, expected_x: float, timeout_s
 func _wait_for_remote_node_position(remote_player: Node, expected: Vector3, timeout_seconds: float) -> bool:
 	var elapsed := 0.0
 	while elapsed < timeout_seconds:
+		if not is_instance_valid(remote_player):
+			return false
 		var actual: Vector3 = remote_player.get("network_position")
 		if actual.distance_to(expected) <= 0.35:
 			return true
