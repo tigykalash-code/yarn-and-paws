@@ -1851,6 +1851,7 @@ func _create_golden_yarn_item() -> void:
 	golden_yarn_item.set_script(GOLDEN_YARN_SCRIPT)
 	golden_yarn_item.position = Vector3(0.0, -3.95, -0.48)
 	golden_yarn_item.call("configure", self)
+	golden_yarn_item.collision_layer = 0
 	golden_vault_root.add_child(golden_yarn_item)
 
 
@@ -1872,7 +1873,9 @@ func _refresh_golden_hideout() -> void:
 	if not golden_yarn_found and not golden_yarn_used:
 		_create_golden_yarn_item()
 	if golden_yarn_item != null and is_instance_valid(golden_yarn_item):
-		golden_yarn_item.visible = golden_hatch_open and not golden_yarn_found and not golden_yarn_used
+		var yarn_item_visible := golden_hatch_open and not golden_yarn_found and not golden_yarn_used
+		golden_yarn_item.visible = yarn_item_visible
+		golden_yarn_item.collision_layer = 2 if yarn_item_visible else 0
 
 
 func open_golden_hatch() -> String:
@@ -1888,7 +1891,9 @@ func open_golden_hatch() -> String:
 	if golden_vault_root != null and is_instance_valid(golden_vault_root):
 		golden_vault_root.visible = true
 	if golden_yarn_item != null and is_instance_valid(golden_yarn_item):
-		golden_yarn_item.visible = not golden_yarn_found and not golden_yarn_used
+		var yarn_item_visible := not golden_yarn_found and not golden_yarn_used
+		golden_yarn_item.visible = yarn_item_visible
+		golden_yarn_item.collision_layer = 2 if yarn_item_visible else 0
 	_save_game()
 	_show_message("Люк открылся. Под горой пряжи скрывается старая каменная комната!", 5.0)
 	return "Ты открыл люк. Спустись в тайник — там что-то золотое."
@@ -6577,7 +6582,7 @@ func _update_story_tracker() -> void:
 			story_body_label.text = "Легенда о золотом клубке открыта. Поговори с двумя разными котиками и найди две старые записки. Слухи: %d/2 • Записки: %d/2" % [mini(story_rumors_heard.size(), 2), mini(story_notes_found.size(), 2)]
 		4:
 			story_heading_label.text = "ГЛАВА 3 • ТАЙНИК ПОД ГОРОЙ"
-			story_body_label.text = "Подсказки собраны. Найди и открой люк под горой пряжи в ангаре."
+			story_body_label.text = "Подсказки собраны. Ищи звёздную метку и открой люк под горой пряжи в ангаре."
 		5:
 			story_heading_label.text = "ГЛАВА 4 • ЗОЛОТАЯ ВЫКРОЙКА"
 			story_body_label.text = "Золотой моток у тебя в лапах. Вернись к рабочему столу и свяжи золотой свитер: 5 обычных мотков и 15 петель."
