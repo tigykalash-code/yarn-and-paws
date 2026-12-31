@@ -5609,6 +5609,444 @@ func _ensure_order_queue() -> void:
 	_update_order_queue_ui()
 
 
+func _build_golden_story_panels() -> void:
+	golden_pattern_canvas = CanvasLayer.new()
+	golden_pattern_canvas.name = "GoldenPatternCanvas"
+	golden_pattern_canvas.layer = 18
+	golden_pattern_canvas.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(golden_pattern_canvas)
+	golden_pattern_panel = PanelContainer.new()
+	golden_pattern_panel.name = "GoldenSweaterPatternPanel"
+	golden_pattern_panel.set_anchors_preset(Control.PRESET_CENTER)
+	golden_pattern_panel.offset_left = -320.0
+	golden_pattern_panel.offset_top = -220.0
+	golden_pattern_panel.offset_right = 320.0
+	golden_pattern_panel.offset_bottom = 220.0
+	golden_pattern_panel.custom_minimum_size = Vector2(640.0, 440.0)
+	golden_pattern_panel.visible = false
+	var pattern_style := StyleBoxFlat.new()
+	pattern_style.bg_color = Color(0.16, 0.12, 0.12, 0.98)
+	pattern_style.border_color = Color(1.0, 0.74, 0.25)
+	pattern_style.set_border_width_all(3)
+	pattern_style.set_corner_radius_all(16)
+	pattern_style.content_margin_left = 22.0
+	pattern_style.content_margin_right = 22.0
+	pattern_style.content_margin_top = 18.0
+	pattern_style.content_margin_bottom = 18.0
+	golden_pattern_panel.add_theme_stylebox_override("panel", pattern_style)
+	var layout := VBoxContainer.new()
+	layout.add_theme_constant_override("separation", 12)
+	golden_pattern_panel.add_child(layout)
+	var title := Label.new()
+	title.text = "✦  ВЫКРОЙКА ОТКРЫТА  ✦"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 24)
+	title.add_theme_color_override("font_color", Color(1.0, 0.82, 0.40))
+	layout.add_child(title)
+	var sweater_title := Label.new()
+	sweater_title.text = "ЗОЛОТОЙ СВИТЕР"
+	sweater_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sweater_title.add_theme_font_size_override("font_size", 30)
+	sweater_title.add_theme_color_override("font_color", Color(1.0, 0.91, 0.62))
+	layout.add_child(sweater_title)
+	var preview := Control.new()
+	preview.name = "GoldenSweaterPatternPreview"
+	preview.custom_minimum_size = Vector2(220.0, 145.0)
+	preview.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var body_shape := ColorRect.new()
+	body_shape.position = Vector2(80.0, 25.0)
+	body_shape.size = Vector2(60.0, 95.0)
+	body_shape.color = Color(0.94, 0.62, 0.12)
+	preview.add_child(body_shape)
+	for side in [-1.0, 1.0]:
+		var sleeve := ColorRect.new()
+		sleeve.position = Vector2(33.0 if side < 0.0 else 139.0, 36.0)
+		sleeve.size = Vector2(45.0, 76.0)
+		sleeve.color = Color(0.98, 0.72, 0.20)
+		preview.add_child(sleeve)
+	var collar := ColorRect.new()
+	collar.position = Vector2(91.0, 20.0)
+	collar.size = Vector2(38.0, 15.0)
+	collar.color = Color(1.0, 0.86, 0.43)
+	preview.add_child(collar)
+	layout.add_child(preview)
+	var details := Label.new()
+	details.text = "Для вязания нужно:\n• 5 обычных мотков пряжи\n• 15 петель\n• найденный золотой моток"
+	details.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	details.add_theme_font_size_override("font_size", 18)
+	details.add_theme_color_override("font_color", Color(1.0, 0.94, 0.83))
+	layout.add_child(details)
+	var close_pattern := Button.new()
+	close_pattern.text = "Сохранить выкройку"
+	close_pattern.custom_minimum_size = Vector2(0.0, 42.0)
+	close_pattern.pressed.connect(_close_golden_pattern_panel)
+	layout.add_child(close_pattern)
+	golden_pattern_canvas.add_child(golden_pattern_panel)
+
+	golden_victory_canvas = CanvasLayer.new()
+	golden_victory_canvas.name = "GoldenVictoryCanvas"
+	golden_victory_canvas.layer = 35
+	golden_victory_canvas.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(golden_victory_canvas)
+	golden_victory_panel = PanelContainer.new()
+	golden_victory_panel.name = "GameCompletedPanel"
+	golden_victory_panel.set_anchors_preset(Control.PRESET_CENTER)
+	golden_victory_panel.offset_left = -350.0
+	golden_victory_panel.offset_top = -220.0
+	golden_victory_panel.offset_right = 350.0
+	golden_victory_panel.offset_bottom = 220.0
+	golden_victory_panel.custom_minimum_size = Vector2(700.0, 440.0)
+	golden_victory_panel.visible = false
+	var victory_style := StyleBoxFlat.new()
+	victory_style.bg_color = Color(0.14, 0.105, 0.10, 0.98)
+	victory_style.border_color = Color(1.0, 0.75, 0.25)
+	victory_style.set_border_width_all(3)
+	victory_style.set_corner_radius_all(18)
+	victory_style.content_margin_left = 28.0
+	victory_style.content_margin_right = 28.0
+	victory_style.content_margin_top = 28.0
+	victory_style.content_margin_bottom = 24.0
+	golden_victory_panel.add_theme_stylebox_override("panel", victory_style)
+	var victory_layout := VBoxContainer.new()
+	victory_layout.add_theme_constant_override("separation", 14)
+	golden_victory_panel.add_child(victory_layout)
+	var victory_title := Label.new()
+	victory_title.name = "VictoryTitle"
+	victory_title.text = "✦  ТЫ ПРОШЁЛ «МУР-МОТОК»!  ✦"
+	victory_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	victory_title.add_theme_font_size_override("font_size", 29)
+	victory_title.add_theme_color_override("font_color", Color(1.0, 0.83, 0.39))
+	victory_layout.add_child(victory_title)
+	var victory_story := Label.new()
+	victory_story.text = "Ты нашёл золотую нить, связал свой свитер и долетел до Луны.\nМастерская всегда будет помнить твою историю."
+	victory_story.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	victory_story.add_theme_font_size_override("font_size", 18)
+	victory_story.add_theme_color_override("font_color", Color(1.0, 0.94, 0.84))
+	victory_layout.add_child(victory_story)
+	var time_caption := Label.new()
+	time_caption.text = "ВРЕМЯ ПРОХОЖДЕНИЯ"
+	time_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	time_caption.add_theme_font_size_override("font_size", 16)
+	time_caption.add_theme_color_override("font_color", Color(0.94, 0.79, 0.58))
+	victory_layout.add_child(time_caption)
+	victory_time_label = Label.new()
+	victory_time_label.name = "VictoryTimeLabel"
+	victory_time_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	victory_time_label.add_theme_font_size_override("font_size", 38)
+	victory_time_label.add_theme_color_override("font_color", Color(1.0, 0.88, 0.52))
+	victory_layout.add_child(victory_time_label)
+	var menu_button := Button.new()
+	menu_button.text = "В главное меню"
+	menu_button.custom_minimum_size = Vector2(0.0, 46.0)
+	menu_button.pressed.connect(_return_to_main_menu)
+	victory_layout.add_child(menu_button)
+	var quit_button := Button.new()
+	quit_button.text = "Выйти из игры"
+	quit_button.pressed.connect(func() -> void:
+		_save_game()
+		get_tree().quit()
+	)
+	victory_layout.add_child(quit_button)
+	golden_victory_canvas.add_child(golden_victory_panel)
+
+
+func _open_golden_pattern_panel() -> void:
+	if golden_pattern_panel == null or not golden_yarn_found or golden_sweater_knitted:
+		return
+	golden_pattern_open = true
+	golden_pattern_panel.visible = true
+	get_tree().paused = true
+	if player != null and is_instance_valid(player):
+		player.process_mode = Node.PROCESS_MODE_DISABLED
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func _close_golden_pattern_panel() -> void:
+	golden_pattern_open = false
+	if golden_pattern_panel != null:
+		golden_pattern_panel.visible = false
+	get_tree().paused = false
+	if player != null and is_instance_valid(player):
+		player.process_mode = Node.PROCESS_MODE_PAUSABLE
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _format_game_time(total_seconds: float) -> String:
+	var seconds_total := maxi(0, int(floor(total_seconds)))
+	var hours := int(seconds_total / 3600)
+	var minutes := int((seconds_total % 3600) / 60)
+	return "%02d:%02d:%02d" % [hours, minutes, seconds_total % 60]
+
+
+func _show_victory_screen() -> void:
+	if golden_victory_panel == null:
+		return
+	ending_in_progress = false
+	game_completed = true
+	story_step = 7
+	if completion_time_seconds <= 0.0:
+		completion_time_seconds = game_elapsed_seconds
+	if victory_time_label != null:
+		victory_time_label.text = _format_game_time(completion_time_seconds)
+	golden_victory_panel.visible = true
+	if ending_overlay != null and is_instance_valid(ending_overlay):
+		ending_overlay.visible = false
+	if (ending_camera == null or not is_instance_valid(ending_camera)) and player != null:
+		var first_camera := player.get_node_or_null("Head/Camera3D") as Camera3D
+		if first_camera != null:
+			first_camera.current = true
+	if player != null and is_instance_valid(player):
+		player.process_mode = Node.PROCESS_MODE_DISABLED
+	get_tree().paused = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_update_story_tracker()
+	_save_game()
+
+
+func _add_golden_sweater_to_avatar(avatar: Node3D) -> void:
+	if avatar == null:
+		return
+	var previous := avatar.get_node_or_null("GoldenSweaterOnAvatar")
+	if previous != null:
+		previous.queue_free()
+	ending_sweater_visual = Node3D.new()
+	ending_sweater_visual.name = "GoldenSweaterOnAvatar"
+	avatar.add_child(ending_sweater_visual)
+	var gold := StandardMaterial3D.new()
+	gold.albedo_color = Color(1.0, 0.68, 0.15)
+	gold.metallic = 0.22
+	gold.roughness = 0.36
+	gold.emission_enabled = true
+	gold.emission = Color(1.0, 0.48, 0.06)
+	gold.emission_energy_multiplier = 1.35
+	var bright := StandardMaterial3D.new()
+	bright.albedo_color = Color(1.0, 0.86, 0.38)
+	bright.metallic = 0.15
+	bright.roughness = 0.30
+	bright.emission_enabled = true
+	bright.emission = Color(1.0, 0.68, 0.15)
+	bright.emission_energy_multiplier = 1.6
+	var body := MeshInstance3D.new()
+	body.name = "GoldenSweaterBody"
+	var body_mesh := SphereMesh.new()
+	body_mesh.radius = 1.0
+	body_mesh.height = 2.0
+	body.mesh = body_mesh
+	body.position = Vector3(0.0, 0.66, 0.055)
+	body.scale = Vector3(0.455, 0.405, 0.49)
+	body.material_override = gold
+	ending_sweater_visual.add_child(body)
+	var collar := MeshInstance3D.new()
+	collar.name = "GoldenSweaterCollar"
+	var collar_mesh := TorusMesh.new()
+	collar_mesh.inner_radius = 0.24
+	collar_mesh.outer_radius = 0.30
+	collar.mesh = collar_mesh
+	collar.position = Vector3(0.0, 1.00, 0.015)
+	collar.scale = Vector3(1.0, 1.0, 0.76)
+	collar.material_override = bright
+	ending_sweater_visual.add_child(collar)
+	for side in [-1.0, 1.0]:
+		var sleeve := MeshInstance3D.new()
+		sleeve.name = "GoldenSweaterSleeve"
+		var sleeve_mesh := CapsuleMesh.new()
+		sleeve_mesh.radius = 0.155
+		sleeve_mesh.height = 0.60
+		sleeve.mesh = sleeve_mesh
+		sleeve.position = Vector3(side * 0.41, 0.62, 0.04)
+		sleeve.rotation.z = side * deg_to_rad(29.0)
+		sleeve.material_override = gold
+		ending_sweater_visual.add_child(sleeve)
+		var cuff := MeshInstance3D.new()
+		cuff.name = "GoldenSweaterCuff"
+		var cuff_mesh := TorusMesh.new()
+		cuff_mesh.inner_radius = 0.115
+		cuff_mesh.outer_radius = 0.16
+		cuff.mesh = cuff_mesh
+		cuff.position = Vector3(side * 0.53, 0.34, 0.035)
+		cuff.rotation = Vector3(deg_to_rad(90.0), 0.0, side * deg_to_rad(25.0))
+		cuff.material_override = bright
+		ending_sweater_visual.add_child(cuff)
+
+
+func _apply_golden_glow(node: Node, material: Material) -> void:
+	if node is GeometryInstance3D:
+		(node as GeometryInstance3D).material_overlay = material
+	for child in node.get_children():
+		_apply_golden_glow(child, material)
+
+
+func _begin_ending_cutscene() -> void:
+	if skip_ending_cutscene_for_tests or ending_in_progress or game_completed or not golden_sweater_knitted:
+		return
+	if player == null or not is_instance_valid(player):
+		return
+	ending_in_progress = true
+	if golden_pattern_panel != null:
+		golden_pattern_panel.visible = false
+	golden_pattern_open = false
+	if golden_victory_panel != null:
+		golden_victory_panel.visible = false
+	var start_position := player.global_position
+	player.velocity = Vector3.ZERO
+	player.set_physics_process(false)
+	player.set_process_input(false)
+	player.set_process_unhandled_input(false)
+	player.process_mode = Node.PROCESS_MODE_ALWAYS
+	get_tree().paused = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if prompt_label != null:
+		prompt_label.visible = false
+	if message_label != null:
+		message_label.visible = false
+	if story_tracker_panel != null:
+		story_tracker_panel.visible = false
+	if customer_timer_hud_label != null:
+		customer_timer_hud_label.visible = false
+	if economy_label != null:
+		economy_label.visible = false
+	if order_history_label != null:
+		order_history_label.visible = false
+	if order_queue_label != null:
+		order_queue_label.visible = false
+	var first_camera := player.get_node_or_null("Head/Camera3D") as Camera3D
+	if first_camera != null:
+		first_camera.current = false
+	var avatar := player.get_node_or_null("CharacterAvatar") as Node3D
+	if avatar != null:
+		avatar.visible = true
+		_add_golden_sweater_to_avatar(avatar)
+	var aura_material := StandardMaterial3D.new()
+	aura_material.albedo_color = Color(1.0, 0.76, 0.27, 0.35)
+	aura_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	aura_material.emission_enabled = true
+	aura_material.emission = Color(1.0, 0.55, 0.10)
+	aura_material.emission_energy_multiplier = 1.55
+	if avatar != null:
+		_apply_golden_glow(avatar, aura_material)
+	var aura_light := OmniLight3D.new()
+	aura_light.name = "GoldenCharacterAura"
+	aura_light.position = Vector3(0.0, 1.0, 0.0)
+	aura_light.light_color = Color(1.0, 0.65, 0.18)
+	aura_light.light_energy = 0.0
+	aura_light.omni_range = 7.0
+	aura_light.light_cull_mask = 7
+	player.add_child(aura_light)
+
+	ending_moon = Node3D.new()
+	ending_moon.name = "EndingMoon"
+	var flight_delta := Vector3(0.0, 15.5, -24.0)
+	var destination := start_position + flight_delta
+	add_child(ending_moon)
+	ending_moon.global_position = destination + Vector3(0.0, 2.0, -6.0)
+	var moon := MeshInstance3D.new()
+	moon.name = "EndingMoonSphere"
+	var moon_mesh := SphereMesh.new()
+	moon_mesh.radius = 5.0
+	moon_mesh.height = 10.0
+	moon_mesh.radial_segments = 40
+	moon_mesh.rings = 24
+	moon.mesh = moon_mesh
+	var moon_material := StandardMaterial3D.new()
+	moon_material.albedo_color = Color(1.0, 0.88, 0.67)
+	moon_material.roughness = 0.95
+	moon_material.emission_enabled = true
+	moon_material.emission = Color(1.0, 0.74, 0.45)
+	moon_material.emission_energy_multiplier = 0.72
+	moon.material_override = moon_material
+	ending_moon.add_child(moon)
+	for crater_index in range(7):
+		var crater := MeshInstance3D.new()
+		crater.name = "EndingMoonCrater_%d" % crater_index
+		var crater_mesh := SphereMesh.new()
+		crater_mesh.radius = 1.0
+		crater_mesh.height = 2.0
+		crater.mesh = crater_mesh
+		var angle := TAU * float(crater_index) / 7.0
+		crater.position = Vector3(cos(angle) * 2.4, sin(angle * 1.7) * 2.0, 4.35)
+		crater.scale = Vector3(0.42 + float(crater_index % 3) * 0.08, 0.28 + float(crater_index % 2) * 0.07, 0.12)
+		var crater_material := StandardMaterial3D.new()
+		crater_material.albedo_color = Color(0.79, 0.67, 0.51)
+		crater.material_override = crater_material
+		ending_moon.add_child(crater)
+	var moon_light := OmniLight3D.new()
+	moon_light.position = Vector3(0.0, 0.0, 4.0)
+	moon_light.light_color = Color(1.0, 0.82, 0.59)
+	moon_light.light_energy = 1.6
+	moon_light.omni_range = 25.0
+	moon_light.light_cull_mask = 7
+	ending_moon.add_child(moon_light)
+
+	if ending_camera_rig != null and is_instance_valid(ending_camera_rig):
+		ending_camera_rig.queue_free()
+	ending_camera_rig = Node3D.new()
+	ending_camera_rig.name = "EndingCameraRig"
+	add_child(ending_camera_rig)
+	ending_camera_rig.global_position = start_position + Vector3(6.0, 3.0, 8.0)
+	ending_camera_rig.look_at(start_position + Vector3(0.0, 0.95, 0.0), Vector3.UP)
+	ending_camera = Camera3D.new()
+	ending_camera.name = "EndingCamera"
+	ending_camera.fov = 54.0
+	ending_camera.cull_mask = 7
+	ending_camera_rig.add_child(ending_camera)
+	ending_camera.current = true
+
+	ending_canvas = CanvasLayer.new()
+	ending_canvas.name = "EndingCinematicCanvas"
+	ending_canvas.layer = 30
+	ending_canvas.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(ending_canvas)
+	ending_overlay = ColorRect.new()
+	ending_overlay.name = "EndingFadeOverlay"
+	ending_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	ending_overlay.color = Color(0.025, 0.015, 0.035, 0.0)
+	ending_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ending_canvas.add_child(ending_overlay)
+	ending_caption = Label.new()
+	ending_caption.name = "EndingCaption"
+	ending_caption.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	ending_caption.offset_left = -420.0
+	ending_caption.offset_top = -112.0
+	ending_caption.offset_right = 420.0
+	ending_caption.offset_bottom = -54.0
+	ending_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ending_caption.add_theme_font_size_override("font_size", 30)
+	ending_caption.add_theme_color_override("font_color", Color(1.0, 0.88, 0.56))
+	ending_caption.text = "Золотая нить пробуждается..."
+	ending_canvas.add_child(ending_caption)
+	AudioManager.set_location("golden")
+
+	var glow_tween := create_tween()
+	glow_tween.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	glow_tween.tween_property(aura_light, "light_energy", 3.4, 2.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	glow_tween.parallel().tween_property(aura_light, "omni_range", 11.0, 2.2)
+	if ending_sweater_visual != null:
+		glow_tween.parallel().tween_property(ending_sweater_visual, "scale", Vector3.ONE * 1.07, 2.2)
+	await glow_tween.finished
+	ending_caption.text = "Ты начинаешь светиться золотом..."
+	var glow_pause := create_tween()
+	glow_pause.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	glow_pause.tween_interval(1.0)
+	await glow_pause.finished
+	var flight := create_tween()
+	flight.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	flight.set_parallel(true)
+	flight.tween_property(player, "global_position", destination, 6.6).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	flight.tween_property(ending_camera_rig, "global_position", destination + Vector3(6.0, 3.0, 8.0), 6.6).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	flight.tween_property(player, "rotation:z", deg_to_rad(-4.0), 2.0)
+	await flight.finished
+	ending_caption.text = "До самой Луны!"
+	var moon_pause := create_tween()
+	moon_pause.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	moon_pause.tween_interval(1.8)
+	await moon_pause.finished
+	var fade := create_tween()
+	fade.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	fade.tween_property(ending_overlay, "color:a", 1.0, 1.0)
+	await fade.finished
+	_show_victory_screen()
+
+
 func _build_story_tracker(canvas: CanvasLayer) -> void:
 	story_tracker_panel = PanelContainer.new()
 	story_tracker_panel.name = "StoryTracker"
@@ -7381,6 +7819,30 @@ func _update_inventory_ui() -> void:
 
 func _show_main_menu() -> void:
 	in_main_menu = true
+	golden_pattern_open = false
+	if golden_pattern_panel != null:
+		golden_pattern_panel.visible = false
+	if golden_victory_panel != null:
+		golden_victory_panel.visible = false
+	if ending_camera_rig != null and is_instance_valid(ending_camera_rig):
+		ending_camera_rig.queue_free()
+		ending_camera_rig = null
+		ending_camera = null
+	if ending_moon != null and is_instance_valid(ending_moon):
+		ending_moon.queue_free()
+		ending_moon = null
+	if ending_canvas != null and is_instance_valid(ending_canvas):
+		ending_canvas.queue_free()
+		ending_canvas = null
+		ending_overlay = null
+		ending_caption = null
+	if player != null and is_instance_valid(player):
+		player.set_physics_process(true)
+		player.set_process_input(true)
+		player.set_process_unhandled_input(true)
+		var main_camera := player.get_node_or_null("Head/Camera3D") as Camera3D
+		if main_camera != null:
+			main_camera.current = true
 	AudioManager.set_location("menu")
 	inventory_open = false
 	crafting_open = false
@@ -7435,6 +7897,14 @@ func _enter_game() -> void:
 		settings_panel.visible = false
 	if day_status_label != null:
 		day_status_label.visible = true
+	if golden_pattern_panel != null:
+		golden_pattern_panel.visible = false
+	if golden_victory_panel != null:
+		golden_victory_panel.visible = false
+	if player != null:
+		player.set_physics_process(true)
+		player.set_process_input(true)
+		player.set_process_unhandled_input(true)
 	_update_story_tracker()
 	pause_panel.visible = false
 	inventory_panel.visible = false
