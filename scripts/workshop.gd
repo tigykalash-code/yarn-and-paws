@@ -8682,6 +8682,8 @@ func _enter_game() -> void:
 	if player != null:
 		player.process_mode = Node.PROCESS_MODE_PAUSABLE
 	get_tree().paused = false
+	if NetworkManager.is_client():
+		NetworkManager.request_customer_order_state()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
