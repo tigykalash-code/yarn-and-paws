@@ -132,6 +132,15 @@ func _run_host() -> void:
 	if not bool(pile.call("is_ball_available", 1)):
 		_fail("An out-of-range pickup removed a yarn ball on the host.")
 		return
+	var guest_note_synced := await _wait_for_shared_story_note(manager, "warehouse_log", 6.0)
+	if not guest_note_synced:
+		_fail("The host did not receive the warehouse note read by the guest.")
+		return
+	var host_story_state: Dictionary = manager.call("get_shared_story_state")
+	if host_story_state.get("story_notes_found", []).size() != 2:
+		_fail("The host and guest do not share the same two-note journal state.")
+		return
+	print("NETWORK_TEST_HOST: guest story note synchronized into the shared journal")
 	print("NETWORK_TEST_HOST: shared pile updated once; guest inventory remains separate")
 	var test_toy := {
 		"visual_id": "network_test_toy",
@@ -253,6 +262,31 @@ func _run_client() -> void:
 	if absf(relayed_position.x) > 10.0 or absf(relayed_position.z) > 30.0:
 		_fail("Server validation did not reject the invalid client movement packet.")
 		return
+
+	# A guest can read the second note; the host validates distance and broadcasts it to everyone.
+	var warehouse_note := game.get_node_or_null("StoryNote_warehouse_log") as Node3D
+	if warehouse_note == null:
+		_fail("The warehouse story note fixture is missing on the guest.")
+		return
+	var note_target := warehouse_note.global_position + Vector3(0.0, 0.0, 1.8)
+	var note_start := player.global_position
+	for step in range(1, 31):
+		player.global_position = note_start.lerp(note_target, float(step) / 30.0)
+		await create_timer(0.06).timeout
+	var near_note := await _wait_for_remote_node_position(local_proxy, note_target, 6.0)
+	if not near_note:
+		_fail("Host did not accept the guest's approach to the warehouse story note.")
+		return
+	var note_reply := str(manager.call("request_story_note_read", "warehouse_log"))
+	var note_synced := await _wait_for_shared_story_note(manager, "warehouse_log", 6.0)
+	if not note_synced:
+		_fail("The guest's story-note request was not accepted and broadcast by the host. Reply: " + note_reply)
+		return
+	var guest_story_state: Dictionary = manager.call("get_shared_story_state")
+	if int(guest_story_state.get("story_step", 0)) != 3 or guest_story_state.get("story_notes_found", []).size() != 2:
+		_fail("The guest's note did not update the shared journal without prematurely advancing the chapter.")
+		return
+	print("NETWORK_TEST_CLIENT: guest note accepted by host and shared journal updated")
 
 	var pile := game.get_tree().get_first_node_in_group("yarn_pile_surface")
 	if pile == null:
