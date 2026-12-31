@@ -1756,6 +1756,232 @@ func _build_warehouse() -> void:
 	_build_golden_hideout()
 
 
+func _build_golden_hideout() -> void:
+	# Split the concrete floor into four sections so the hatch is a real opening,
+	# not a transparent decal laid over an intact floor mesh.
+	var warehouse_floor := get_node_or_null("Warehouse floor") as StaticBody3D
+	if warehouse_floor != null:
+		for child in warehouse_floor.get_children():
+			if child is CollisionShape3D:
+				(child as CollisionShape3D).disabled = true
+			elif child is MeshInstance3D:
+				(child as MeshInstance3D).visible = false
+		var floor_panels := [
+			{"name": "Warehouse floor left hatch panel", "position": Vector3(-5.8, -0.2, -18.75), "size": Vector3(9.4, 0.4, 23.5)},
+			{"name": "Warehouse floor right hatch panel", "position": Vector3(5.8, -0.2, -18.75), "size": Vector3(9.4, 0.4, 23.5)},
+			{"name": "Warehouse floor front hatch panel", "position": Vector3(0.0, -0.2, -13.15), "size": Vector3(2.2, 0.4, 12.3)},
+			{"name": "Warehouse floor rear hatch panel", "position": Vector3(0.0, -0.2, -25.8), "size": Vector3(2.2, 0.4, 9.4)}
+		]
+		for panel_data in floor_panels:
+			_add_textured_room_box(
+				self,
+				str(panel_data.name),
+				panel_data.position,
+				panel_data.size,
+				Color(0.48, 0.43, 0.40),
+				ROOM_SURFACE_CONCRETE,
+				0.72
+			)
+
+	golden_hatch = StaticBody3D.new()
+	golden_hatch.name = "GoldenHatch"
+	golden_hatch.position = Vector3(0.0, 0.03, -20.2)
+	golden_hatch.set_script(GOLDEN_HATCH_SCRIPT)
+	add_child(golden_hatch)
+	golden_hatch.call("configure", self)
+	var hatch_hint := Label3D.new()
+	hatch_hint.name = "GoldenHatchHint"
+	hatch_hint.text = "✦  СТАРЫЙ ТАЙНИК  ✦"
+	hatch_hint.position = Vector3(0.0, 1.18, 0.0)
+	hatch_hint.font_size = 26
+	hatch_hint.outline_size = 6
+	hatch_hint.modulate = Color(1.0, 0.86, 0.52)
+	hatch_hint.outline_modulate = Color(0.20, 0.13, 0.09)
+	golden_hatch.add_child(hatch_hint)
+
+	golden_vault_root = Node3D.new()
+	golden_vault_root.name = "GoldenHideout"
+	golden_vault_root.position = Vector3(0.0, 0.03, -20.2)
+	add_child(golden_vault_root)
+
+	_add_box(golden_vault_root, "GoldenHideoutFloor", Vector3(0.0, -4.10, 0.0), Vector3(7.4, 0.3, 7.4), Color(0.25, 0.22, 0.21))
+	_add_box(golden_vault_root, "GoldenHideoutLeftWall", Vector3(-3.7, -2.0, 0.0), Vector3(0.25, 4.2, 7.4), Color(0.37, 0.32, 0.29))
+	_add_box(golden_vault_root, "GoldenHideoutRightWall", Vector3(3.7, -2.0, 0.0), Vector3(0.25, 4.2, 7.4), Color(0.37, 0.32, 0.29))
+	_add_box(golden_vault_root, "GoldenHideoutBackWall", Vector3(0.0, -2.0, -3.7), Vector3(7.4, 4.2, 0.25), Color(0.37, 0.32, 0.29))
+	_add_box(golden_vault_root, "GoldenHideoutFrontLeftWall", Vector3(-2.55, -2.0, 3.7), Vector3(2.3, 4.2, 0.25), Color(0.37, 0.32, 0.29))
+	_add_box(golden_vault_root, "GoldenHideoutFrontRightWall", Vector3(2.55, -2.0, 3.7), Vector3(2.3, 4.2, 0.25), Color(0.37, 0.32, 0.29))
+
+	# The short shaft guides the player through the floor opening and opens into the room.
+	_add_box(golden_vault_root, "GoldenHideoutShaftLeft", Vector3(-1.18, -1.75, -0.58), Vector3(0.16, 3.5, 2.25), Color(0.31, 0.27, 0.25))
+	_add_box(golden_vault_root, "GoldenHideoutShaftRight", Vector3(1.18, -1.75, -0.58), Vector3(0.16, 3.5, 2.25), Color(0.31, 0.27, 0.25))
+	for rung_index in range(8):
+		var rung := MeshInstance3D.new()
+		rung.name = "GoldenHideoutLadderRung_%02d" % rung_index
+		var rung_mesh := BoxMesh.new()
+		rung_mesh.size = Vector3(1.88, 0.075, 0.10)
+		rung.mesh = rung_mesh
+		rung.position = Vector3(0.0, -0.18 - float(rung_index) * 0.42, -1.52)
+		var rung_material := StandardMaterial3D.new()
+		rung_material.albedo_color = Color(0.49, 0.34, 0.22)
+		rung.material_override = rung_material
+		golden_vault_root.add_child(rung)
+
+	var vault_light := OmniLight3D.new()
+	vault_light.name = "GoldenHideoutWarmLight"
+	vault_light.position = Vector3(0.0, -2.65, -0.9)
+	vault_light.light_color = Color(1.0, 0.70, 0.28)
+	vault_light.light_energy = 1.7
+	vault_light.omni_range = 9.0
+	vault_light.light_cull_mask = 7
+	golden_vault_root.add_child(vault_light)
+	golden_vault_root.visible = false
+	_create_golden_yarn_item()
+	golden_hatch.call("set_story_unlocked", false)
+
+
+func _create_golden_yarn_item() -> void:
+	if golden_vault_root == null or not is_instance_valid(golden_vault_root):
+		return
+	if golden_yarn_item != null and is_instance_valid(golden_yarn_item):
+		return
+	if golden_yarn_found or golden_yarn_used:
+		return
+	golden_yarn_item = StaticBody3D.new()
+	golden_yarn_item.name = "GoldenYarnStoryItem"
+	golden_yarn_item.set_script(GOLDEN_YARN_SCRIPT)
+	golden_yarn_item.position = Vector3(0.0, -3.95, -0.48)
+	golden_yarn_item.call("configure", self)
+	golden_vault_root.add_child(golden_yarn_item)
+
+
+func _refresh_golden_hideout() -> void:
+	if golden_hatch == null or not is_instance_valid(golden_hatch):
+		return
+	var unlocked := story_step >= 4
+	if unlocked and not golden_hatch_area_cleared:
+		var found_pile := false
+		for pile in get_tree().get_nodes_in_group("yarn_pile"):
+			if pile.has_method("reveal_secret_hatch_patch"):
+				pile.call("reveal_secret_hatch_patch", Vector3(0.0, 0.03, -20.2), 1.46, 8.0)
+				found_pile = true
+		golden_hatch_area_cleared = found_pile or golden_hatch_area_cleared
+	golden_hatch.call("set_story_unlocked", unlocked)
+	golden_hatch.call("set_open", golden_hatch_open and unlocked, false)
+	if golden_vault_root != null and is_instance_valid(golden_vault_root):
+		golden_vault_root.visible = golden_hatch_open and unlocked
+	if not golden_yarn_found and not golden_yarn_used:
+		_create_golden_yarn_item()
+	if golden_yarn_item != null and is_instance_valid(golden_yarn_item):
+		golden_yarn_item.visible = golden_hatch_open and not golden_yarn_found and not golden_yarn_used
+
+
+func open_golden_hatch() -> String:
+	if golden_hatch == null or not is_instance_valid(golden_hatch):
+		return "Люк пока не найден."
+	if story_step < 4:
+		return "Сначала собери все подсказки о золотой нити."
+	if golden_hatch_open:
+		return "Люк уже открыт. Внизу виден старый тайник."
+	golden_hatch_open = true
+	golden_hatch.call("set_story_unlocked", true)
+	golden_hatch.call("set_open", true, true)
+	if golden_vault_root != null and is_instance_valid(golden_vault_root):
+		golden_vault_root.visible = true
+	if golden_yarn_item != null and is_instance_valid(golden_yarn_item):
+		golden_yarn_item.visible = not golden_yarn_found and not golden_yarn_used
+	_save_game()
+	_show_message("Люк открылся. Под горой пряжи скрывается старая каменная комната!", 5.0)
+	return "Ты открыл люк. Спустись в тайник — там что-то золотое."
+
+
+func exit_golden_hideout() -> String:
+	if player == null or not is_instance_valid(player):
+		return "Сейчас нельзя выбраться наверх."
+	player.velocity = Vector3.ZERO
+	player.global_position = Vector3(0.0, 0.08, -16.2)
+	_show_message("Ты выбрался обратно в ангар.", 3.0)
+	_save_game()
+	return "Ты поднялся обратно в ангар."
+
+
+func collect_golden_yarn() -> String:
+	if not golden_hatch_open or golden_yarn_found or golden_yarn_used:
+		return "Золотой моток тихо мерцает."
+	if golden_yarn_item != null and is_instance_valid(golden_yarn_item):
+		golden_yarn_item.queue_free()
+	golden_yarn_item = null
+	golden_yarn_found = true
+	story_step = 5
+	_restore_held_golden_yarn()
+	_refresh_recipe_options()
+	_update_story_tracker()
+	_save_game()
+	_open_golden_pattern_panel()
+	return "Ты нашёл золотой моток! Он появился у тебя в лапах. Открыта выкройка золотого свитера."
+
+
+func _create_held_golden_yarn_visual() -> void:
+	if player == null or not is_instance_valid(player):
+		return
+	if golden_yarn_held_visual != null and is_instance_valid(golden_yarn_held_visual):
+		return
+	var camera := player.get_node_or_null("Head/Camera3D") as Camera3D
+	if camera == null:
+		return
+	golden_yarn_held_visual = Node3D.new()
+	golden_yarn_held_visual.name = "GoldenYarnInPaws"
+	golden_yarn_held_visual.position = Vector3(0.36, -0.30, -0.78)
+	golden_yarn_held_visual.rotation_degrees = Vector3(18.0, -14.0, -18.0)
+	golden_yarn_held_visual.scale = Vector3.ONE * 0.82
+	camera.add_child(golden_yarn_held_visual)
+	var core := MeshInstance3D.new()
+	core.name = "GoldenYarnInPawsCore"
+	var sphere := SphereMesh.new()
+	sphere.radius = 0.25
+	sphere.height = 0.5
+	core.mesh = sphere
+	var gold := StandardMaterial3D.new()
+	gold.albedo_color = Color(1.0, 0.67, 0.12)
+	gold.metallic = 0.28
+	gold.roughness = 0.34
+	gold.emission_enabled = true
+	gold.emission = Color(1.0, 0.48, 0.05)
+	gold.emission_energy_multiplier = 1.35
+	core.material_override = gold
+	golden_yarn_held_visual.add_child(core)
+	for strand_index in range(5):
+		var strand := MeshInstance3D.new()
+		strand.name = "GoldenYarnInPawsStrand_%d" % strand_index
+		var torus := TorusMesh.new()
+		torus.inner_radius = 0.19
+		torus.outer_radius = 0.225
+		strand.mesh = torus
+		strand.rotation_degrees = Vector3(float(strand_index) * 27.0 + 18.0, float(strand_index) * 61.0, float(strand_index) * 39.0)
+		var strand_material := StandardMaterial3D.new()
+		strand_material.albedo_color = Color(1.0, 0.88, 0.43) if strand_index % 2 == 0 else Color(0.96, 0.56, 0.08)
+		strand_material.emission_enabled = true
+		strand_material.emission = Color(1.0, 0.64, 0.13)
+		strand_material.emission_energy_multiplier = 1.3
+		strand.material_override = strand_material
+		golden_yarn_held_visual.add_child(strand)
+	var glow := OmniLight3D.new()
+	glow.name = "GoldenYarnInPawsGlow"
+	glow.light_color = Color(1.0, 0.68, 0.20)
+	glow.light_energy = 0.72
+	glow.omni_range = 2.4
+	glow.light_cull_mask = 7
+	golden_yarn_held_visual.add_child(glow)
+
+
+func _restore_held_golden_yarn() -> void:
+	if golden_yarn_found and not golden_yarn_used:
+		_create_held_golden_yarn_visual()
+	else:
+		if golden_yarn_held_visual != null and is_instance_valid(golden_yarn_held_visual):
+			golden_yarn_held_visual.queue_free()
+		golden_yarn_held_visual = null
+	if craft_recipe_option != null:
+		_refresh_recipe_options()
 
 
 func _create_physical_stool(parent: Node3D, body_name: String, stool_position: Vector3, group_name: String, collision_enabled: bool, part_prefix: String) -> StaticBody3D:
@@ -5059,6 +5285,11 @@ func _update_craft_availability() -> void:
 	if selected_craft_recipe.is_empty() or selected_craft_color.is_empty():
 		craft_button.disabled = true
 		return
+	var recipe_id := str(selected_craft_recipe.get("id", ""))
+	if recipe_id == "golden_sweater" and (not golden_yarn_found or golden_yarn_used):
+		craft_button.disabled = true
+		craft_status_label.text = "Для золотого свитера сначала найди золотой моток в тайнике."
+		return
 	var required := int(selected_craft_recipe.get("yarn_cost", 3))
 	var available := _get_inventory_total()
 	craft_button.disabled = available < required
@@ -5252,16 +5483,47 @@ func _get_craft_quality(accurate_stitches: int) -> String:
 func _finish_crafted_toy() -> void:
 	if NetworkManager.is_session_active():
 		return
-	if crafted_toys.size() >= MAX_DISPLAY_TOYS:
+	var crafting_recipe_id := str(selected_craft_recipe.get("id", ""))
+	if crafted_toys.size() >= MAX_DISPLAY_TOYS and crafting_recipe_id != "golden_sweater":
 		craft_status_label.text = "Стол готовых изделий заполнен. Возьми или продай одну из игрушек."
 		craft_loop_count = 0
 		craft_accuracy_score = 0
 		return
 	var yarn_cost := int(selected_craft_recipe.get("yarn_cost", 3))
+	var recipe_id := str(selected_craft_recipe.get("id", ""))
+	if recipe_id == "golden_sweater" and (not golden_yarn_found or golden_yarn_used):
+		craft_status_label.text = "Для золотого свитера нужен найденный золотой моток."
+		return
 	if not _remove_yarn(selected_craft_color, yarn_cost):
 		craft_status_label.text = "Не хватает пряжи, чтобы закончить игрушку."
 		craft_loop_count = 0
 		craft_accuracy_score = 0
+		return
+
+	if recipe_id == "golden_sweater":
+		var final_stitches := craft_accuracy_score
+		golden_yarn_used = true
+		golden_yarn_found = false
+		golden_sweater_knitted = true
+		story_step = 6
+		completion_time_seconds = game_elapsed_seconds
+		if golden_yarn_held_visual != null and is_instance_valid(golden_yarn_held_visual):
+			golden_yarn_held_visual.queue_free()
+		golden_yarn_held_visual = null
+		if golden_pattern_panel != null:
+			golden_pattern_panel.visible = false
+		golden_pattern_open = false
+		craft_loop_count = 0
+		craft_accuracy_score = 0
+		craft_status_label.text = "Ты связал золотой свитер! Точные петли: %d из 15." % final_stitches
+		craft_progress_label.text = "Золотой свитер готов."
+		_refresh_recipe_options()
+		_update_story_tracker()
+		_update_economy_ui()
+		_close_crafting()
+		_save_game()
+		if not skip_ending_cutscene_for_tests:
+			call_deferred("_begin_ending_cutscene")
 		return
 
 	var quality := _get_craft_quality(craft_accuracy_score)
