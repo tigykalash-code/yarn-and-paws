@@ -15,6 +15,8 @@ signal yarn_pile_pickup_rejected(peer_id: int, ball_id: int, reason: String)
 signal toy_ownership_changed(peer_id: int, toy_record: Dictionary, is_held: bool)
 signal toy_action_rejected(peer_id: int, reason: String)
 signal player_rest_action_rejected(reason: String)
+signal crafting_state_changed(peer_id: int, state: Dictionary)
+signal crafting_action_rejected(peer_id: int, reason: String)
 signal connection_error(message: String)
 
 enum SessionState {
@@ -38,6 +40,9 @@ var _collected_yarn_pile_ids: Dictionary = {}
 var _last_authoritative_states: Dictionary = {}
 var _held_toy_records_by_peer: Dictionary = {}
 var _toy_owner_by_id: Dictionary = {}
+var _player_yarn_colors: Dictionary = {}
+var _craft_sessions_by_peer: Dictionary = {}
+var _last_craft_stitch_msec: Dictionary = {}
 
 
 func _ready() -> void:
@@ -100,6 +105,9 @@ func disconnect_session(reason: String = "Ты покинул комнату.") 
 	_toy_owner_by_id.clear()
 	_collected_yarn_pile_ids.clear()
 	_last_authoritative_states.clear()
+	_player_yarn_colors.clear()
+	_craft_sessions_by_peer.clear()
+	_last_craft_stitch_msec.clear()
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	_enet_peer = null
 	session_state = SessionState.OFFLINE
@@ -370,6 +378,250 @@ func _notify_rest_action_rejected(reason: String) -> void:
 	player_rest_action_rejected.emit(reason)
 
 
+func register_local_yarn_inventory(colors: Array) -> void:
+	var sanitized := _sanitize_yarn_color_list(colors, _get_authoritative_inventory_capacity())
+	if is_host():
+		_player_yarn_colors[get_local_peer_id()] = sanitized
+	elif is_client():
+		_submit_yarn_inventory_snapshot.rpc_id(1, sanitized)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _submit_yarn_inventory_snapshot(colors: Array) -> void:
+	if not is_host():
+		return
+	var sender_id := multiplayer.get_remote_sender_id()
+	if sender_id <= 1 or not multiplayer.get_peers().has(sender_id):
+		return
+	if _craft_sessions_by_peer.has(sender_id):
+		return
+	_player_yarn_colors[sender_id] = _sanitize_yarn_color_list(colors, _get_authoritative_inventory_capacity())
+
+
+func _get_authoritative_inventory_capacity() -> int:
+	var workshop := get_tree().get_first_node_in_group("game_workshop")
+	if workshop != null and workshop.has_method("_get_inventory_capacity"):
+		return clampi(int(workshop.call("_get_inventory_capacity")), 3, 48)
+	return 48
+
+
+func _sanitize_yarn_color_list(colors: Array, maximum: int) -> Array[String]:
+	var sanitized: Array[String] = []
+	for raw_color in colors:
+		if sanitized.size() >= maximum:
+			break
+		var color_key := str(raw_color).trim_prefix("#").to_lower()
+		if color_key.length() != 6:
+			continue
+		var valid := true
+		for character in color_key:
+			if not "0123456789abcdef".contains(character):
+				valid = false
+				break
+		if valid:
+			sanitized.append(color_key)
+	return sanitized
+
+
+func get_crafting_state(peer_id: int) -> Dictionary:
+	var raw_state: Variant = _craft_sessions_by_peer.get(peer_id, {})
+	return raw_state.duplicate(true) if raw_state is Dictionary else {}
+
+
+func request_craft_stitch(recipe_id: String, color_key: String, precise_stitch: bool) -> String:
+	if not is_session_active():
+		return "Сетевая комната не активна."
+	var clean_recipe := recipe_id.strip_edges()
+	var clean_color := color_key.trim_prefix("#").to_lower()
+	if clean_recipe.is_empty() or clean_recipe.length() > 48 or clean_color.length() != 6:
+		return "Не удалось определить схему или цвет пряжи."
+	if is_host():
+		return "Петля связана." if _server_apply_craft_stitch(get_local_peer_id(), clean_recipe, clean_color, precise_stitch) else "Не удалось связать петлю."
+	if is_client():
+		_submit_craft_stitch.rpc_id(1, clean_recipe, clean_color, precise_stitch)
+		return "Запрос на петлю отправлен хосту."
+	return "Сейчас нельзя вязать."
+
+
+func request_cancel_crafting() -> void:
+	if not is_session_active():
+		return
+	if is_host():
+		_server_cancel_crafting(get_local_peer_id())
+	elif is_client():
+		_submit_cancel_crafting.rpc_id(1)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _submit_craft_stitch(recipe_id: String, color_key: String, precise_stitch: bool) -> void:
+	if not is_host():
+		return
+	_server_apply_craft_stitch(multiplayer.get_remote_sender_id(), recipe_id, color_key, precise_stitch)
+
+
+func _server_apply_craft_stitch(peer_id: int, recipe_id: String, color_key: String, precise_stitch: bool) -> bool:
+	if not is_host() or recipe_id.is_empty() or recipe_id.length() > 48:
+		return false
+	if peer_id != 1 and not multiplayer.get_peers().has(peer_id):
+		return false
+	var workshop := get_tree().get_first_node_in_group("game_workshop")
+	if workshop == null or not workshop.has_method("get_recipe_balance") or not workshop.has_method("create_network_crafted_toy_record"):
+		_reject_crafting(peer_id, "Вязальный стол сейчас недоступен.")
+		return false
+	var player_position: Variant = _get_authoritative_player_position(peer_id)
+	if not (player_position is Vector3) or not _is_near_crafting_station(player_position):
+		_reject_crafting(peer_id, "Подойди к вязальному столу, чтобы продолжить.")
+		return false
+
+	var session: Dictionary = _craft_sessions_by_peer.get(peer_id, {})
+	if session.is_empty():
+		var recipe: Variant = workshop.call("get_recipe_balance", recipe_id)
+		if not (recipe is Dictionary) or recipe.is_empty():
+			_reject_crafting(peer_id, "Эта схема ещё не открыта.")
+			return false
+		if int(recipe.get("unlock_level", 99)) > int(workshop.get("workshop_level")):
+			_reject_crafting(peer_id, "Сначала улучши мастерскую, чтобы открыть эту схему.")
+			return false
+		if int(workshop.call("get_next_available_display_slot")) < 0:
+			_reject_crafting(peer_id, "Стол готовых изделий заполнен.")
+			return false
+		var inventory: Array[String] = _player_yarn_colors.get(peer_id, [])
+		var yarn_cost := int(recipe.get("yarn_cost", 1))
+		if inventory.size() < yarn_cost:
+			_reject_crafting(peer_id, "На сервере не хватает пряжи для этой игрушки.")
+			return false
+		if not inventory.has(color_key):
+			_reject_crafting(peer_id, "Выбранного цвета больше нет в инвентаре.")
+			return false
+		session = {
+			"recipe_id": recipe_id,
+			"color": color_key,
+			"loop_target": int(recipe.get("loops", 10)),
+			"loop_count": 0,
+			"accuracy_score": 0,
+			"started_msec": Time.get_ticks_msec()
+		}
+	else:
+		if str(session.get("recipe_id", "")) != recipe_id or str(session.get("color", "")) != color_key:
+			_reject_crafting(peer_id, "Сначала закончи текущую игрушку или выйди из вязания.")
+			return false
+
+	var now_msec := Time.get_ticks_msec()
+	var previous_stitch_msec := int(_last_craft_stitch_msec.get(peer_id, 0))
+	if previous_stitch_msec > 0 and now_msec - previous_stitch_msec < 70:
+		return false
+	_last_craft_stitch_msec[peer_id] = now_msec
+	session["loop_count"] = int(session.get("loop_count", 0)) + 1
+	if precise_stitch:
+		session["accuracy_score"] = int(session.get("accuracy_score", 0)) + 1
+
+	var loop_count := int(session["loop_count"])
+	var loop_target := maxi(1, int(session["loop_target"]))
+	if loop_count < loop_target:
+		_craft_sessions_by_peer[peer_id] = session
+		_broadcast_crafting_state.rpc(peer_id, {
+			"active": true,
+			"recipe_id": recipe_id,
+			"color": color_key,
+			"loop_count": loop_count,
+			"loop_target": loop_target,
+			"accuracy_score": int(session["accuracy_score"])
+		})
+		return true
+
+	if int(workshop.call("get_next_available_display_slot")) < 0:
+		_craft_sessions_by_peer.erase(peer_id)
+		_broadcast_crafting_state.rpc(peer_id, {"active": false, "cancelled": true})
+		_reject_crafting(peer_id, "Стол готовых изделий заполнился. Забери одну игрушку и попробуй снова.")
+		return false
+
+	var inventory_before: Array[String] = _player_yarn_colors.get(peer_id, [])
+	var remaining_inventory := _remove_craft_yarn(inventory_before, color_key, int(workshop.call("get_recipe_balance", recipe_id).get("yarn_cost", 1)))
+	if remaining_inventory.size() != inventory_before.size() - int(workshop.call("get_recipe_balance", recipe_id).get("yarn_cost", 1)):
+		_craft_sessions_by_peer.erase(peer_id)
+		_broadcast_crafting_state.rpc(peer_id, {"active": false, "cancelled": true})
+		_reject_crafting(peer_id, "Не хватает пряжи, чтобы закончить игрушку.")
+		return false
+	var quality := str(workshop.call("get_craft_quality", int(session["accuracy_score"])))
+	var toy_record: Dictionary = workshop.call("create_network_crafted_toy_record", recipe_id, color_key, quality)
+	if toy_record.is_empty():
+		_craft_sessions_by_peer.erase(peer_id)
+		_broadcast_crafting_state.rpc(peer_id, {"active": false, "cancelled": true})
+		_reject_crafting(peer_id, "Не удалось освободить место на столе для готовой игрушки.")
+		return false
+	_player_yarn_colors[peer_id] = remaining_inventory
+	_craft_sessions_by_peer.erase(peer_id)
+	_broadcast_crafting_state.rpc(peer_id, {
+		"active": false,
+		"completed": true,
+		"recipe_id": recipe_id,
+		"color": color_key,
+		"loop_count": loop_count,
+		"loop_target": loop_target,
+		"accuracy_score": int(session["accuracy_score"]),
+		"toy_record": toy_record,
+		"inventory_colors": remaining_inventory
+	})
+	_last_craft_stitch_msec.erase(peer_id)
+	return true
+
+
+func _remove_craft_yarn(source_colors: Array[String], selected_color: String, amount: int) -> Array[String]:
+	var remaining := source_colors.duplicate()
+	var to_remove := maxi(0, amount)
+	for pass_index in range(2):
+		for color_index in range(remaining.size() - 1, -1, -1):
+			if to_remove <= 0:
+				break
+			var matches_selected := remaining[color_index] == selected_color
+			if (pass_index == 0 and not matches_selected) or (pass_index == 1 and matches_selected):
+				continue
+			remaining.remove_at(color_index)
+			to_remove -= 1
+		if to_remove <= 0:
+			break
+	return remaining if to_remove == 0 else source_colors.duplicate()
+
+
+func _is_near_crafting_station(player_position: Vector3) -> bool:
+	for station in get_tree().get_nodes_in_group("crafting_stations"):
+		if station is Node3D and (station as Node3D).global_position.distance_to(player_position) <= 4.5:
+			return true
+	return false
+
+
+func _server_cancel_crafting(peer_id: int) -> void:
+	if not _craft_sessions_by_peer.has(peer_id):
+		return
+	_craft_sessions_by_peer.erase(peer_id)
+	_last_craft_stitch_msec.erase(peer_id)
+	_broadcast_crafting_state.rpc(peer_id, {"active": false, "cancelled": true})
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _submit_cancel_crafting() -> void:
+	if is_host():
+		_server_cancel_crafting(multiplayer.get_remote_sender_id())
+
+
+func _reject_crafting(peer_id: int, reason: String) -> void:
+	if peer_id == 1:
+		crafting_action_rejected.emit(peer_id, reason)
+	elif multiplayer.get_peers().has(peer_id):
+		_notify_crafting_rejected.rpc_id(peer_id, reason)
+
+
+@rpc("authority", "call_local", "reliable")
+func _broadcast_crafting_state(peer_id: int, state: Dictionary) -> void:
+	if peer_id > 0 and state is Dictionary:
+		crafting_state_changed.emit(peer_id, state.duplicate(true))
+
+
+@rpc("authority", "call_remote", "reliable")
+func _notify_crafting_rejected(reason: String) -> void:
+	crafting_action_rejected.emit(get_local_peer_id(), reason)
+
+
 func request_yarn_pile_collection(ball_id: int) -> String:
 	if not is_session_active():
 		return "Сетевая комната не активна."
@@ -425,6 +677,12 @@ func _server_try_collect_yarn_pile_ball(peer_id: int, ball_id: int) -> bool:
 		return false
 
 	var yarn_color: Color = pile.call("get_ball_color", ball_id)
+	var peer_inventory: Array[String] = _player_yarn_colors.get(peer_id, [])
+	if peer_inventory.size() >= _get_authoritative_inventory_capacity():
+		_reject_yarn_pile_pickup(peer_id, ball_id, "Инвентарь заполнен. Освободи ячейку или улучши рюкзак.")
+		return false
+	peer_inventory.append(yarn_color.to_html(false))
+	_player_yarn_colors[peer_id] = peer_inventory
 	_collected_yarn_pile_ids[ball_id] = true
 	_broadcast_yarn_pile_ball_collected.rpc(peer_id, ball_id, yarn_color)
 	return true
@@ -592,6 +850,9 @@ func _on_peer_connected(peer_id: int) -> void:
 
 func _on_peer_disconnected(peer_id: int) -> void:
 	_release_peer_toy(peer_id)
+	_craft_sessions_by_peer.erase(peer_id)
+	_player_yarn_colors.erase(peer_id)
+	_last_craft_stitch_msec.erase(peer_id)
 	_last_authoritative_states.erase(peer_id)
 	_last_motion_received_msec.erase(peer_id)
 	_last_authoritative_positions.erase(peer_id)
