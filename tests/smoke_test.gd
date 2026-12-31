@@ -1958,7 +1958,20 @@ func _run_smoke_tests() -> void:
 		_fail("The 1611-ball raised-edged yarn mountain did not restore correctly.")
 		return
 
-	# Check the remaining developer tools without leaving test data behind.
+	# Infinite inventory expands the backpack while keeping yarn consumption unchanged.
+	game.set("yarn_inventory", [])
+	game.call("_update_inventory_ui")
+	game.set("infinite_inventory_enabled", true)
+	var infinite_collected: int = int(game.call("_store_yarn_color", "e88da8", 57))
+	game.call("_update_inventory_ui")
+	if infinite_collected != 57 or int(game.call("_get_inventory_total")) != 57 or int(game.call("_get_inventory_slot_capacity")) < 19 or (game.get("inventory_slot_labels") as Array).size() < 19 or not bool(game.call("_can_collect_yarn")):
+		_fail("Infinite inventory did not expand the backpack and keep collecting beyond the regular capacity.")
+		return
+	game.set("infinite_inventory_enabled", false)
+	game.call("_update_inventory_ui")
+	if int(game.call("_get_inventory_capacity")) != 6 or int(game.call("_get_inventory_total")) != 57:
+		_fail("Turning off infinite inventory lost stored yarn or changed the regular backpack capacity.")
+		return
 	game.set("yarn_inventory", [])
 	game.call("_update_inventory_ui")
 	game.call("_developer_refill_yarn")

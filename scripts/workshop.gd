@@ -205,6 +205,7 @@ var mouse_sensitivity_percent: int = 100
 var window_style: String = "borderless"
 var developer_panel: PanelContainer
 var developer_panel_body: Label
+var developer_infinite_inventory_toggle: CheckButton
 var developer_mode_open: bool = false
 var waiting_area_button: Button
 var showcase_button: Button
@@ -273,6 +274,7 @@ var message_time_left: float = 0.0
 var autosave_time: float = 0.0
 var yarn_total: int = 0
 var yarn_inventory: Array[Dictionary] = []
+var infinite_inventory_enabled: bool = false
 var collection_board_label: Label3D
 var sky_clouds: Array[Node3D] = []
 var character_appearance: Dictionary = {"gender": "male", "fur_color": 0, "hairstyle": "tuft", "accessory": "none", "outfit": "none", "fur_pattern": "none", "eye_color": 0, "eye_shape": "round", "pupil_shape": "vertical", "tail_style": "curved"}
@@ -3256,58 +3258,20 @@ func _build_hud() -> void:
 	inventory_text_label = inventory_panel.get_node("Content/PanelBody") as Label
 	inventory_text_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	inventory_text_label.add_theme_font_size_override("font_size", 15)
+	var inventory_scroll := ScrollContainer.new()
+	inventory_scroll.name = "InventoryScroll"
+	inventory_scroll.custom_minimum_size = Vector2(450, 450)
+	inventory_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	inventory_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	inventory_content.add_child(inventory_scroll)
 	inventory_slots = GridContainer.new()
 	inventory_slots.name = "YarnSlots"
 	inventory_slots.columns = 4
 	inventory_slots.add_theme_constant_override("h_separation", 10)
 	inventory_slots.add_theme_constant_override("v_separation", 10)
-	inventory_content.add_child(inventory_slots)
+	inventory_scroll.add_child(inventory_slots)
 	for slot_index in range(16):
-		var slot_column := VBoxContainer.new()
-		slot_column.custom_minimum_size = Vector2(105, 112)
-		slot_column.add_theme_constant_override("separation", 4)
-		inventory_slots.add_child(slot_column)
-
-		var slot_button := Button.new()
-		slot_button.custom_minimum_size = Vector2(105, 82)
-		slot_button.add_theme_stylebox_override("normal", _make_slot_style())
-		slot_button.add_theme_stylebox_override("hover", _make_slot_style())
-		slot_button.add_theme_stylebox_override("pressed", _make_slot_style())
-		slot_button.pressed.connect(_select_inventory_yarn.bind(slot_index))
-		slot_column.add_child(slot_button)
-		inventory_slot_buttons.append(slot_button)
-
-		var slot_box := VBoxContainer.new()
-		slot_box.add_theme_constant_override("separation", 4)
-		slot_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		slot_button.add_child(slot_box)
-		slot_box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-
-		slot_box.alignment = BoxContainer.ALIGNMENT_CENTER
-		var swatch := YarnBallIcon.new()
-		swatch.name = "YarnBallIcon"
-		swatch.custom_minimum_size = Vector2(90, 46)
-		swatch.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		slot_box.add_child(swatch)
-		inventory_slot_swatches.append(swatch)
-
-		var slot_label := Label.new()
-		slot_label.text = "Пусто"
-		slot_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		slot_label.add_theme_font_size_override("font_size", 12)
-		slot_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		slot_box.add_child(slot_label)
-		inventory_slot_labels.append(slot_label)
-
-		var drop_button := Button.new()
-		drop_button.name = "DropYarnSlotButton_%d" % slot_index
-		drop_button.text = "Выбросить"
-		drop_button.disabled = true
-		drop_button.custom_minimum_size = Vector2(105, 26)
-		drop_button.add_theme_font_size_override("font_size", 12)
-		drop_button.pressed.connect(_drop_inventory_yarn.bind(slot_index))
-		slot_column.add_child(drop_button)
-		inventory_drop_buttons.append(drop_button)
+		_add_inventory_ui_slot(slot_index)
 
 	craft_panel = _make_panel(
 		canvas,
@@ -3519,6 +3483,13 @@ func _build_hud() -> void:
 	var developer_content := developer_panel.get_node("Content") as VBoxContainer
 	developer_panel_body = developer_panel.get_node("Content/PanelBody") as Label
 	developer_panel_body.text = "Инструменты тестирования: деньги, репутация, схемы, пряжа и таймер котика."
+	developer_infinite_inventory_toggle = CheckButton.new()
+	developer_infinite_inventory_toggle.name = "InfiniteInventoryToggle"
+	developer_infinite_inventory_toggle.text = "Бесконечный инвентарь"
+	developer_infinite_inventory_toggle.tooltip_text = "Снимает ограничение на количество переносимых мотков. Пряжа по-прежнему расходуется при вязании."
+	developer_infinite_inventory_toggle.button_pressed = infinite_inventory_enabled
+	developer_infinite_inventory_toggle.toggled.connect(_set_developer_infinite_inventory)
+	developer_content.add_child(developer_infinite_inventory_toggle)
 	var developer_button_texts: Array[String] = [
 		"Выдать 1 000 монет",
 		"Выдать 100 репутации",
@@ -5379,12 +5350,21 @@ func _get_yarn_count(color_key: String) -> int:
 				total += 1
 	return total
 
-func _get_inventory_slot_capacity() -> int:
+func _get_standard_inventory_slot_capacity() -> int:
 	return clampi(inventory_upgrade_level + 1, 1, MAX_INVENTORY_UPGRADE_LEVEL + 1)
 
 
+func _get_inventory_slot_capacity() -> int:
+	var standard_capacity := _get_standard_inventory_slot_capacity()
+	if infinite_inventory_enabled:
+		# Keep one additional free cell available so collecting can continue without a cap.
+		return maxi(standard_capacity, yarn_inventory.size() + 1)
+	# Preserve access to any overflow already carried when the switch is turned off.
+	return maxi(standard_capacity, yarn_inventory.size())
+
+
 func _get_inventory_capacity() -> int:
-	return _get_inventory_slot_capacity() * BASE_INVENTORY_CAPACITY
+	return _get_standard_inventory_slot_capacity() * BASE_INVENTORY_CAPACITY
 
 func _get_unlocked_recipes(include_story_recipe: bool = true) -> Array[Dictionary]:
 	var available: Array[Dictionary] = []
@@ -5433,6 +5413,8 @@ func create_network_crafted_toy_record(recipe_id: String, color_key: String, qua
 
 
 func _can_collect_yarn() -> bool:
+	if infinite_inventory_enabled:
+		return true
 	if _get_inventory_total() >= _get_inventory_capacity():
 		_show_message("Инвентарь заполнен (%d/%d мотка). Улучши рюкзак или используй пряжу." % [
 			_get_inventory_total(), _get_inventory_capacity()
@@ -8140,10 +8122,78 @@ func _restore_dropped_yarn(saved_records: Array) -> void:
 		)
 
 
+func _set_developer_infinite_inventory(enabled: bool) -> void:
+	infinite_inventory_enabled = enabled
+	_update_inventory_ui()
+	_refresh_crafting_options()
+	NetworkManager.register_local_yarn_inventory(_get_flat_yarn_inventory())
+	_save_game()
+	if developer_panel_body != null:
+		developer_panel_body.text = "Бесконечный инвентарь %s. Пряжа %s расходуется при вязании." % [
+			"включён" if enabled else "выключен",
+			"по-прежнему" if enabled else "по-прежнему"
+		]
+
+
+func _add_inventory_ui_slot(slot_index: int) -> void:
+	var slot_column := VBoxContainer.new()
+	slot_column.custom_minimum_size = Vector2(105, 112)
+	slot_column.add_theme_constant_override("separation", 4)
+	inventory_slots.add_child(slot_column)
+
+	var slot_button := Button.new()
+	slot_button.custom_minimum_size = Vector2(105, 82)
+	slot_button.add_theme_stylebox_override("normal", _make_slot_style())
+	slot_button.add_theme_stylebox_override("hover", _make_slot_style())
+	slot_button.add_theme_stylebox_override("pressed", _make_slot_style())
+	slot_button.pressed.connect(_select_inventory_yarn.bind(slot_index))
+	slot_column.add_child(slot_button)
+	inventory_slot_buttons.append(slot_button)
+
+	var slot_box := VBoxContainer.new()
+	slot_box.add_theme_constant_override("separation", 4)
+	slot_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	slot_button.add_child(slot_box)
+	slot_box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	slot_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	var swatch := YarnBallIcon.new()
+	swatch.name = "YarnBallIcon"
+	swatch.custom_minimum_size = Vector2(90, 46)
+	swatch.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	slot_box.add_child(swatch)
+	inventory_slot_swatches.append(swatch)
+
+	var slot_label := Label.new()
+	slot_label.text = "Пусто"
+	slot_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	slot_label.add_theme_font_size_override("font_size", 12)
+	slot_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	slot_box.add_child(slot_label)
+	inventory_slot_labels.append(slot_label)
+
+	var drop_button := Button.new()
+	drop_button.name = "DropYarnSlotButton_%d" % slot_index
+	drop_button.text = "Выбросить"
+	drop_button.disabled = true
+	drop_button.custom_minimum_size = Vector2(105, 26)
+	drop_button.add_theme_font_size_override("font_size", 12)
+	drop_button.pressed.connect(_drop_inventory_yarn.bind(slot_index))
+	slot_column.add_child(drop_button)
+	inventory_drop_buttons.append(drop_button)
+
+
 func _update_inventory_ui() -> void:
 	yarn_total = _get_inventory_total()
+	var capacity_text := str(_get_inventory_capacity())
+	var slot_capacity_text := str(_get_standard_inventory_slot_capacity())
+	if infinite_inventory_enabled:
+		capacity_text = "∞"
+		slot_capacity_text = "∞"
+	var required_slot_count := _get_inventory_slot_capacity()
+	while inventory_slot_labels.size() < required_slot_count:
+		_add_inventory_ui_slot(inventory_slot_labels.size())
 	if inventory_text_label != null:
-		inventory_text_label.text = "Пряжа: %d / %d мотков   •   Ячейки: %d / %d" % [yarn_total, _get_inventory_capacity(), yarn_inventory.size(), _get_inventory_slot_capacity()]
+		inventory_text_label.text = "Пряжа: %d / %s мотков   •   Ячейки: %d / %s" % [yarn_total, capacity_text, yarn_inventory.size(), slot_capacity_text]
 	if selected_inventory_slot >= yarn_inventory.size() or selected_inventory_slot >= _get_inventory_slot_capacity():
 		selected_inventory_slot = -1
 	for slot_index in range(inventory_slot_labels.size()):
@@ -8278,6 +8328,9 @@ func _enter_game() -> void:
 func _start_new_game() -> void:
 	held_toy_visual_id = ""
 	held_toy_visual = null
+	infinite_inventory_enabled = false
+	if developer_infinite_inventory_toggle != null:
+		developer_infinite_inventory_toggle.set_pressed_no_signal(false)
 	yarn_inventory.clear()
 	crafted_toys.clear()
 	yarn_total = 0
@@ -8464,6 +8517,7 @@ func _save_game() -> void:
 		"has_gold_hook": has_gold_hook,
 		"hook_upgrade_level": hook_upgrade_level,
 		"inventory_upgrade_level": inventory_upgrade_level,
+		"infinite_inventory_enabled": infinite_inventory_enabled,
 		"workshop_level": workshop_level,
 		"toy_visual_serial": toy_visual_serial,
 		"customer_time_left": customer_time_left,
@@ -8500,6 +8554,9 @@ func _load_game() -> bool:
 		return false
 
 	var data: Dictionary = parsed
+	infinite_inventory_enabled = bool(data.get("infinite_inventory_enabled", false))
+	if developer_infinite_inventory_toggle != null:
+		developer_infinite_inventory_toggle.set_pressed_no_signal(infinite_inventory_enabled)
 	day_cycle_phase = fposmod(float(data.get("day_cycle_phase", 10.0 / 24.0)), 1.0)
 	daytime_active = _is_daytime_phase(day_cycle_phase)
 	_update_day_night_visuals()
