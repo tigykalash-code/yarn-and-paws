@@ -5647,14 +5647,21 @@ func _build_story_journal_panel(canvas: CanvasLayer) -> void:
 	heading.add_theme_font_size_override("font_size", 22)
 	heading.add_theme_color_override("font_color", Color(1.0, 0.84, 0.58))
 	content.add_child(heading)
+	var journal_scroll := ScrollContainer.new()
+	journal_scroll.name = "StoryJournalScroll"
+	journal_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	journal_scroll.custom_minimum_size = Vector2(0.0, 300.0)
+	content.add_child(journal_scroll)
 	story_journal_label = Label.new()
 	story_journal_label.name = "StoryJournalText"
 	story_journal_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	story_journal_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	story_journal_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	story_journal_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	story_journal_label.custom_minimum_size = Vector2(620.0, 0.0)
 	story_journal_label.add_theme_font_size_override("font_size", 16)
 	story_journal_label.add_theme_color_override("font_color", Color(1.0, 0.94, 0.83))
-	content.add_child(story_journal_label)
+	journal_scroll.add_child(story_journal_label)
 	var close_button := Button.new()
 	close_button.text = "Закрыть журнал  •  J"
 	close_button.custom_minimum_size = Vector2(0.0, 38.0)
@@ -5769,9 +5776,12 @@ func _try_story_rumor(customer: Node) -> String:
 	var rumor_line := str(customer.call("get_story_rumor_line"))
 	if rumor_line.is_empty():
 		return ""
+	var rumor_customer_name := str(customer.get("customer_name"))
+	if rumor_customer_name.is_empty():
+		rumor_customer_name = "Котик"
 	story_rumors_heard.append({
 		"personality": personality,
-		"customer": str(customer.get("customer_name", "Котик")),
+		"customer": rumor_customer_name,
 		"line": rumor_line
 	})
 	if customer.has_method("say_dialogue_line"):
