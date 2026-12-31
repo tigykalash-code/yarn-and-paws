@@ -8129,10 +8129,7 @@ func _set_developer_infinite_inventory(enabled: bool) -> void:
 	NetworkManager.register_local_yarn_inventory(_get_flat_yarn_inventory())
 	_save_game()
 	if developer_panel_body != null:
-		developer_panel_body.text = "Бесконечный инвентарь %s. Пряжа %s расходуется при вязании." % [
-			"включён" if enabled else "выключен",
-			"по-прежнему" if enabled else "по-прежнему"
-		]
+		developer_panel_body.text = "Бесконечный инвентарь %s. Пряжа по-прежнему расходуется при вязании." % ("включён" if enabled else "выключен")
 
 
 func _add_inventory_ui_slot(slot_index: int) -> void:
@@ -8196,7 +8193,12 @@ func _update_inventory_ui() -> void:
 		inventory_text_label.text = "Пряжа: %d / %s мотков   •   Ячейки: %d / %s" % [yarn_total, capacity_text, yarn_inventory.size(), slot_capacity_text]
 	if selected_inventory_slot >= yarn_inventory.size() or selected_inventory_slot >= _get_inventory_slot_capacity():
 		selected_inventory_slot = -1
+	var visible_slot_count := maxi(MAX_INVENTORY_UPGRADE_LEVEL + 1, _get_inventory_slot_capacity())
 	for slot_index in range(inventory_slot_labels.size()):
+		var slot_button := inventory_slot_buttons[slot_index]
+		var slot_column := slot_button.get_parent() as Control
+		if slot_column != null:
+			slot_column.visible = slot_index < visible_slot_count
 		var slot_unlocked := slot_index < _get_inventory_slot_capacity()
 		var has_stack := slot_unlocked and slot_index < yarn_inventory.size()
 		var slot_button := inventory_slot_buttons[slot_index]

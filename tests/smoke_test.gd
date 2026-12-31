@@ -1961,16 +1961,20 @@ func _run_smoke_tests() -> void:
 	# Infinite inventory expands the backpack while keeping yarn consumption unchanged.
 	game.set("yarn_inventory", [])
 	game.call("_update_inventory_ui")
+	var inventory_before_infinite_test := int(game.call("_get_inventory_total"))
 	game.set("infinite_inventory_enabled", true)
 	var infinite_collected: int = int(game.call("_store_yarn_color", "e88da8", 57))
 	game.call("_update_inventory_ui")
-	print("INFINITE_DEBUG: collected=%d total=%d slots=%d labels=%d can_collect=%s" % [infinite_collected, int(game.call("_get_inventory_total")), int(game.call("_get_inventory_slot_capacity")), (game.get("inventory_slot_labels") as Array).size(), bool(game.call("_can_collect_yarn"))])
-	if infinite_collected != 57 or int(game.call("_get_inventory_total")) != 57 or int(game.call("_get_inventory_slot_capacity")) < 19 or (game.get("inventory_slot_labels") as Array).size() < 19 or not bool(game.call("_can_collect_yarn")):
+	var expected_infinite_total := inventory_before_infinite_test + 57
+	if infinite_collected != 57 or int(game.call("_get_inventory_total")) != expected_infinite_total or int(game.call("_get_inventory_slot_capacity")) < 19 or (game.get("inventory_slot_labels") as Array).size() < 19 or not bool(game.call("_can_collect_yarn")):
 		_fail("Infinite inventory did not expand the backpack and keep collecting beyond the regular capacity.")
+		return
+	if not bool(game.call("_remove_yarn", "e88da8", 2)) or int(game.call("_get_inventory_total")) != expected_infinite_total - 2:
+		_fail("Infinite inventory incorrectly disabled normal yarn consumption during crafting.")
 		return
 	game.set("infinite_inventory_enabled", false)
 	game.call("_update_inventory_ui")
-	if int(game.call("_get_inventory_capacity")) != 6 or int(game.call("_get_inventory_total")) != 57:
+	if int(game.call("_get_inventory_capacity")) != 6 or int(game.call("_get_inventory_total")) != expected_infinite_total - 2:
 		_fail("Turning off infinite inventory lost stored yarn or changed the regular backpack capacity.")
 		return
 	game.set("yarn_inventory", [])
