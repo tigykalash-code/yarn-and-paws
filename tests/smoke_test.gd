@@ -1557,7 +1557,11 @@ func _run_smoke_tests() -> void:
 	player.global_position = Vector3(0.0, 0.04, -18.65)
 	player.rotation.y = 0.0
 	(player.get_node("Head") as Node3D).rotation.x = 0.0
+	var nearby_hatch_debug: Variant = player.call("_get_nearby_golden_hatch")
+	var hatch_target_debug: Object = player.call("get_interaction_target")
+	print("HATCH_INTERACTION_DEBUG: local=%s nearby=%s target=%s/%s position=%s" % [str(player.get("is_local_controlled")), str(nearby_hatch_debug), str(hatch_target_debug), str(hatch_target_debug.get_class() if hatch_target_debug != null else "null"), str(player.global_position)])
 	var hatch_open_reply := str(player.call("try_interact"))
+	print("HATCH_INTERACTION_REPLY: %s | opened=%s | hatch_open=%s | vault_visible=%s" % [hatch_open_reply, str(game.get("golden_hatch_open")), str(hatch.get("is_open")), str(game.get("golden_vault_root").visible)])
 	if not bool(game.get("golden_hatch_open")) or not bool(hatch.get("is_open")) or game.get("golden_vault_root").visible == false or not hatch_open_reply.contains("открыл"):
 		_fail("The player could not open the revealed hatch with right-click while standing beside it.")
 		return

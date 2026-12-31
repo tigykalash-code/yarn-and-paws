@@ -241,6 +241,9 @@ func get_interaction_target() -> Object:
 
 
 func try_interact() -> String:
+	var nearby_hatch := _get_nearby_golden_hatch()
+	if nearby_hatch != null:
+		return str(nearby_hatch.call("interact_by", self))
 	interaction_ray.force_raycast_update()
 	var target: Object = interaction_ray.get_collider() if interaction_ray.is_colliding() else null
 	var target_is_interactable := target != null and (
