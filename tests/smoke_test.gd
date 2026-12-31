@@ -1067,6 +1067,7 @@ func _run_smoke_tests() -> void:
 	var seen_greetings: Dictionary = {}
 	var seen_dialogues: Dictionary = {}
 	var seen_delivery_lines: Dictionary = {}
+	var seen_story_rumors: Dictionary = {}
 	for personality_case in personality_cases:
 		var personality_to_check := str(personality_case.get("name", ""))
 		first_customer.set("personality_name", personality_to_check)
@@ -1079,14 +1080,16 @@ func _run_smoke_tests() -> void:
 		var wrong_item_line := str(first_customer.call("get_conversation_line", "wrong_item", "Мини-шарфик"))
 		var low_quality_line := str(first_customer.call("get_conversation_line", "low_quality", "", "Хорошее", "Отличное"))
 		var delivery_line := str(first_customer.call("get_delivery_line", "Идеальное", "Вязаный котик"))
-		if greeting.is_empty() or not empty_hands_line.contains("возьми") or not wrong_item_line.contains("но у тебя в руках") or not low_quality_line.contains("не ниже") or delivery_line.is_empty():
+		var story_rumor_line := str(first_customer.call("get_story_rumor_line"))
+		if greeting.is_empty() or not empty_hands_line.contains("возьми") or not wrong_item_line.contains("но у тебя в руках") or not low_quality_line.contains("не ниже") or delivery_line.is_empty() or story_rumor_line.is_empty():
 			_fail("A customer personality is missing one of its player-facing dialogue situations.")
 			return
 		seen_personality_actions[expected_action] = true
 		seen_greetings[greeting] = true
 		seen_dialogues[empty_hands_line] = true
 		seen_delivery_lines[delivery_line] = true
-	if seen_personality_actions.size() != 6 or seen_greetings.size() != 6 or seen_dialogues.size() != 6 or seen_delivery_lines.size() != 6:
+		seen_story_rumors[story_rumor_line] = true
+	if seen_personality_actions.size() != 6 or seen_greetings.size() != 6 or seen_dialogues.size() != 6 or seen_delivery_lines.size() != 6 or seen_story_rumors.size() != 6:
 		_fail("Customer personalities do not have six distinct greetings, replies, and ideal-quality delivery lines.")
 		return
 	first_customer.set("personality_name", saved_personality)
@@ -1500,6 +1503,54 @@ func _run_smoke_tests() -> void:
 	if int(game.get("story_step")) != 3 or not str(game.get("story_body_label").text).contains("золотом клубке"):
 		_fail("Selling the first plush cat did not reveal the golden-yarn legend and complete the prologue.")
 		return
+	var story_note_nodes := get_nodes_in_group("story_notes")
+	if story_note_nodes.size() != 2:
+		_fail("The workshop and hangar should each contain one readable story note.")
+		return
+	var first_note := story_note_nodes[0] as Node
+	var first_note_id := str(first_note.get("note_id"))
+	var first_note_reply := str(first_note.call("interact_by", player))
+	if not first_note_reply.contains("добавлена") or not game.get("story_notes_found").has(first_note_id) or not bool(game.get("story_journal_panel").visible):
+		_fail("Reading the first story note did not add it to the journal and open the journal panel.")
+		return
+	if not str(game.get("story_journal_label").text).contains("золотую нить"):
+		_fail("The story journal did not display the contents of the first discovered note.")
+		return
+	game.call("_toggle_story_journal")
+	var duplicate_note_reply := str(first_note.call("interact_by", player))
+	if not duplicate_note_reply.contains("уже переписана") or game.get("story_notes_found").size() != 1:
+		_fail("Reading the same story note twice duplicated its journal entry.")
+		return
+	var second_note: Node = story_note_nodes[1]
+	var second_note_id := str(second_note.get("note_id"))
+	second_note.call("interact_by", player)
+	game.call("_toggle_story_journal")
+	if game.get("story_notes_found").size() != 2 or not str(game.get("story_journal_label").text).contains("самой старой партией"):
+		_fail("The hangar note was not added to the journal with its clue about the oldest yarn stock.")
+		return
+	game.call("_toggle_story_journal")
+	if game.get("active_customer") == null:
+		game.call("_spawn_customer")
+	var rumor_customer := game.get("active_customer") as Node
+	if rumor_customer == null:
+		_fail("A customer was not available for the golden-yarn rumor dialogue.")
+		return
+	var original_rumor_personality := str(rumor_customer.get("personality_name"))
+	rumor_customer.set("personality_name", "Мечтатель")
+	var first_rumor_reply := str(game.call("sell_toy_to_customer", rumor_customer))
+	rumor_customer.set("personality_name", "Коллекционер")
+	var second_rumor_reply := str(game.call("sell_toy_to_customer", rumor_customer))
+	rumor_customer.set("personality_name", original_rumor_personality)
+	if not first_rumor_reply.contains("звезда") or not second_rumor_reply.contains("каталоге") or game.get("story_rumors_heard").size() != 2:
+		_fail("Two different customer personalities did not share distinct golden-yarn rumors.")
+		return
+	if int(game.get("story_step")) != 4 or not str(game.get("story_body_label").text).contains("звёздную метку"):
+		_fail("Finding both notes and hearing two rumors did not complete the second story chapter.")
+		return
+	if not str(game.get("story_journal_label").text).contains("Мечтатель") or not str(game.get("story_journal_label").text).contains("Коллекционер"):
+		_fail("The journal did not preserve the two distinct customer rumors.")
+		return
+	game.call("_toggle_story_journal")
 	if buyer.is_in_group("customers") or buyer.is_in_group("interactable") or int(buyer.get("collision_layer")) != 0 or not bool(buyer.call("is_delivery_reaction_active")):
 		_fail("A successfully served cat remained interactable instead of entering its short farewell reaction.")
 		return
@@ -1558,8 +1609,8 @@ func _run_smoke_tests() -> void:
 	if not economy_loaded or int(game.get("coins")) != 30 or int(game.get("customers_served")) != 1 or int(game.get("shop_reputation")) != 2:
 		_fail("Shop coins, reputation, and customer progress did not persist in the save.")
 		return
-	if int(game.get("story_step")) != 3:
-		_fail("Story progress did not persist through save/load.")
+	if int(game.get("story_step")) != 4 or game.get("story_notes_found").size() != 2 or game.get("story_rumors_heard").size() != 2:
+		_fail("The golden-yarn clue journal did not persist through save/load.")
 		return
 	if game.get("recent_orders").size() != 1:
 		_fail("Recent order history did not persist in the save.")

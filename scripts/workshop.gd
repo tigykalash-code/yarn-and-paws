@@ -15,6 +15,7 @@ const YARN_APPEARANCE_SCRIPT: Script = preload("res://scripts/yarn_appearance.gd
 const CRAFTED_TOY_SCRIPT: Script = preload("res://scripts/crafted_toy.gd")
 const CRAFTING_STATION_SCRIPT: Script = preload("res://scripts/crafting_station.gd")
 const CUSTOMER_CAT_SCRIPT: Script = preload("res://scripts/customer_cat.gd")
+const STORY_NOTE_SCRIPT: Script = preload("res://scripts/story_note.gd")
 const ROOM_SURFACE_SHADER: Shader = preload("res://shaders/room_surface.gdshader")
 const ROOM_SURFACE_PLASTER: int = 0
 const ROOM_SURFACE_WOOD: int = 1
@@ -105,6 +106,10 @@ const PREVIOUS_COMPACT_YARN_PILE_VISIBLE_COUNT: int = 1470
 const YARN_LAYER_WIDTHS: Array[int] = [15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 1, 1]
 const YARN_LAYER_DEPTHS: Array[int] = [9, 9, 8, 8, 7, 7, 6, 5, 4, 4, 3, 2, 1, 1, 1, 1, 1]
 const MAX_DISPLAY_TOYS: int = 12
+const STORY_NOTE_DATA: Dictionary = {
+	"workshop_letter": {"title": "Письмо на полке", "body": "Если когда-нибудь захочешь найти золотую нить, не верь первому блеску. Старый клубок спрятан среди обычных. Бабушка говорила: ищи маленькую звезду на бумажной бирке."},
+	"warehouse_log": {"title": "Запись кладовщика", "body": "Двадцать лет назад в ангар привезли особый моток. На бирке была звезда, а в журнале стояла пометка: рядом с самой старой партией у дальних стеллажей. После переезда его больше никто не видел."}
+}
 const BASE_INVENTORY_CAPACITY: int = 3
 const MAX_INVENTORY_UPGRADE_LEVEL: int = 15
 const CRAFT_RECIPES: Array[Dictionary] = [
@@ -211,6 +216,12 @@ var story_tracker_panel: PanelContainer
 var story_heading_label: Label
 var story_body_label: Label
 var story_step: int = 0
+var story_notes_found: Array[String] = []
+var story_rumors_heard: Array[Dictionary] = []
+var story_journal_button: Button
+var story_journal_panel: PanelContainer
+var story_journal_label: Label
+var story_journal_open: bool = false
 var order_queue_label: Label
 var crafting_open: bool = false
 var selected_craft_color: String = ""
@@ -298,6 +309,7 @@ func _setup_input_map() -> void:
 	_register_key_action("inventory", KEY_E)
 	_register_key_action("pause", KEY_ESCAPE)
 	_register_key_action("developer_mode", KEY_F3)
+	_register_key_action("story_journal", KEY_J)
 	_register_mouse_action("interact_mouse", MOUSE_BUTTON_RIGHT)
 
 
@@ -744,6 +756,7 @@ func _build_workshop() -> void:
 	upgrade_shelf.add_child(upgrade_shape)
 	upgrade_shelf.add_to_group("interactable")
 	add_child(upgrade_shelf)
+	_build_story_note("workshop_letter", Vector3(-8.76, 1.92, 3.55), PI * 0.5)
 
 	var mirror := _add_box(self, "Workshop mirror", Vector3(-8.72, 1.72, -1.6), Vector3(0.13, 2.55, 1.45), Color(0.48, 0.68, 0.73))
 	mirror.set_script(MIRROR_SCRIPT)
@@ -1709,6 +1722,7 @@ func _build_warehouse() -> void:
 			var shelf_y: float = [1.52, 2.82][int(spool_index / 3)]
 			var shelf_z := -22.15 + float(spool_index % 3) * 2.05
 			_add_yarn_decoration(Vector3(side * 8.55, shelf_y, shelf_z), 0.20, shelf_color)
+	_build_story_note("warehouse_log", Vector3(-8.45, 1.38, -26.56), 0.0)
 
 
 
@@ -5564,8 +5578,8 @@ func _build_story_tracker(canvas: CanvasLayer) -> void:
 	story_tracker_panel.offset_left = 18.0
 	story_tracker_panel.offset_top = 56.0
 	story_tracker_panel.offset_right = 370.0
-	story_tracker_panel.offset_bottom = 154.0
-	story_tracker_panel.custom_minimum_size = Vector2(352.0, 98.0)
+	story_tracker_panel.offset_bottom = 190.0
+	story_tracker_panel.custom_minimum_size = Vector2(352.0, 134.0)
 	var panel_style := StyleBoxFlat.new()
 	panel_style.bg_color = Color(0.16, 0.12, 0.15, 0.88)
 	panel_style.border_color = Color(0.72, 0.50, 0.40, 0.92)
@@ -5590,8 +5604,198 @@ func _build_story_tracker(canvas: CanvasLayer) -> void:
 	story_body_label.add_theme_font_size_override("font_size", 13)
 	story_body_label.add_theme_color_override("font_color", Color(1.0, 0.94, 0.86))
 	content.add_child(story_body_label)
+	story_journal_button = Button.new()
+	story_journal_button.name = "StoryJournalButton"
+	story_journal_button.text = "ЖУРНАЛ ПОДСКАЗОК (J)"
+	story_journal_button.custom_minimum_size = Vector2(0.0, 26.0)
+	story_journal_button.visible = false
+	story_journal_button.pressed.connect(_toggle_story_journal)
+	content.add_child(story_journal_button)
 	canvas.add_child(story_tracker_panel)
+	_build_story_journal_panel(canvas)
 	_update_story_tracker()
+
+
+func _build_story_journal_panel(canvas: CanvasLayer) -> void:
+	story_journal_panel = PanelContainer.new()
+	story_journal_panel.name = "StoryJournalPanel"
+	story_journal_panel.process_mode = Node.PROCESS_MODE_ALWAYS
+	story_journal_panel.set_anchors_preset(Control.PRESET_CENTER)
+	story_journal_panel.offset_left = -340.0
+	story_journal_panel.offset_top = -205.0
+	story_journal_panel.offset_right = 340.0
+	story_journal_panel.offset_bottom = 205.0
+	story_journal_panel.custom_minimum_size = Vector2(680.0, 410.0)
+	story_journal_panel.visible = false
+	var panel_style := StyleBoxFlat.new()
+	panel_style.bg_color = Color(0.17, 0.13, 0.15, 0.97)
+	panel_style.border_color = Color(0.79, 0.60, 0.42, 1.0)
+	panel_style.set_border_width_all(2)
+	panel_style.set_corner_radius_all(12)
+	panel_style.content_margin_left = 22.0
+	panel_style.content_margin_right = 22.0
+	panel_style.content_margin_top = 18.0
+	panel_style.content_margin_bottom = 16.0
+	story_journal_panel.add_theme_stylebox_override("panel", panel_style)
+
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation", 12)
+	story_journal_panel.add_child(content)
+	var heading := Label.new()
+	heading.text = "ДНЕВНИК • ЛЕГЕНДА О ЗОЛОТОЙ НИТИ"
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	heading.add_theme_font_size_override("font_size", 22)
+	heading.add_theme_color_override("font_color", Color(1.0, 0.84, 0.58))
+	content.add_child(heading)
+	story_journal_label = Label.new()
+	story_journal_label.name = "StoryJournalText"
+	story_journal_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	story_journal_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	story_journal_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	story_journal_label.add_theme_font_size_override("font_size", 16)
+	story_journal_label.add_theme_color_override("font_color", Color(1.0, 0.94, 0.83))
+	content.add_child(story_journal_label)
+	var close_button := Button.new()
+	close_button.text = "Закрыть журнал  •  J"
+	close_button.custom_minimum_size = Vector2(0.0, 38.0)
+	close_button.pressed.connect(_toggle_story_journal)
+	content.add_child(close_button)
+	canvas.add_child(story_journal_panel)
+	_update_story_journal()
+
+
+func _toggle_story_journal() -> void:
+	if story_journal_panel == null or not is_instance_valid(story_journal_panel):
+		return
+	if story_step < 3 or NetworkManager.is_session_active() or in_main_menu:
+		return
+	story_journal_open = not story_journal_open
+	story_journal_panel.visible = story_journal_open
+	if story_journal_open:
+		_update_story_journal()
+		get_tree().paused = true
+		if player != null and is_instance_valid(player):
+			player.process_mode = Node.PROCESS_MODE_ALWAYS
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	else:
+		get_tree().paused = false
+		if player != null and is_instance_valid(player):
+			player.process_mode = Node.PROCESS_MODE_PAUSABLE
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _get_story_journal_text() -> String:
+	var lines: Array[String] = [
+		"ЛЕГЕНДА",
+		"После первой продажи ты узнал о золотом клубке, спрятанном среди обычной пряжи. Говорят, из него можно связать особенный свитер.",
+		"",
+		"СЛУХИ КОТИКОВ"
+	]
+	if story_rumors_heard.is_empty():
+		lines.append("Пока никто не рассказал новых подробностей.")
+	else:
+		for rumor in story_rumors_heard:
+			lines.append("• %s: %s" % [str(rumor.get("customer", "Котик")), str(rumor.get("line", ""))])
+	lines.append("")
+	lines.append("НАЙДЕННЫЕ ЗАПИСКИ")
+	var any_note := false
+	for raw_note_id in STORY_NOTE_DATA.keys():
+		var note_id := str(raw_note_id)
+		if not story_notes_found.has(note_id):
+			continue
+		any_note = true
+		var note_data: Dictionary = STORY_NOTE_DATA[note_id]
+		lines.append(str(note_data.get("title", "Записка")))
+		lines.append(str(note_data.get("body", "")))
+		lines.append("")
+	if not any_note:
+		lines.append("Записок пока нет. Одну можно отыскать в мастерской, вторую — в ангаре.")
+	return "\n".join(lines)
+
+
+func _update_story_journal() -> void:
+	if story_journal_label != null:
+		story_journal_label.text = _get_story_journal_text()
+
+
+func _build_story_note(note_id: String, note_position: Vector3, note_yaw: float) -> StaticBody3D:
+	var note := StaticBody3D.new()
+	note.name = "StoryNote_%s" % note_id
+	note.set_script(STORY_NOTE_SCRIPT)
+	note.position = note_position
+	note.rotation.y = note_yaw
+	var note_data: Dictionary = STORY_NOTE_DATA.get(note_id, {})
+	note.call("configure", self, note_id, str(note_data.get("title", "Старая записка")))
+	add_child(note)
+	return note
+
+
+func is_story_note_available(note_id: String) -> bool:
+	return story_step >= 3 and STORY_NOTE_DATA.has(note_id) and not story_notes_found.has(note_id) and not NetworkManager.is_session_active()
+
+
+func read_story_note(note_id: String, _reader: Node = null) -> String:
+	if NetworkManager.is_session_active():
+		return "Поиск сюжетных подсказок станет общим в одном из следующих сетевых обновлений."
+	if story_step < 3:
+		return "Чернила почти выцвели. Сначала нужно узнать легенду о золотом клубке."
+	if not STORY_NOTE_DATA.has(note_id):
+		return "На бумаге не осталось понятных слов."
+	if story_notes_found.has(note_id):
+		return "Эта записка уже переписана в дневник."
+	story_notes_found.append(note_id)
+	_update_story_tracker()
+	_update_story_journal()
+	_refresh_story_chapter_progress()
+	_save_game()
+	_toggle_story_journal()
+	return "Записка добавлена в дневник подсказок."
+
+
+func _has_unheard_story_rumor(customer: Node) -> bool:
+	if story_step < 3 or customer == null or not is_instance_valid(customer) or not customer.has_method("get_story_rumor_line"):
+		return false
+	var personality := str(customer.get("personality_name"))
+	for rumor in story_rumors_heard:
+		if str(rumor.get("personality", "")) == personality:
+			return false
+	return true
+
+
+func _try_story_rumor(customer: Node) -> String:
+	if not _has_unheard_story_rumor(customer):
+		return ""
+	var personality := str(customer.get("personality_name"))
+	var rumor_line := str(customer.call("get_story_rumor_line"))
+	if rumor_line.is_empty():
+		return ""
+	story_rumors_heard.append({
+		"personality": personality,
+		"customer": str(customer.get("customer_name", "Котик")),
+		"line": rumor_line
+	})
+	if customer.has_method("say_dialogue_line"):
+		customer.call("say_dialogue_line", rumor_line, 7.0, "surprised")
+	_update_story_tracker()
+	_update_story_journal()
+	_refresh_story_chapter_progress()
+	_save_game()
+	return rumor_line
+
+
+func _is_story_chapter_two_complete() -> bool:
+	return story_notes_found.size() >= STORY_NOTE_DATA.size() and story_rumors_heard.size() >= 2
+
+
+func _refresh_story_chapter_progress() -> void:
+	if story_step == 3 and _is_story_chapter_two_complete():
+		story_step = 4
+		_update_story_tracker()
+		_update_story_journal()
+		_show_message("Ты собрал две старые записи и услышал разные версии легенды. Теперь известно: ищи звёздную метку возле старой партии пряжи в ангаре.", 7.0)
+	else:
+		_update_story_tracker()
+		_update_story_journal()
 
 
 func _update_story_tracker() -> void:
@@ -5610,9 +5814,16 @@ func _update_story_tracker() -> void:
 		2:
 			story_heading_label.text = "ПРОЛОГ • ПЕРВЫЙ ЗАКАЗ"
 			story_body_label.text = "Возьми котика со стола и продай его одному из покупателей в саду."
+		3:
+			story_heading_label.text = "ГЛАВА 2 • СЛЕДЫ ЗОЛОТОЙ НИТИ"
+			story_body_label.text = "Легенда о золотом клубке открыта. Поговори с двумя разными котиками и найди две старые записки. Слухи: %d/2 • Записки: %d/2" % [mini(story_rumors_heard.size(), 2), mini(story_notes_found.size(), 2)]
 		_:
-			story_heading_label.text = "ГЛАВА 1 ЗАВЕРШЕНА • ЗОЛОТАЯ ЛЕГЕНДА"
-			story_body_label.text = "Ты услышал легенду о золотом клубке, спрятанном в горе мотков. Развивай мастерскую — впереди новые подсказки."
+			story_heading_label.text = "ГЛАВА 2 ЗАВЕРШЕНА • СЛЕДУЮЩАЯ ЦЕЛЬ"
+			story_body_label.text = "Подсказки собраны! Ищи звёздную метку возле самой старой партии пряжи в ангаре."
+	if story_journal_button != null:
+		story_journal_button.visible = story_step >= 3 and not NetworkManager.is_session_active()
+		story_journal_button.text = "ЖУРНАЛ ПОДСКАЗОК (J) • %d/4" % mini(story_notes_found.size() + story_rumors_heard.size(), 4)
+	_update_story_journal()
 
 
 func _advance_story(next_step: int, notification: String = "", duration: float = 3.2) -> void:
@@ -6224,6 +6435,8 @@ func get_customer_interaction_text(customer: Node) -> String:
 	var required_quality := str(customer.get("required_quality"))
 	var held := _get_held_toy_record()
 	if held.is_empty():
+		if _has_unheard_story_rumor(customer):
+			return "ПКМ — спросить о золотой легенде"
 		return "ПКМ — заказ «%s» (сначала возьми игрушку со стола)" % requested_name
 	if str(held.get("recipe_id", "")) != str(customer.get("preferred_recipe_id")):
 		return "ПКМ — заказ «%s» (в руках другое изделие)" % requested_name
@@ -6237,6 +6450,10 @@ func sell_toy_to_customer(customer: Node) -> String:
 		return "Совместная продажа игрушек появится на следующем сетевом этапе."
 	if customer == null or customer != active_customer or not is_instance_valid(customer):
 		return "Этот котик уже ушёл за покупкой."
+	if held_toy_visual_id.is_empty():
+		var story_rumor := _try_story_rumor(customer)
+		if not story_rumor.is_empty():
+			return "%s: %s" % [str(customer.get("customer_name")), story_rumor]
 	if crafted_toys.is_empty():
 		var empty_stock_reply := _customer_dialogue_reply(customer, "empty_hands")
 		return "%s: %s" % [str(customer.get("customer_name")), empty_stock_reply]
@@ -7119,6 +7336,9 @@ func _show_main_menu() -> void:
 		settings_panel.visible = false
 	if day_status_label != null:
 		day_status_label.visible = false
+	story_journal_open = false
+	if story_journal_panel != null:
+		story_journal_panel.visible = false
 	_update_story_tracker()
 	var menu_card := main_menu_panel.get_node_or_null("MenuCard") as Control
 	if menu_card != null:
@@ -7175,6 +7395,9 @@ func _start_new_game() -> void:
 	shop_rating_count = 0
 	bad_reviews = 0
 	story_step = 0
+	story_notes_found.clear()
+	story_rumors_heard.clear()
+	story_journal_open = false
 	has_waiting_area = false
 	has_showcase = false
 	has_precision_hook = false
@@ -7304,6 +7527,8 @@ func _save_game() -> void:
 		"shop_rating_count": shop_rating_count,
 		"bad_reviews": bad_reviews,
 		"story_step": story_step,
+		"story_notes_found": story_notes_found.duplicate(),
+		"story_rumors_heard": story_rumors_heard.duplicate(true),
 		"has_waiting_area": has_waiting_area,
 		"has_showcase": has_showcase,
 		"has_precision_hook": has_precision_hook,
@@ -7358,7 +7583,20 @@ func _load_game() -> bool:
 	shop_rating_total = maxi(0, int(data.get("shop_rating_total", 0)))
 	shop_rating_count = maxi(0, int(data.get("shop_rating_count", 0)))
 	bad_reviews = maxi(0, int(data.get("bad_reviews", 0)))
-	story_step = clampi(int(data.get("story_step", -1)), -1, 3)
+	story_step = clampi(int(data.get("story_step", -1)), -1, 4)
+	story_notes_found.clear()
+	var saved_story_notes: Variant = data.get("story_notes_found", [])
+	if saved_story_notes is Array:
+		for raw_note_id in saved_story_notes:
+			var note_key := str(raw_note_id)
+			if STORY_NOTE_DATA.has(note_key) and not story_notes_found.has(note_key):
+				story_notes_found.append(note_key)
+	story_rumors_heard.clear()
+	var saved_story_rumors: Variant = data.get("story_rumors_heard", [])
+	if saved_story_rumors is Array:
+		for raw_rumor in saved_story_rumors:
+			if raw_rumor is Dictionary:
+				story_rumors_heard.append(raw_rumor.duplicate(true))
 	has_waiting_area = bool(data.get("has_waiting_area", false))
 	has_showcase = bool(data.get("has_showcase", false))
 	has_precision_hook = bool(data.get("has_precision_hook", false))
@@ -7441,6 +7679,8 @@ func _load_game() -> bool:
 			for saved_toy in crafted_toys:
 				if str(saved_toy.get("recipe_id", "")) == "plush_cat":
 					story_step = maxi(story_step, 2)
+			if story_notes_found.size() >= STORY_NOTE_DATA.size() and story_rumors_heard.size() >= 2:
+				story_step = 4
 	_update_story_tracker()
 
 	var saved_yarn: Variant = data.get("remaining_yarn", [])
@@ -7588,6 +7828,11 @@ func _create_saved_yarn(ball_id: String, ball_position: Vector3, ball_rotation: 
 
 
 func _process(delta: float) -> void:
+	if Input.is_action_just_pressed("story_journal"):
+		if story_journal_open:
+			_toggle_story_journal()
+		elif not in_main_menu and not get_tree().paused:
+			_toggle_story_journal()
 	_network_motion_send_accumulator += delta
 	if _network_motion_send_accumulator >= 0.05:
 		_network_motion_send_accumulator = fmod(_network_motion_send_accumulator, 0.05)
