@@ -648,8 +648,6 @@ func _reject_golden_action(peer_id: int, reason: String) -> void:
 func _notify_golden_action_rejected(reason: String) -> void:
 	golden_action_rejected.emit(get_local_peer_id(), reason)
 func get_shared_customer_order_state() -> Dictionary:
-
-func get_shared_customer_order_state() -> Dictionary:
 	return _shared_customer_order_state.duplicate(true)
 
 

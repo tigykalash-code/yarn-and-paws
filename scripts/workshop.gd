@@ -3113,8 +3113,6 @@ func _on_network_golden_action_rejected(peer_id: int, reason: String) -> void:
 
 
 func _on_network_story_action_rejected(peer_id: int, reason: String) -> void:
-
-func _on_network_story_action_rejected(peer_id: int, reason: String) -> void:
 	if peer_id == NetworkManager.get_local_peer_id():
 		_show_message(reason)
 
