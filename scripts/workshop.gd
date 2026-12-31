@@ -1,6 +1,6 @@
 extends Node3D
 
-const GAME_TITLE: String = "МУР-МОТОК"
+const GAME_TITLE: String = "YarnAndPaws"
 
 const PLAYER_SCENE: PackedScene = preload("res://scenes/player.tscn")
 const REMOTE_PLAYER_SCENE: PackedScene = preload("res://scenes/network_remote_player.tscn")
