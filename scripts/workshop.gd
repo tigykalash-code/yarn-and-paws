@@ -6880,6 +6880,7 @@ func _on_yarn_collected(yarn_color: Color) -> void:
 		return
 	yarn_total = _get_inventory_total()
 	_update_inventory_ui()
+	_update_story_tracker()
 	if story_step == 0 and yarn_total >= 2:
 		_advance_story(1, "Отличное начало! Теперь свяжи первого вязаного котика.", 4.2)
 	_play_character_action("pickup")
