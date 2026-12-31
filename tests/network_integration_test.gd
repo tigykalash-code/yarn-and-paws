@@ -111,6 +111,27 @@ func _run_host() -> void:
 		_fail("An out-of-range pickup removed a yarn ball on the host.")
 		return
 	print("NETWORK_TEST_HOST: shared pile updated once; guest inventory remains separate")
+	var test_toy := {
+		"visual_id": "network_test_toy",
+		"recipe_id": "plush_cat",
+		"name": "Тестовый котик",
+		"quality": "Отличное",
+		"color": "e88da8",
+		"display_slot": 0
+	}
+	game.set("crafted_toys", [test_toy])
+	var toy_visual: Node = game.call("_spawn_crafted_toy", "e88da8", "Отличное", "Тестовый котик", "plush_cat", "network_test_toy")
+	if toy_visual == null:
+		_fail("Host could not create the network test toy.")
+		return
+	var toy_owner_ready := await _wait_for_remote_toy_owner(remote_client, "network_test_toy", 15.0)
+	if not toy_owner_ready:
+		_fail("The host did not see the client's confirmed toy ownership.")
+		return
+	if toy_visual.visible:
+		_fail("The shared workbench toy remained visible while held by a guest.")
+		return
+	print("NETWORK_TEST_HOST: toy ownership and workbench visibility synchronized")
 	await create_timer(1.0).timeout
 	manager.call("disconnect_session", "Network integration test complete.")
 	print("NETWORK_TEST_HOST: PASS")
@@ -224,7 +245,63 @@ func _run_client() -> void:
 		_fail("Out-of-range pickup changed the client's inventory.")
 		return
 
-	print("NETWORK_TEST_CLIENT: shared pickup replicated; duplicate and out-of-range requests rejected")
+	var toy_display_position: Vector3 = game.call("_get_toy_display_position", "network_test_toy")
+	var toy_approach_position := Vector3(toy_display_position.x, 0.04, toy_display_position.z + 2.0)
+	for step in range(1, 41):
+		player.global_position = player.global_position.lerp(toy_approach_position, 1.0 / float(42 - step))
+		await create_timer(0.06).timeout
+	var near_toy := await _wait_for_remote_node_position(local_proxy, toy_approach_position, 6.0)
+	if not near_toy:
+		_fail("Client could not approach the shared workbench toy.")
+		return
+	manager.call("request_toy_pickup", "network_test_toy")
+	var local_toy_held := await _wait_for_local_toy_hold(game, "network_test_toy", 5.0)
+	if not local_toy_held:
+		_fail("Client did not receive the server-confirmed toy pickup.")
+		return
+	var local_proxy_record: Dictionary = local_proxy.get("network_held_toy_record")
+	if str(local_proxy_record.get("visual_id", "")) != "network_test_toy":
+		_fail("The client's server proxy did not receive its held-toy state.")
+		return
+	manager.call("request_toy_drop")
+	var local_toy_released := await _wait_for_local_toy_release(game, 5.0)
+	if not local_toy_released:
+		_fail("Client did not receive the server-confirmed toy placement.")
+		return
+	var released_visual := game.call("_find_crafted_toy_visual", "network_test_toy") as Node3D
+	if released_visual == null or not released_visual.visible:
+		_fail("The toy did not return to the workbench after placement.")
+		return
+
+	var seats := game.get_tree().get_nodes_in_group("seat_interactables")
+	var seat := seats[0] if not seats.is_empty() else null
+	if seat == null:
+		_fail("No registered seat was available for the furniture integration test.")
+		return
+	var seat_position: Vector3 = seat.get("sitting_position")
+	var seat_exit: Vector3 = seat.get("exit_position")
+	var seat_yaw := float(seat.get("sitting_yaw"))
+	var seat_approach := seat_position + Vector3(0.0, 0.0, 3.0)
+	var seat_start := player.global_position
+	for step in range(1, 31):
+		player.global_position = seat_start.lerp(seat_approach, float(step) / 30.0)
+		await create_timer(0.06).timeout
+	var near_seat := await _wait_for_remote_node_position(local_proxy, seat_approach, 6.0)
+	if not near_seat:
+		_fail("Client could not approach the registered workshop seat.")
+		return
+	game.call("request_player_seat", player, seat_position, seat_exit, seat_yaw)
+	var seated_ok := await _wait_for_remote_seated(local_proxy, true, 5.0)
+	if not seated_ok:
+		_fail("Host did not accept and replicate the client's registered seat interaction.")
+		return
+	player.call("leave_resting_place")
+	var stood_up := await _wait_for_remote_seated(local_proxy, false, 5.0)
+	if not stood_up:
+		_fail("Host did not replicate the client's stand-up interaction.")
+		return
+
+	print("NETWORK_TEST_CLIENT: shared pickup replicated; duplicate/range checks, toy hold/drop and furniture pose passed")
 	manager.call("disconnect_session", "Network integration test complete.")
 	print("NETWORK_TEST_CLIENT: PASS")
 	quit(0)
@@ -287,6 +364,47 @@ func _wait_for_pile_ball(pile: Node, ball_id: int, timeout_seconds: float) -> bo
 	var elapsed := 0.0
 	while elapsed < timeout_seconds:
 		if not bool(pile.call("is_ball_available", ball_id)):
+			return true
+		await create_timer(0.05).timeout
+		elapsed += 0.05
+	return false
+
+
+func _wait_for_remote_toy_owner(remote_player: Node, visual_id: String, timeout_seconds: float) -> bool:
+	var elapsed := 0.0
+	while elapsed < timeout_seconds:
+		var record: Dictionary = remote_player.get("network_held_toy_record")
+		if str(record.get("visual_id", "")) == visual_id:
+			return true
+		await create_timer(0.05).timeout
+		elapsed += 0.05
+	return false
+
+
+func _wait_for_local_toy_hold(game_node: Node, visual_id: String, timeout_seconds: float) -> bool:
+	var elapsed := 0.0
+	while elapsed < timeout_seconds:
+		if str(game_node.get("held_toy_visual_id")) == visual_id and game_node.get("held_toy_visual") != null:
+			return true
+		await create_timer(0.05).timeout
+		elapsed += 0.05
+	return false
+
+
+func _wait_for_local_toy_release(game_node: Node, timeout_seconds: float) -> bool:
+	var elapsed := 0.0
+	while elapsed < timeout_seconds:
+		if str(game_node.get("held_toy_visual_id")).is_empty():
+			return true
+		await create_timer(0.05).timeout
+		elapsed += 0.05
+	return false
+
+
+func _wait_for_remote_seated(remote_player: Node, expected: bool, timeout_seconds: float) -> bool:
+	var elapsed := 0.0
+	while elapsed < timeout_seconds:
+		if bool(remote_player.get("network_is_seated")) == expected:
 			return true
 		await create_timer(0.05).timeout
 		elapsed += 0.05

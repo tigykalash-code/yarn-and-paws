@@ -266,6 +266,7 @@ var sleep_bed: StaticBody3D
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	add_to_group("game_workshop")
 	_load_settings()
 	_load_character_appearance()
 	NetworkManager.set_local_profile(character_appearance)
@@ -532,6 +533,8 @@ func _close_customer_visits_for_night() -> void:
 
 
 func request_player_seat(sitter: Node, seat_position: Vector3, exit_position: Vector3, seat_yaw: float) -> String:
+	if NetworkManager.is_host() and not NetworkManager.can_use_seat_position(seat_position, NetworkManager.get_local_peer_id()):
+		return "Этот стул уже занят другим игроком."
 	if sitter == null or not is_instance_valid(sitter) or not sitter.has_method("sit_down"):
 		return "На этот стул сейчас нельзя сесть."
 	if bool(sitter.get("is_sleeping")):
@@ -2401,6 +2404,12 @@ func _setup_network_player_replication() -> void:
 		NetworkManager.yarn_pile_state_received.connect(_on_network_yarn_pile_state_received)
 	if not NetworkManager.yarn_pile_pickup_rejected.is_connected(_on_network_yarn_pile_pickup_rejected):
 		NetworkManager.yarn_pile_pickup_rejected.connect(_on_network_yarn_pile_pickup_rejected)
+	if not NetworkManager.toy_ownership_changed.is_connected(_on_network_toy_ownership_changed):
+		NetworkManager.toy_ownership_changed.connect(_on_network_toy_ownership_changed)
+	if not NetworkManager.toy_action_rejected.is_connected(_on_network_toy_action_rejected):
+		NetworkManager.toy_action_rejected.connect(_on_network_toy_action_rejected)
+	if not NetworkManager.player_rest_action_rejected.is_connected(_on_network_rest_action_rejected):
+		NetworkManager.player_rest_action_rejected.connect(_on_network_rest_action_rejected)
 	if not NetworkManager.status_changed.is_connected(_on_network_status_changed):
 		NetworkManager.status_changed.connect(_on_network_status_changed)
 	if not NetworkManager.connection_error.is_connected(_on_network_connection_error):
@@ -2440,7 +2449,8 @@ func _spawn_network_player(peer_id: int, profile: Dictionary, spawn_position: Ve
 		"is_crouching": false,
 		"is_seated": false,
 		"is_sleeping": false,
-		"is_grounded": true
+		"is_grounded": true,
+		"held_toy_record": NetworkManager.get_held_toy_record(peer_id)
 	}
 	network_player_spawner.spawn(spawn_data)
 
@@ -2519,6 +2529,142 @@ func _on_network_yarn_pile_state_received(collected_ids: Array) -> void:
 func _on_network_yarn_pile_pickup_rejected(peer_id: int, _ball_id: int, reason: String) -> void:
 	if peer_id == NetworkManager.get_local_peer_id():
 		_show_message(reason)
+
+
+func _find_crafted_toy_visual(visual_id: String) -> StaticBody3D:
+	for node in get_tree().get_nodes_in_group("crafted_toys"):
+		var visual := node as StaticBody3D
+		if visual != null and str(visual.get_meta("visual_id", "")) == visual_id:
+			return visual
+	return null
+
+
+func get_network_toy_record(visual_id: String) -> Dictionary:
+	for raw_toy in crafted_toys:
+		if str(raw_toy.get("visual_id", "")) == visual_id:
+			return raw_toy.duplicate(true)
+	return {}
+
+
+func get_network_toy_world_position(visual_id: String) -> Vector3:
+	var visual := _find_crafted_toy_visual(visual_id)
+	if visual != null:
+		return visual.global_position
+	return global_transform * _get_toy_display_position(visual_id)
+
+
+func create_network_held_toy_visual(record: Dictionary, peer_id: int) -> StaticBody3D:
+	var visual_id := str(record.get("visual_id", ""))
+	if visual_id.is_empty():
+		return null
+	var clone_id := "network_%d_%s" % [peer_id, visual_id]
+	var clone := _spawn_crafted_toy(
+		str(record.get("color", "e88da8")),
+		str(record.get("quality", "Простое")),
+		str(record.get("name", "Вязаная игрушка")),
+		str(record.get("recipe_id", "plush_cat")),
+		clone_id
+	) as StaticBody3D
+	if clone == null:
+		return null
+	clone.remove_from_group("crafted_toys")
+	clone.collision_layer = 0
+	clone.collision_mask = 0
+	var collider := clone.get_node_or_null("PickupCollider")
+	if collider != null:
+		collider.queue_free()
+	for child in clone.get_children():
+		if child is Label3D:
+			child.queue_free()
+	return clone
+
+
+func _ensure_local_toy_visual(record: Dictionary) -> StaticBody3D:
+	var visual_id := str(record.get("visual_id", ""))
+	var visual := _find_crafted_toy_visual(visual_id)
+	if visual != null:
+		return visual
+	var has_record := false
+	for toy in crafted_toys:
+		if str(toy.get("visual_id", "")) == visual_id:
+			has_record = true
+			break
+	if not has_record:
+		crafted_toys.append(record.duplicate(true))
+	return _spawn_crafted_toy(
+		str(record.get("color", "e88da8")),
+		str(record.get("quality", "Простое")),
+		str(record.get("name", "Вязаная игрушка")),
+		str(record.get("recipe_id", "plush_cat")),
+		visual_id
+	) as StaticBody3D
+
+
+func _on_network_toy_ownership_changed(peer_id: int, toy_record: Dictionary, is_held: bool) -> void:
+	var visual_id := str(toy_record.get("visual_id", ""))
+	if visual_id.is_empty():
+		return
+	var table_visual := _find_crafted_toy_visual(visual_id)
+	if is_held:
+		if table_visual != null:
+			table_visual.visible = false
+			table_visual.collision_layer = 0
+			var pickup_shape := table_visual.get_node_or_null("PickupCollider") as CollisionShape3D
+			if pickup_shape != null:
+				pickup_shape.set_deferred("disabled", true)
+		if peer_id == NetworkManager.get_local_peer_id():
+			var local_visual := _ensure_local_toy_visual(toy_record)
+			held_toy_visual_id = visual_id
+			if local_visual != null:
+				local_visual.visible = true
+				_attach_crafted_toy_to_hand(local_visual)
+			_play_character_action("pickup")
+			_show_message("Ты взял «%s»." % str(toy_record.get("name", "игрушку")))
+		else:
+			var remote_player := network_players_root.get_node_or_null("RemotePlayer_%d" % peer_id) if network_players_root != null else null
+			if remote_player != null and remote_player.has_method("set_network_held_toy"):
+				remote_player.call("set_network_held_toy", toy_record)
+	else:
+		var remote_player := network_players_root.get_node_or_null("RemotePlayer_%d" % peer_id) if network_players_root != null else null
+		if remote_player != null and remote_player.has_method("set_network_held_toy"):
+			remote_player.call("set_network_held_toy", {})
+		if peer_id == NetworkManager.get_local_peer_id():
+			var local_visual := held_toy_visual
+			if local_visual == null or not is_instance_valid(local_visual):
+				local_visual = _ensure_local_toy_visual(toy_record)
+			if local_visual != null:
+				local_visual.reparent(self, false)
+				local_visual.position = _get_toy_display_position(visual_id)
+				local_visual.rotation = Vector3.ZERO
+				local_visual.scale = Vector3.ONE
+				local_visual.visible = true
+				local_visual.collision_layer = 2
+				var pickup_shape := local_visual.get_node_or_null("PickupCollider") as CollisionShape3D
+				if pickup_shape != null:
+					pickup_shape.set_deferred("disabled", false)
+			held_toy_visual_id = ""
+			held_toy_visual = null
+			_play_character_action("place")
+			_show_message("Игрушка возвращена на общий стол.")
+		elif table_visual != null:
+			table_visual.visible = true
+			table_visual.collision_layer = 2
+			var pickup_shape := table_visual.get_node_or_null("PickupCollider") as CollisionShape3D
+			if pickup_shape != null:
+				pickup_shape.set_deferred("disabled", false)
+	if NetworkManager.is_host():
+		call_deferred("_save_game")
+
+
+func _on_network_toy_action_rejected(peer_id: int, reason: String) -> void:
+	if peer_id == NetworkManager.get_local_peer_id():
+		_show_message(reason)
+
+
+func _on_network_rest_action_rejected(reason: String) -> void:
+	if player != null and (player.is_seated or player.is_sleeping):
+		player.leave_resting_place()
+	_show_message(reason)
 
 
 func _on_network_player_motion_received(peer_id: int, state: Dictionary) -> void:
@@ -5778,6 +5924,8 @@ func _attach_crafted_toy_to_hand(toy_visual: StaticBody3D) -> void:
 
 
 func pick_up_crafted_toy(visual_id: String) -> String:
+	if NetworkManager.is_session_active():
+		return NetworkManager.request_toy_pickup(visual_id)
 	if not held_toy_visual_id.is_empty():
 		return "Сначала положи игрушку: ПКМ в стороне от котика."
 	for node in get_tree().get_nodes_in_group("crafted_toys"):
@@ -5799,6 +5947,8 @@ func pick_up_crafted_toy(visual_id: String) -> String:
 
 
 func drop_held_toy() -> String:
+	if NetworkManager.is_session_active():
+		return NetworkManager.request_toy_drop()
 	if held_toy_visual_id.is_empty() or held_toy_visual == null or not is_instance_valid(held_toy_visual):
 		held_toy_visual_id = ""
 		held_toy_visual = null
@@ -5854,6 +6004,8 @@ func get_customer_interaction_text(customer: Node) -> String:
 
 
 func sell_toy_to_customer(customer: Node) -> String:
+	if NetworkManager.is_session_active():
+		return "Совместная продажа игрушек появится на следующем сетевом этапе."
 	if customer == null or customer != active_customer or not is_instance_valid(customer):
 		return "Этот котик уже ушёл за покупкой."
 	if crafted_toys.is_empty():
@@ -6000,7 +6152,7 @@ func _add_toy_part(parent: Node3D, part_name: String, part_mesh: Mesh, part_posi
 	return part
 
 
-func _spawn_crafted_toy(color_key: String, quality: String, toy_name: String = "Вязаный котик", recipe_id: String = "plush_cat", visual_id: String = "") -> void:
+func _spawn_crafted_toy(color_key: String, quality: String, toy_name: String = "Вязаный котик", recipe_id: String = "plush_cat", visual_id: String = "") -> StaticBody3D:
 	var toy_root := StaticBody3D.new()
 	toy_root.set_script(CRAFTED_TOY_SCRIPT)
 	toy_root.collision_layer = 2
@@ -6413,6 +6565,7 @@ func _spawn_crafted_toy(color_key: String, quality: String, toy_name: String = "
 	quality_label.outline_modulate = Color(0.24, 0.16, 0.16)
 	toy_root.add_child(quality_label)
 	add_child(toy_root)
+	return toy_root
 
 func _restore_crafted_toys() -> void:
 	held_toy_visual = null

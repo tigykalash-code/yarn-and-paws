@@ -6,6 +6,7 @@ var workshop: Node
 func configure(owner: Node) -> void:
 	workshop = owner
 	add_to_group("interactable")
+	add_to_group("sleep_beds")
 
 
 func get_interaction_text() -> String:

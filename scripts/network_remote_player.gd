@@ -15,6 +15,9 @@ var network_is_crouching: bool = false
 var network_is_seated: bool = false
 var network_is_sleeping: bool = false
 var network_is_grounded: bool = true
+var network_held_toy_record: Dictionary = {}
+var _network_held_toy_signature: String = ""
+var _network_held_toy_visual: Node3D
 var avatar_root: Node3D
 var name_tag: Label3D
 var _applied_crafting_pose: bool = false
@@ -36,8 +39,11 @@ func configure(data: Dictionary) -> void:
 	network_is_seated = bool(data.get("is_seated", false))
 	network_is_sleeping = bool(data.get("is_sleeping", false))
 	network_is_grounded = bool(data.get("is_grounded", true))
+	var held_record: Variant = data.get("held_toy_record", {})
+	network_held_toy_record = held_record.duplicate(true) if held_record is Dictionary else {}
 
 	name = "RemotePlayer_%d" % network_peer_id
+	add_to_group("network_remote_players")
 	set_multiplayer_authority(1, true)
 	_setup_synchronizer()
 	_rebuild_avatar()
@@ -84,7 +90,8 @@ func _setup_synchronizer() -> void:
 		NodePath(".:network_is_crouching"),
 		NodePath(".:network_is_seated"),
 		NodePath(".:network_is_sleeping"),
-		NodePath(".:network_is_grounded")
+		NodePath(".:network_is_grounded"),
+		NodePath(".:network_held_toy_record")
 	]
 	for property_path in replicated_properties:
 		config.add_property(property_path)
@@ -122,6 +129,8 @@ func _apply_avatar_state() -> void:
 	if avatar_root == null or not is_instance_valid(avatar_root):
 		return
 
+	_update_network_held_toy_visual()
+
 	# avatar_idle.gd reads this speed to animate the legs, paws, and body sway.
 	avatar_root.set_meta("network_move_speed", network_move_speed)
 	avatar_root.set_meta("network_is_grounded", network_is_grounded)
@@ -137,6 +146,33 @@ func _apply_avatar_state() -> void:
 	var head_mesh := avatar_root.get_node_or_null("Body/Head") as Node3D
 	if head_mesh != null:
 		head_mesh.rotation.x = network_head_pitch * 0.42
+
+
+func _update_network_held_toy_visual() -> void:
+	var visual_id := str(network_held_toy_record.get("visual_id", ""))
+	if visual_id == _network_held_toy_signature:
+		return
+	_network_held_toy_signature = visual_id
+	if _network_held_toy_visual != null and is_instance_valid(_network_held_toy_visual):
+		_network_held_toy_visual.queue_free()
+	_network_held_toy_visual = null
+	if visual_id.is_empty():
+		return
+	var workshop := get_tree().get_first_node_in_group("game_workshop")
+	if workshop == null or not workshop.has_method("create_network_held_toy_visual"):
+		return
+	var visual: Variant = workshop.call("create_network_held_toy_visual", network_held_toy_record, network_peer_id)
+	if visual is Node3D:
+		_network_held_toy_visual = visual
+		_network_held_toy_visual.reparent(self, false)
+		_network_held_toy_visual.position = Vector3(0.34, 1.05, -0.42)
+		_network_held_toy_visual.rotation = Vector3(deg_to_rad(4.0), deg_to_rad(-12.0), deg_to_rad(-10.0))
+		_network_held_toy_visual.scale = Vector3.ONE * 0.38
+
+
+func set_network_held_toy(record: Dictionary) -> void:
+	network_held_toy_record = record.duplicate(true)
+	_update_network_held_toy_visual()
 
 
 func _set_avatar_layers(node: Node, layer_mask: int) -> void:

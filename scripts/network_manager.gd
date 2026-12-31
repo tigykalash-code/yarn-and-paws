@@ -12,6 +12,9 @@ signal player_motion_received(peer_id: int, state: Dictionary)
 signal yarn_pile_ball_collected(peer_id: int, ball_id: int, yarn_color: Color)
 signal yarn_pile_state_received(collected_ids: Array)
 signal yarn_pile_pickup_rejected(peer_id: int, ball_id: int, reason: String)
+signal toy_ownership_changed(peer_id: int, toy_record: Dictionary, is_held: bool)
+signal toy_action_rejected(peer_id: int, reason: String)
+signal player_rest_action_rejected(reason: String)
 signal connection_error(message: String)
 
 enum SessionState {
@@ -32,6 +35,9 @@ var _last_motion_received_msec: Dictionary = {}
 var _last_authoritative_positions: Dictionary = {}
 var _last_authoritative_msec: Dictionary = {}
 var _collected_yarn_pile_ids: Dictionary = {}
+var _last_authoritative_states: Dictionary = {}
+var _held_toy_records_by_peer: Dictionary = {}
+var _toy_owner_by_id: Dictionary = {}
 
 
 func _ready() -> void:
@@ -87,7 +93,13 @@ func join_game(address: String, port: int = DEFAULT_PORT) -> int:
 func disconnect_session(reason: String = "Ты покинул комнату.") -> void:
 	if session_state == SessionState.OFFLINE:
 		return
+	for raw_peer_id in _held_toy_records_by_peer.keys():
+		var peer_id := int(raw_peer_id)
+		_broadcast_toy_ownership.rpc(peer_id, _held_toy_records_by_peer[raw_peer_id], false)
+	_held_toy_records_by_peer.clear()
+	_toy_owner_by_id.clear()
 	_collected_yarn_pile_ids.clear()
+	_last_authoritative_states.clear()
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	_enet_peer = null
 	session_state = SessionState.OFFLINE
@@ -165,6 +177,187 @@ func submit_local_motion(state: Dictionary) -> void:
 	if session_state != SessionState.CLIENT:
 		return
 	_submit_motion_to_host.rpc_id(1, state)
+
+
+func request_toy_pickup(visual_id: String) -> String:
+	var clean_id := visual_id.strip_edges()
+	if clean_id.is_empty() or clean_id.length() > 96:
+		return "Не удалось определить игрушку."
+	if not is_session_active():
+		return "Сетевая комната не активна."
+	if is_host():
+		return "Игрушка взята." if _server_try_pickup_toy(get_local_peer_id(), clean_id) else "Эту игрушку сейчас нельзя взять."
+	if is_client():
+		_submit_toy_pickup.rpc_id(1, clean_id)
+		return "Запрос на игрушку отправлен хосту."
+	return "Сейчас нельзя взять игрушку."
+
+
+func request_toy_drop() -> String:
+	if not is_session_active():
+		return "Сетевая комната не активна."
+	if is_host():
+		return "Игрушка положена на стол." if _server_try_drop_toy(get_local_peer_id()) else "В руках сейчас ничего нет."
+	if is_client():
+		_submit_toy_drop.rpc_id(1)
+		return "Запрос на размещение игрушки отправлен хосту."
+	return "Сейчас нельзя положить игрушку."
+
+
+func get_held_toy_record(peer_id: int) -> Dictionary:
+	var record: Variant = _held_toy_records_by_peer.get(peer_id, {})
+	return record.duplicate(true) if record is Dictionary else {}
+
+
+func _get_authoritative_player_position(peer_id: int) -> Variant:
+	if peer_id == 1:
+		var local_player := get_tree().get_first_node_in_group("players") as Node3D
+		return local_player.global_position if local_player != null else null
+	var position_value: Variant = _last_authoritative_positions.get(peer_id)
+	var last_msec := int(_last_authoritative_msec.get(peer_id, 0))
+	if position_value is Vector3 and Time.get_ticks_msec() - last_msec <= 2500:
+		return position_value
+	return null
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _submit_toy_pickup(visual_id: String) -> void:
+	if not is_host():
+		return
+	_server_try_pickup_toy(multiplayer.get_remote_sender_id(), visual_id)
+
+
+func _server_try_pickup_toy(peer_id: int, visual_id: String) -> bool:
+	if not is_host() or visual_id.is_empty() or visual_id.length() > 96:
+		return false
+	if peer_id != 1 and not multiplayer.get_peers().has(peer_id):
+		return false
+	if _held_toy_records_by_peer.has(peer_id):
+		_reject_toy_action(peer_id, "Сначала положи игрушку, которая уже у тебя в руках.")
+		return false
+	if _toy_owner_by_id.has(visual_id):
+		_reject_toy_action(peer_id, "Эту игрушку уже взял другой игрок.")
+		return false
+	var workshop := get_tree().get_first_node_in_group("game_workshop")
+	if workshop == null or not workshop.has_method("get_network_toy_record") or not workshop.has_method("get_network_toy_world_position"):
+		return false
+	var record: Variant = workshop.call("get_network_toy_record", visual_id)
+	var toy_position: Variant = workshop.call("get_network_toy_world_position", visual_id)
+	if not (record is Dictionary) or record.is_empty() or not (toy_position is Vector3):
+		return false
+	var player_position: Variant = _get_authoritative_player_position(peer_id)
+	if not (player_position is Vector3):
+		_reject_toy_action(peer_id, "Сначала подойди к игрушке.")
+		return false
+	if (player_position as Vector3).distance_to(toy_position) > 6.0:
+		_reject_toy_action(peer_id, "Подойди ближе к игрушке, чтобы взять её.")
+		return false
+	var safe_record: Dictionary = record.duplicate(true)
+	safe_record["visual_id"] = visual_id
+	_held_toy_records_by_peer[peer_id] = safe_record
+	_toy_owner_by_id[visual_id] = peer_id
+	_broadcast_toy_ownership.rpc(peer_id, safe_record, true)
+	return true
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _submit_toy_drop() -> void:
+	if not is_host():
+		return
+	_server_try_drop_toy(multiplayer.get_remote_sender_id())
+
+
+func _server_try_drop_toy(peer_id: int) -> bool:
+	if not is_host():
+		return false
+	var record: Variant = _held_toy_records_by_peer.get(peer_id, {})
+	if not (record is Dictionary) or record.is_empty():
+		_reject_toy_action(peer_id, "В руках сейчас ничего нет.")
+		return false
+	_held_toy_records_by_peer.erase(peer_id)
+	_toy_owner_by_id.erase(str(record.get("visual_id", "")))
+	_broadcast_toy_ownership.rpc(peer_id, record, false)
+	return true
+
+
+func _reject_toy_action(peer_id: int, reason: String) -> void:
+	if peer_id == 1:
+		toy_action_rejected.emit(peer_id, reason)
+	elif multiplayer.get_peers().has(peer_id):
+		_notify_toy_action_rejected.rpc_id(peer_id, reason)
+
+
+@rpc("authority", "call_local", "reliable")
+func _broadcast_toy_ownership(peer_id: int, toy_record: Dictionary, is_held: bool) -> void:
+	if peer_id > 0 and toy_record is Dictionary:
+		toy_ownership_changed.emit(peer_id, toy_record.duplicate(true), is_held)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _notify_toy_action_rejected(reason: String) -> void:
+	toy_action_rejected.emit(get_local_peer_id(), reason)
+
+
+func _release_peer_toy(peer_id: int) -> void:
+	if not _held_toy_records_by_peer.has(peer_id):
+		return
+	var record: Dictionary = _held_toy_records_by_peer[peer_id]
+	_held_toy_records_by_peer.erase(peer_id)
+	_toy_owner_by_id.erase(str(record.get("visual_id", "")))
+	_broadcast_toy_ownership.rpc(peer_id, record, false)
+
+
+func can_use_seat_position(seat_position: Vector3, requester_peer_id: int = -1) -> bool:
+	return not _is_seat_occupied(seat_position, requester_peer_id)
+
+
+func _find_seat_for_position(position: Vector3) -> Node:
+	for seat in get_tree().get_nodes_in_group("seat_interactables"):
+		var seat_position: Variant = seat.get("sitting_position")
+		if seat_position is Vector3 and position.distance_to(seat_position) <= 0.70:
+			return seat
+	return null
+
+
+func _is_seat_occupied(seat_position: Vector3, requester_peer_id: int) -> bool:
+	for candidate in get_tree().get_nodes_in_group("players"):
+		if candidate == null or not is_instance_valid(candidate):
+			continue
+		var candidate_peer_id := int(candidate.get("network_peer_id")) if candidate.get("network_peer_id") != null else 1
+		if candidate_peer_id == requester_peer_id:
+			continue
+		if bool(candidate.get("is_seated")) and (candidate as Node3D).global_position.distance_to(seat_position) <= 0.75:
+			return true
+	for candidate in get_tree().get_nodes_in_group("network_remote_players"):
+		if candidate == null or not is_instance_valid(candidate) or int(candidate.get("network_peer_id")) == requester_peer_id:
+			continue
+		if bool(candidate.get("network_is_seated")):
+			var candidate_position: Vector3 = candidate.get("network_position")
+			if candidate_position.distance_to(seat_position) <= 0.75:
+				return true
+	return false
+
+
+func _validate_rest_pose(peer_id: int, position: Vector3, wants_seat: bool, wants_sleep: bool) -> bool:
+	if wants_seat and wants_sleep:
+		return false
+	if wants_seat:
+		var seat := _find_seat_for_position(position)
+		if seat == null:
+			return false
+		var exact_seat_position: Vector3 = seat.get("sitting_position")
+		return not _is_seat_occupied(exact_seat_position, peer_id)
+	if wants_sleep:
+		for bed in get_tree().get_nodes_in_group("sleep_beds"):
+			if bed is Node3D and (bed as Node3D).global_position.distance_to(position) <= 1.55:
+				return true
+		return false
+	return true
+
+
+@rpc("authority", "call_remote", "reliable")
+func _notify_rest_action_rejected(reason: String) -> void:
+	player_rest_action_rejected.emit(reason)
 
 
 func request_yarn_pile_collection(ball_id: int) -> String:
@@ -288,12 +481,25 @@ func _submit_motion_to_host(state: Dictionary) -> void:
 	if not is_finite(requested_speed) or requested_speed < 0.0 or requested_speed > 8.0:
 		return
 
+	var wants_seat := bool(state.get("is_seated", false))
+	var wants_sleep := bool(state.get("is_sleeping", false))
+	var previous_state: Dictionary = _last_authoritative_states.get(sender_id, {})
+	var was_resting := bool(previous_state.get("is_seated", false)) or bool(previous_state.get("is_sleeping", false))
+	var wants_resting := wants_seat or wants_sleep
+	if wants_resting and not _validate_rest_pose(sender_id, requested_position, wants_seat, wants_sleep):
+		_notify_rest_action_rejected.rpc_id(sender_id, "Это место уже занято или нельзя здесь отдыхать.")
+		return
+
 	var previous_position_value: Variant = _last_authoritative_positions.get(sender_id)
 	if previous_position_value is Vector3:
 		var previous_position: Vector3 = previous_position_value
 		var previous_msec := int(_last_authoritative_msec.get(sender_id, now_msec))
 		var elapsed := maxf(0.03, float(now_msec - previous_msec) / 1000.0)
 		var max_distance := maxf(1.25, elapsed * 8.5 + 0.40)
+		if not was_resting and wants_resting:
+			max_distance = 6.0
+		elif was_resting and not wants_resting:
+			max_distance = 3.5
 		if previous_position.distance_to(requested_position) > max_distance:
 			return
 
@@ -308,13 +514,14 @@ func _submit_motion_to_host(state: Dictionary) -> void:
 		"head_pitch": clampf(head_pitch, deg_to_rad(-86.0), deg_to_rad(86.0)),
 		"move_speed": requested_speed,
 		"is_crouching": bool(state.get("is_crouching", false)),
-		"is_seated": bool(state.get("is_seated", false)),
-		"is_sleeping": bool(state.get("is_sleeping", false)),
+		"is_seated": wants_seat,
+		"is_sleeping": wants_sleep,
 		"is_grounded": bool(state.get("is_grounded", true))
 	}
 	_last_motion_received_msec[sender_id] = now_msec
 	_last_authoritative_positions[sender_id] = requested_position
 	_last_authoritative_msec[sender_id] = now_msec
+	_last_authoritative_states[sender_id] = safe_state.duplicate(true)
 	player_motion_received.emit(sender_id, safe_state)
 
 
@@ -374,6 +581,8 @@ func _on_peer_connected(peer_id: int) -> void:
 
 
 func _on_peer_disconnected(peer_id: int) -> void:
+	_release_peer_toy(peer_id)
+	_last_authoritative_states.erase(peer_id)
 	_last_motion_received_msec.erase(peer_id)
 	_last_authoritative_positions.erase(peer_id)
 	_last_authoritative_msec.erase(peer_id)

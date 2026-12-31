@@ -12,6 +12,7 @@ func configure(owner: Node, seat_position: Vector3, stand_position: Vector3, sea
 	exit_position = stand_position
 	sitting_yaw = seat_yaw
 	add_to_group("interactable")
+	add_to_group("seat_interactables")
 
 
 func get_interaction_text() -> String:
