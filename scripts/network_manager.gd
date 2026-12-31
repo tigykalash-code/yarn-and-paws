@@ -751,6 +751,10 @@ func _submit_motion_to_host(state: Dictionary) -> void:
 
 	var wants_seat := bool(state.get("is_seated", false))
 	var wants_sleep := bool(state.get("is_sleeping", false))
+	var wants_crafting := bool(state.get("is_crafting", false))
+	if wants_crafting and not _is_near_crafting_station(requested_position):
+		_notify_crafting_rejected.rpc_id(sender_id, "Подойди к вязальному столу, чтобы продолжить.")
+		return
 	var previous_state: Dictionary = _last_authoritative_states.get(sender_id, {})
 	var was_resting := bool(previous_state.get("is_seated", false)) or bool(previous_state.get("is_sleeping", false))
 	var wants_resting := wants_seat or wants_sleep
@@ -784,6 +788,7 @@ func _submit_motion_to_host(state: Dictionary) -> void:
 		"is_crouching": bool(state.get("is_crouching", false)),
 		"is_seated": wants_seat,
 		"is_sleeping": wants_sleep,
+		"is_crafting": wants_crafting,
 		"is_grounded": bool(state.get("is_grounded", true))
 	}
 	_last_motion_received_msec[sender_id] = now_msec

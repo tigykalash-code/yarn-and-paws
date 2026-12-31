@@ -2453,7 +2453,7 @@ func _spawn_network_player(peer_id: int, profile: Dictionary, spawn_position: Ve
 		"is_crouching": false,
 		"is_seated": false,
 		"is_sleeping": false,
-		"is_crafting": false,
+		"is_crafting": bool(NetworkManager.get_crafting_state(peer_id).get("active", false)),
 		"is_grounded": true,
 		"held_toy_record": NetworkManager.get_held_toy_record(peer_id),
 		"crafting_state": NetworkManager.get_crafting_state(peer_id)

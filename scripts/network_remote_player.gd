@@ -14,6 +14,7 @@ var network_move_speed: float = 0.0
 var network_is_crouching: bool = false
 var network_is_seated: bool = false
 var network_is_sleeping: bool = false
+var network_is_crafting: bool = false
 var network_is_grounded: bool = true
 var network_held_toy_record: Dictionary = {}
 var _network_held_toy_signature: String = ""
@@ -38,7 +39,11 @@ func configure(data: Dictionary) -> void:
 	network_is_crouching = bool(data.get("is_crouching", false))
 	network_is_seated = bool(data.get("is_seated", false))
 	network_is_sleeping = bool(data.get("is_sleeping", false))
+	network_is_crafting = bool(data.get("is_crafting", false))
 	network_is_grounded = bool(data.get("is_grounded", true))
+	var initial_craft_state: Variant = data.get("crafting_state", {})
+	if initial_craft_state is Dictionary:
+		network_is_crafting = bool(initial_craft_state.get("active", network_is_crafting))
 	var held_record: Variant = data.get("held_toy_record", {})
 	network_held_toy_record = held_record.duplicate(true) if held_record is Dictionary else {}
 
@@ -90,6 +95,7 @@ func _setup_synchronizer() -> void:
 		NodePath(".:network_is_crouching"),
 		NodePath(".:network_is_seated"),
 		NodePath(".:network_is_sleeping"),
+		NodePath(".:network_is_crafting"),
 		NodePath(".:network_is_grounded"),
 		NodePath(".:network_held_toy_record")
 	]
@@ -139,9 +145,10 @@ func _apply_avatar_state() -> void:
 
 	# Toggle the crafting/sitting pose only when the state changes, so its
 	# built-in animation timer is not reset on every rendered frame.
-	if avatar_root.has_method("set_crafting_pose") and _applied_crafting_pose != network_is_seated:
-		avatar_root.call("set_crafting_pose", network_is_seated)
-		_applied_crafting_pose = network_is_seated
+	var wants_crafting_pose := network_is_seated or network_is_crafting
+	if avatar_root.has_method("set_crafting_pose") and _applied_crafting_pose != wants_crafting_pose:
+		avatar_root.call("set_crafting_pose", wants_crafting_pose)
+		_applied_crafting_pose = wants_crafting_pose
 
 	var head_mesh := avatar_root.get_node_or_null("Body/Head") as Node3D
 	if head_mesh != null:
@@ -173,6 +180,11 @@ func _update_network_held_toy_visual() -> void:
 func set_network_held_toy(record: Dictionary) -> void:
 	network_held_toy_record = record.duplicate(true)
 	_update_network_held_toy_visual()
+
+
+func set_network_crafting_state(state: Dictionary) -> void:
+	network_is_crafting = bool(state.get("active", false))
+	_apply_avatar_state()
 
 
 func _set_avatar_layers(node: Node, layer_mask: int) -> void:
