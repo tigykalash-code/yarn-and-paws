@@ -482,6 +482,11 @@ func _run_client() -> void:
 		return
 	game.call("_close_crafting")
 
+	var refreshed_local_proxy := await _wait_for_node("NetworkPlayers/RemotePlayer_%d" % local_peer_id, 6.0)
+	if refreshed_local_proxy == null:
+		_fail("The guest's local network avatar was not recreated after entering the workshop.")
+		return
+	local_proxy = refreshed_local_proxy
 	var sale_toy_id := str(crafted_record.get("visual_id", ""))
 	if sale_toy_id.is_empty():
 		_fail("The guest's crafted toy has no stable network ID for delivery.")
