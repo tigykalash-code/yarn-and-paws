@@ -51,6 +51,15 @@ func _run_host() -> void:
 		_fail("Host could not open ENet port %d (error %d)." % [port, error])
 		return
 	print("NETWORK_TEST_HOST: listening on UDP %d" % port)
+	manager.call("initialize_shared_story_state", {
+		"story_step": 3,
+		"story_notes_found": [],
+		"story_rumors_heard": [{
+			"personality": "Мечтатель",
+			"customer": "Луна",
+			"line": "Тестовая запись о золотой нити."
+		}]
+	})
 
 	var has_guest := await _wait_for_peer_count(2, 30.0)
 	if not has_guest:
@@ -64,6 +73,19 @@ func _run_host() -> void:
 	if client_peer_id <= 1:
 		_fail("Host did not receive a valid non-server ENet peer ID.")
 		return
+	var shared_story_note := game.get_node_or_null("StoryNote_workshop_letter") as Node3D
+	if shared_story_note == null:
+		_fail("The workshop's shared story note fixture is missing.")
+		return
+	var host_position_before_story_test := player.global_position
+	player.global_position = Vector3(shared_story_note.global_position.x, 0.04, shared_story_note.global_position.z + 1.8)
+	var note_request_result := str(manager.call("request_story_note_read", "workshop_letter"))
+	var recorded_story_state: Dictionary = manager.call("get_shared_story_state")
+	if not note_request_result.contains("добавлена") or not recorded_story_state.get("story_notes_found", []).has("workshop_letter"):
+		_fail("The host could not record a nearby story note in the shared journal.")
+		return
+	player.global_position = host_position_before_story_test
+	print("NETWORK_TEST_HOST: shared story note accepted and broadcast")
 	var remote_client := await _wait_for_node("NetworkPlayers/RemotePlayer_%d" % client_peer_id, 15.0)
 	if remote_client == null:
 		_fail("Host did not spawn the connected client's character proxy.")
@@ -178,6 +200,15 @@ func _run_client() -> void:
 		_fail("Client did not complete ENet connection within 25 seconds.")
 		return
 	var local_peer_id := int(manager.call("get_local_peer_id"))
+	var initial_story_received := await _wait_for_shared_story_note(manager, "workshop_letter", 10.0)
+	if not initial_story_received:
+		_fail("Client did not receive the host's shared story note and chapter progress.")
+		return
+	var shared_story_state: Dictionary = manager.call("get_shared_story_state")
+	if int(shared_story_state.get("story_step", 0)) != 3 or shared_story_state.get("story_rumors_heard", []).size() != 1:
+		_fail("Client did not receive the complete shared story snapshot.")
+		return
+	print("NETWORK_TEST_CLIENT: shared story journal snapshot and live note update received")
 	var remote_host := await _wait_for_node("NetworkPlayers/RemotePlayer_1", 15.0)
 	var local_proxy := await _wait_for_node("NetworkPlayers/RemotePlayer_%d" % local_peer_id, 15.0)
 	if remote_host == null or local_proxy == null:
@@ -383,6 +414,18 @@ func _run_client() -> void:
 	manager.call("disconnect_session", "Network integration test complete.")
 	print("NETWORK_TEST_CLIENT: PASS")
 	quit(0)
+
+
+func _wait_for_shared_story_note(network_manager: Node, note_id: String, timeout_seconds: float) -> bool:
+	var elapsed := 0.0
+	while elapsed < timeout_seconds:
+		var state: Dictionary = network_manager.call("get_shared_story_state")
+		var notes: Array = state.get("story_notes_found", [])
+		if notes.has(note_id):
+			return true
+		await create_timer(0.05).timeout
+		elapsed += 0.05
+	return false
 
 
 func _wait_for_peer_count(required_count: int, timeout_seconds: float) -> bool:

@@ -225,6 +225,8 @@ var story_body_label: Label
 var story_step: int = 0
 var story_notes_found: Array[String] = []
 var story_rumors_heard: Array[Dictionary] = []
+var _network_story_backup: Dictionary = {}
+var _network_story_backup_valid: bool = false
 var story_journal_button: Button
 var story_journal_panel: PanelContainer
 var story_journal_label: Label
@@ -2744,6 +2746,10 @@ func _setup_network_player_replication() -> void:
 		NetworkManager.crafting_state_changed.connect(_on_network_crafting_state_changed)
 	if not NetworkManager.crafting_action_rejected.is_connected(_on_network_crafting_action_rejected):
 		NetworkManager.crafting_action_rejected.connect(_on_network_crafting_action_rejected)
+	if not NetworkManager.shared_story_state_changed.is_connected(_on_network_shared_story_state_changed):
+		NetworkManager.shared_story_state_changed.connect(_on_network_shared_story_state_changed)
+	if not NetworkManager.shared_story_action_rejected.is_connected(_on_network_story_action_rejected):
+		NetworkManager.shared_story_action_rejected.connect(_on_network_story_action_rejected)
 	if not NetworkManager.status_changed.is_connected(_on_network_status_changed):
 		NetworkManager.status_changed.connect(_on_network_status_changed)
 	if not NetworkManager.connection_error.is_connected(_on_network_connection_error):
@@ -2794,6 +2800,20 @@ func _spawn_network_player(peer_id: int, profile: Dictionary, spawn_position: Ve
 func _on_network_session_started(role: String) -> void:
 	_refresh_multiplayer_lobby()
 	_update_story_tracker()
+	if role == "host" and NetworkManager.is_host():
+		NetworkManager.initialize_shared_story_state({
+			"story_step": story_step,
+			"story_notes_found": story_notes_found.duplicate(),
+			"story_rumors_heard": story_rumors_heard.duplicate(true)
+		})
+	elif role == "client":
+		_network_story_backup = {
+			"story_step": story_step,
+			"story_notes_found": story_notes_found.duplicate(),
+			"story_rumors_heard": story_rumors_heard.duplicate(true)
+		}
+		_network_story_backup_valid = true
+		NetworkManager.request_shared_story_state()
 	NetworkManager.register_local_yarn_inventory(_get_flat_yarn_inventory())
 	if role == "host" and NetworkManager.is_host() and player != null:
 		var local_id := NetworkManager.get_local_peer_id()
@@ -2805,6 +2825,22 @@ func _on_network_session_started(role: String) -> void:
 
 func _on_network_session_ended(_reason: String) -> void:
 	network_player_profiles.clear()
+	if _network_story_backup_valid:
+		story_step = clampi(int(_network_story_backup.get("story_step", 0)), 0, 7)
+		story_notes_found.clear()
+		for raw_note in _network_story_backup.get("story_notes_found", []):
+			var note_id := str(raw_note)
+			if STORY_NOTE_DATA.has(note_id) and not story_notes_found.has(note_id):
+				story_notes_found.append(note_id)
+		story_rumors_heard.clear()
+		for raw_rumor in _network_story_backup.get("story_rumors_heard", []):
+			if raw_rumor is Dictionary:
+				story_rumors_heard.append(raw_rumor.duplicate(true))
+		_network_story_backup.clear()
+		_network_story_backup_valid = false
+		_refresh_golden_hideout()
+		_update_story_journal()
+		_save_game()
 	_refresh_multiplayer_lobby()
 	_update_story_tracker()
 	if network_players_root == null:
@@ -2846,6 +2882,42 @@ func _on_network_player_profile_updated(peer_id: int, profile: Dictionary) -> vo
 		remote_player.call("set_player_profile", profile)
 
 
+
+
+
+
+func _on_network_shared_story_state_changed(state: Dictionary) -> void:
+	var previous_note_count := story_notes_found.size()
+	var previous_rumor_count := story_rumors_heard.size()
+	story_step = clampi(int(state.get("story_step", story_step)), 0, 7)
+	story_notes_found.clear()
+	var raw_notes: Variant = state.get("story_notes_found", [])
+	if raw_notes is Array:
+		for raw_note in raw_notes:
+			var note_id := str(raw_note)
+			if STORY_NOTE_DATA.has(note_id) and not story_notes_found.has(note_id):
+				story_notes_found.append(note_id)
+	story_rumors_heard.clear()
+	var raw_rumors: Variant = state.get("story_rumors_heard", [])
+	if raw_rumors is Array:
+		for raw_rumor in raw_rumors:
+			if raw_rumor is Dictionary:
+				story_rumors_heard.append(raw_rumor.duplicate(true))
+	if story_step >= 4:
+		_refresh_golden_hideout()
+	_update_story_tracker()
+	_update_story_journal()
+	if NetworkManager.is_host():
+		_save_game()
+	if story_notes_found.size() > previous_note_count:
+		_show_message("Новая записка добавлена в общий дневник подсказок.")
+	elif story_rumors_heard.size() > previous_rumor_count:
+		_show_message("Услышан новый слух о золотой нити. Запись появилась у всех игроков.")
+
+
+func _on_network_story_action_rejected(peer_id: int, reason: String) -> void:
+	if peer_id == NetworkManager.get_local_peer_id():
+		_show_message(reason)
 
 
 func _on_network_yarn_pile_ball_collected(peer_id: int, ball_id: int, yarn_color: Color) -> void:
@@ -6559,12 +6631,12 @@ func _build_story_note(note_id: String, note_position: Vector3, note_yaw: float)
 
 
 func is_story_note_available(note_id: String) -> bool:
-	return story_step >= 3 and STORY_NOTE_DATA.has(note_id) and not story_notes_found.has(note_id) and not NetworkManager.is_session_active()
+	return story_step >= 3 and STORY_NOTE_DATA.has(note_id) and not story_notes_found.has(note_id)
 
 
 func read_story_note(note_id: String, _reader: Node = null) -> String:
 	if NetworkManager.is_session_active():
-		return "Поиск сюжетных подсказок станет общим в одном из следующих сетевых обновлений."
+		return NetworkManager.request_story_note_read(note_id)
 	if story_step < 3:
 		return "Чернила почти выцвели. Сначала нужно узнать легенду о золотом клубке."
 	if not STORY_NOTE_DATA.has(note_id):
@@ -6591,6 +6663,8 @@ func _has_unheard_story_rumor(customer: Node) -> bool:
 
 
 func _try_story_rumor(customer: Node) -> String:
+	if NetworkManager.is_session_active():
+		return NetworkManager.request_story_rumor()
 	if not _has_unheard_story_rumor(customer):
 		return ""
 	var personality := str(customer.get("personality_name"))
@@ -6619,6 +6693,8 @@ func _is_story_chapter_two_complete() -> bool:
 
 
 func _refresh_story_chapter_progress() -> void:
+	if NetworkManager.is_session_active():
+		return
 	if story_step == 3 and _is_story_chapter_two_complete():
 		story_step = 4
 		_refresh_golden_hideout()
@@ -6633,7 +6709,7 @@ func _refresh_story_chapter_progress() -> void:
 func _update_story_tracker() -> void:
 	if story_tracker_panel == null or not is_instance_valid(story_tracker_panel):
 		return
-	story_tracker_panel.visible = not in_main_menu and not NetworkManager.is_session_active()
+	story_tracker_panel.visible = not in_main_menu
 	if story_heading_label == null or story_body_label == null:
 		return
 	match story_step:
@@ -6665,13 +6741,19 @@ func _update_story_tracker() -> void:
 			story_heading_label.text = "ИСТОРИЯ ЗАВЕРШЕНА"
 			story_body_label.text = "Ты связал золотой свитер и завершил своё путешествие. Время: %s" % _format_game_time(completion_time_seconds)
 	if story_journal_button != null:
-		story_journal_button.visible = story_step >= 3 and not NetworkManager.is_session_active()
+		story_journal_button.visible = story_step >= 3
 		story_journal_button.text = "ЖУРНАЛ ПОДСКАЗОК (J) • %d/4" % mini(story_notes_found.size() + story_rumors_heard.size(), 4)
 	_update_story_journal()
 
 
 func _advance_story(next_step: int, notification: String = "", duration: float = 3.2) -> void:
-	if NetworkManager.is_session_active() or next_step <= story_step:
+	if NetworkManager.is_session_active():
+		if NetworkManager.is_host() and next_step > story_step:
+			NetworkManager.set_shared_story_step(next_step)
+			if not notification.is_empty():
+				_show_message(notification, duration)
+		return
+	if next_step <= story_step:
 		return
 	story_step = clampi(next_step, 0, 7)
 	_update_story_tracker()
@@ -7291,6 +7373,8 @@ func get_customer_interaction_text(customer: Node) -> String:
 
 func sell_toy_to_customer(customer: Node) -> String:
 	if NetworkManager.is_session_active():
+		if held_toy_visual_id.is_empty():
+			return _try_story_rumor(customer)
 		return "Совместная продажа игрушек появится на следующем сетевом этапе."
 	if customer == null or customer != active_customer or not is_instance_valid(customer):
 		return "Этот котик уже ушёл за покупкой."

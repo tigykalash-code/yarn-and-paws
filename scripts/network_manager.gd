@@ -18,6 +18,11 @@ signal player_rest_action_rejected(reason: String)
 signal crafting_state_changed(peer_id: int, state: Dictionary)
 signal crafting_action_rejected(peer_id: int, reason: String)
 signal connection_error(message: String)
+signal shared_story_state_changed(state: Dictionary)
+signal shared_story_action_rejected(peer_id: int, reason: String)
+
+const STORY_NOTE_IDS: Array[String] = ["workshop_letter", "warehouse_log"]
+const STORY_RUMOR_PERSONALITIES: Array[String] = ["Мечтатель", "Коллекционер", "Практик", "Перфекционист", "Весельчак", "Модница"]
 
 enum SessionState {
 	OFFLINE,
@@ -43,6 +48,11 @@ var _toy_owner_by_id: Dictionary = {}
 var _player_yarn_colors: Dictionary = {}
 var _craft_sessions_by_peer: Dictionary = {}
 var _last_craft_stitch_msec: Dictionary = {}
+var _shared_story_state: Dictionary = {
+	"story_step": 0,
+	"story_notes_found": [],
+	"story_rumors_heard": []
+}
 
 
 func _ready() -> void:
@@ -113,6 +123,7 @@ func disconnect_session(reason: String = "Ты покинул комнату.") 
 	session_state = SessionState.OFFLINE
 	status_changed.emit(session_state, "Одиночная игра.")
 	session_ended.emit(reason)
+	_shared_story_state = {"story_step": 0, "story_notes_found": [], "story_rumors_heard": []}
 
 
 func is_session_active() -> bool:
@@ -145,6 +156,243 @@ func get_connected_peer_ids() -> Array[int]:
 				peer_ids.append(int(peer_id))
 	peer_ids.sort()
 	return peer_ids
+
+
+
+
+func get_shared_story_state() -> Dictionary:
+	return _shared_story_state.duplicate(true)
+
+
+func initialize_shared_story_state(state: Dictionary) -> void:
+	if not is_host():
+		return
+	_shared_story_state = _sanitize_shared_story_state(state)
+	_broadcast_shared_story_state.rpc(_shared_story_state)
+
+
+func request_shared_story_state() -> void:
+	if is_client():
+		_request_shared_story_state.rpc_id(1)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _request_shared_story_state() -> void:
+	if not is_host():
+		return
+	var sender_id := multiplayer.get_remote_sender_id()
+	if sender_id > 1 and multiplayer.get_peers().has(sender_id):
+		_send_shared_story_state_to_peer(sender_id)
+
+
+func _send_shared_story_state_to_peer(peer_id: int) -> void:
+	if not is_host() or peer_id <= 1 or not multiplayer.get_peers().has(peer_id):
+		return
+	_receive_shared_story_state.rpc_id(peer_id, _shared_story_state)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _receive_shared_story_state(state: Dictionary) -> void:
+	_shared_story_state = _sanitize_shared_story_state(state)
+	shared_story_state_changed.emit(get_shared_story_state())
+
+
+@rpc("authority", "call_local", "reliable")
+func _broadcast_shared_story_state(state: Dictionary) -> void:
+	_shared_story_state = _sanitize_shared_story_state(state)
+	shared_story_state_changed.emit(get_shared_story_state())
+
+
+func _sanitize_shared_story_state(state: Dictionary) -> Dictionary:
+	var clean: Dictionary = {
+		"story_step": clampi(int(state.get("story_step", 0)), 0, 7),
+		"story_notes_found": [],
+		"story_rumors_heard": []
+	}
+	var raw_notes: Variant = state.get("story_notes_found", [])
+	if raw_notes is Array:
+		for raw_note in raw_notes:
+			var note_id := str(raw_note)
+			if STORY_NOTE_IDS.has(note_id) and not clean["story_notes_found"].has(note_id):
+				clean["story_notes_found"].append(note_id)
+	var raw_rumors: Variant = state.get("story_rumors_heard", [])
+	if raw_rumors is Array:
+		for raw_rumor in raw_rumors:
+			if not (raw_rumor is Dictionary):
+				continue
+			var personality := str(raw_rumor.get("personality", ""))
+			var customer_name := str(raw_rumor.get("customer", "Котик")).strip_edges()
+			var rumor_line := str(raw_rumor.get("line", "")).strip_edges()
+			if not STORY_RUMOR_PERSONALITIES.has(personality) or rumor_line.is_empty() or rumor_line.length() > 360:
+				continue
+			if customer_name.is_empty() or customer_name.length() > 48:
+				customer_name = "Котик"
+			var already_heard := false
+			for existing_rumor in clean["story_rumors_heard"]:
+				if str(existing_rumor.get("personality", "")) == personality:
+					already_heard = true
+					break
+			if not already_heard:
+				clean["story_rumors_heard"].append({
+					"personality": personality,
+					"customer": customer_name,
+					"line": rumor_line
+				})
+	if int(clean["story_step"]) == 3 and clean["story_notes_found"].size() >= STORY_NOTE_IDS.size() and clean["story_rumors_heard"].size() >= 2:
+		clean["story_step"] = 4
+	return clean
+
+
+func set_shared_story_step(next_step: int) -> void:
+	if not is_host():
+		return
+	var requested_step := clampi(next_step, 0, 7)
+	if requested_step <= int(_shared_story_state.get("story_step", 0)):
+		return
+	_shared_story_state["story_step"] = requested_step
+	_broadcast_shared_story_state.rpc(_shared_story_state)
+
+
+func request_story_note_read(note_id: String) -> String:
+	if not is_session_active():
+		return "Сетевая комната не активна."
+	if not STORY_NOTE_IDS.has(note_id):
+		return "На бумаге не осталось понятных слов."
+	if is_host():
+		return "Записка добавлена в общий дневник." if _server_record_story_note(get_local_peer_id(), note_id) else "Не удалось прочитать эту записку."
+	if is_client():
+		_submit_story_note_read.rpc_id(1, note_id)
+		return "Запрос на чтение отправлен хосту."
+	return "Сейчас нельзя прочитать записку."
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _submit_story_note_read(note_id: String) -> void:
+	if not is_host():
+		return
+	_server_record_story_note(multiplayer.get_remote_sender_id(), note_id)
+
+
+func _server_record_story_note(peer_id: int, note_id: String) -> bool:
+	if not is_host() or not STORY_NOTE_IDS.has(note_id):
+		return false
+	if peer_id != 1 and not multiplayer.get_peers().has(peer_id):
+		return false
+	if int(_shared_story_state.get("story_step", 0)) < 3:
+		_reject_story_action(peer_id, "Сначала нужно узнать легенду о золотом клубке.")
+		return false
+	if _shared_story_state["story_notes_found"].has(note_id):
+		_reject_story_action(peer_id, "Эта записка уже переписана в общий дневник.")
+		return false
+	var note_node: Node3D
+	for candidate in get_tree().get_nodes_in_group("story_notes"):
+		if candidate is Node3D and str(candidate.get("note_id")) == note_id:
+			note_node = candidate as Node3D
+			break
+	if note_node == null:
+		_reject_story_action(peer_id, "Записка сейчас недоступна.")
+		return false
+	var player_position: Variant = _get_authoritative_player_position(peer_id)
+	if not (player_position is Vector3) or (player_position as Vector3).distance_to(note_node.global_position) > 5.5:
+		_reject_story_action(peer_id, "Подойди ближе к записке, чтобы прочитать её.")
+		return false
+	_shared_story_state["story_notes_found"].append(note_id)
+	_publish_shared_story_clues()
+	return true
+
+
+func request_story_rumor() -> String:
+	if not is_session_active():
+		return "Сетевая комната не активна."
+	if is_host():
+		return "Слух добавлен в общий дневник." if _server_record_story_rumor(get_local_peer_id()) else "Пока не удалось услышать новый слух."
+	if is_client():
+		_submit_story_rumor_request.rpc_id(1)
+		return "Просьба поговорить с котиком отправлена хосту."
+	return "Сейчас нельзя поговорить с котиком."
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _submit_story_rumor_request() -> void:
+	if not is_host():
+		return
+	_server_record_story_rumor(multiplayer.get_remote_sender_id())
+
+
+func _server_record_story_rumor(peer_id: int) -> bool:
+	if not is_host() or (peer_id != 1 and not multiplayer.get_peers().has(peer_id)):
+		return false
+	if int(_shared_story_state.get("story_step", 0)) < 3:
+		_reject_story_action(peer_id, "Сначала нужно узнать легенду о золотом клубке.")
+		return false
+	var player_position: Variant = _get_authoritative_player_position(peer_id)
+	if not (player_position is Vector3):
+		_reject_story_action(peer_id, "Не удалось определить твоё положение.")
+		return false
+	var closest_customer: Node
+	var closest_distance := 7.5
+	for candidate in get_tree().get_nodes_in_group("customers"):
+		if candidate == null or not is_instance_valid(candidate) or not candidate.has_method("get_story_rumor_line"):
+			continue
+		var personality := str(candidate.get("personality_name"))
+		if not STORY_RUMOR_PERSONALITIES.has(personality):
+			continue
+		var already_heard := false
+		for rumor in _shared_story_state["story_rumors_heard"]:
+			if str(rumor.get("personality", "")) == personality:
+				already_heard = true
+				break
+		if already_heard:
+			continue
+		var distance := (candidate as Node3D).global_position.distance_to(player_position as Vector3)
+		if distance <= closest_distance:
+			closest_distance = distance
+			closest_customer = candidate
+	if closest_customer == null:
+		_reject_story_action(peer_id, "Подойди к котику, с которым ещё не обсуждали легенду.")
+		return false
+	var rumor_line := str(closest_customer.call("get_story_rumor_line"))
+	if rumor_line.is_empty():
+		_reject_story_action(peer_id, "Котик пока не вспомнил ничего о золотой нити.")
+		return false
+	_shared_story_state["story_rumors_heard"].append({
+		"personality": str(closest_customer.get("personality_name")),
+		"customer": str(closest_customer.get("customer_name")),
+		"line": rumor_line
+	})
+	if closest_customer.has_method("say_dialogue_line"):
+		closest_customer.call("say_dialogue_line", rumor_line, 7.0, "surprised")
+	_publish_shared_story_clues()
+	return true
+
+
+func _publish_shared_story_clues() -> void:
+	if not is_host():
+		return
+	if int(_shared_story_state.get("story_step", 0)) == 3:
+		if _shared_story_state["story_notes_found"].size() >= STORY_NOTE_IDS.size() and _shared_story_state["story_rumors_heard"].size() >= 2:
+			_shared_story_state["story_step"] = 4
+	_broadcast_shared_story_state.rpc(_shared_story_state)
+
+
+func _reject_story_action(peer_id: int, reason: String) -> void:
+	if peer_id == 1:
+		shared_story_action_rejected.emit(peer_id, reason)
+	elif multiplayer.get_peers().has(peer_id):
+		_notify_story_action_rejected.rpc_id(peer_id, reason)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _notify_story_action_rejected(reason: String) -> void:
+	shared_story_action_rejected.emit(get_local_peer_id(), reason)
+
+
+func _count_shared_yarn() -> int:
+	var total := 0
+	for raw_inventory in _player_yarn_colors.values():
+		if raw_inventory is Array:
+			total += raw_inventory.size()
+	return total
 
 
 func get_local_ipv4_addresses() -> PackedStringArray:
@@ -564,6 +812,8 @@ func _server_apply_craft_stitch(peer_id: int, recipe_id: String, color_key: Stri
 		"inventory_colors": remaining_inventory
 	})
 	_last_craft_stitch_msec.erase(peer_id)
+	if int(_shared_story_state.get("story_step", 0)) == 1:
+		set_shared_story_step(2)
 	return true
 
 
@@ -686,6 +936,8 @@ func _server_try_collect_yarn_pile_ball(peer_id: int, ball_id: int) -> bool:
 	_player_yarn_colors[peer_id] = peer_inventory
 	_collected_yarn_pile_ids[ball_id] = true
 	_broadcast_yarn_pile_ball_collected.rpc(peer_id, ball_id, yarn_color)
+	if int(_shared_story_state.get("story_step", 0)) == 0 and _count_shared_yarn() >= 2:
+		set_shared_story_step(1)
 	return true
 
 
@@ -851,6 +1103,7 @@ func _sanitize_profile(profile: Dictionary) -> Dictionary:
 
 func _on_peer_connected(peer_id: int) -> void:
 	peer_joined.emit(peer_id)
+	_send_shared_story_state_to_peer(peer_id)
 	status_changed.emit(session_state, "Игрок подключился. Игроков: %d/%d." % [get_connected_peer_count(), MAX_TOTAL_PLAYERS])
 
 
@@ -881,6 +1134,7 @@ func _on_connection_failed() -> void:
 	status_changed.emit(session_state, "Не удалось подключиться.")
 	connection_error.emit("Соединение не установлено. Проверь адрес и доступность комнаты.")
 	session_ended.emit("Подключение не удалось.")
+	_shared_story_state = {"story_step": 0, "story_notes_found": [], "story_rumors_heard": []}
 
 
 func _on_server_disconnected() -> void:
@@ -889,3 +1143,4 @@ func _on_server_disconnected() -> void:
 	session_state = SessionState.OFFLINE
 	status_changed.emit(session_state, "Соединение с комнатой потеряно.")
 	session_ended.emit("Хост отключился.")
+	_shared_story_state = {"story_step": 0, "story_notes_found": [], "story_rumors_heard": []}
