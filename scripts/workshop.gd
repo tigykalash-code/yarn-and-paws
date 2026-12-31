@@ -5702,7 +5702,11 @@ func _get_story_journal_text() -> String:
 		lines.append("Пока никто не рассказал новых подробностей.")
 	else:
 		for rumor in story_rumors_heard:
-			lines.append("• %s: %s" % [str(rumor.get("customer", "Котик")), str(rumor.get("line", ""))])
+			lines.append("• %s (%s): %s" % [
+				str(rumor.get("customer", "Котик")),
+				str(rumor.get("personality", "характер")),
+				str(rumor.get("line", ""))
+			])
 	lines.append("")
 	lines.append("НАЙДЕННЫЕ ЗАПИСКИ")
 	var any_note := false
