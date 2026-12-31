@@ -15,6 +15,8 @@ const YARN_APPEARANCE_SCRIPT: Script = preload("res://scripts/yarn_appearance.gd
 const CRAFTED_TOY_SCRIPT: Script = preload("res://scripts/crafted_toy.gd")
 const CRAFTING_STATION_SCRIPT: Script = preload("res://scripts/crafting_station.gd")
 const CUSTOMER_CAT_SCRIPT: Script = preload("res://scripts/customer_cat.gd")
+const GOLDEN_HATCH_SCRIPT: Script = preload("res://scripts/golden_hatch.gd")
+const GOLDEN_YARN_SCRIPT: Script = preload("res://scripts/golden_yarn.gd")
 const STORY_NOTE_SCRIPT: Script = preload("res://scripts/story_note.gd")
 const ROOM_SURFACE_SHADER: Shader = preload("res://shaders/room_surface.gdshader")
 const ROOM_SURFACE_PLASTER: int = 0
@@ -122,7 +124,8 @@ const CRAFT_RECIPES: Array[Dictionary] = [
 	{"id": "rainbow_beanie", "name": "Радужная шапочка", "yarn_cost": 4, "loops": 10, "base_price": 18, "unlock_level": 3},
 	{"id": "yarn_basket", "name": "Корзинка для пряжи", "yarn_cost": 6, "loops": 10, "base_price": 24, "unlock_level": 3},
 	{"id": "cozy_bear", "name": "Плюшевый мишка", "yarn_cost": 5, "loops": 10, "base_price": 25, "unlock_level": 4},
-	{"id": "heart_cushion", "name": "Подушка-сердечко", "yarn_cost": 4, "loops": 10, "base_price": 22, "unlock_level": 4}
+	{"id": "heart_cushion", "name": "Подушка-сердечко", "yarn_cost": 4, "loops": 10, "base_price": 22, "unlock_level": 4},
+	{"id": "golden_sweater", "name": "Золотой свитер", "yarn_cost": 5, "loops": 15, "base_price": 0, "unlock_level": 99}
 ]
 const ORDER_QUEUE_CAPACITY: int = 3
 const CUSTOMER_WAIT_TIME: float = 60.0
@@ -222,6 +225,33 @@ var story_journal_button: Button
 var story_journal_panel: PanelContainer
 var story_journal_label: Label
 var story_journal_open: bool = false
+var golden_hatch: StaticBody3D
+var golden_yarn_item: StaticBody3D
+var golden_yarn_held_visual: Node3D
+var golden_vault_root: Node3D
+var golden_hatch_open: bool = false
+var golden_hatch_area_cleared: bool = false
+var golden_yarn_found: bool = false
+var golden_yarn_used: bool = false
+var golden_sweater_knitted: bool = false
+var golden_pattern_panel: PanelContainer
+var golden_pattern_canvas: CanvasLayer
+var golden_victory_panel: PanelContainer
+var golden_victory_canvas: CanvasLayer
+var victory_time_label: Label
+var golden_pattern_open: bool = false
+var skip_ending_cutscene_for_tests: bool = false
+var ending_in_progress: bool = false
+var game_completed: bool = false
+var game_elapsed_seconds: float = 0.0
+var completion_time_seconds: float = 0.0
+var ending_camera_rig: Node3D
+var ending_camera: Camera3D
+var ending_canvas: CanvasLayer
+var ending_overlay: ColorRect
+var ending_caption: Label
+var ending_moon: Node3D
+var ending_sweater_visual: Node3D
 var order_queue_label: Label
 var crafting_open: bool = false
 var selected_craft_color: String = ""
@@ -1723,6 +1753,7 @@ func _build_warehouse() -> void:
 			var shelf_z := -22.15 + float(spool_index % 3) * 2.05
 			_add_yarn_decoration(Vector3(side * 8.55, shelf_y, shelf_z), 0.20, shelf_color)
 	_build_story_note("warehouse_log", Vector3(-8.45, 1.38, -26.56), 0.0)
+	_build_golden_hideout()
 
 
 
@@ -2904,6 +2935,7 @@ func _build_hud() -> void:
 	_update_order_queue_ui()
 	_update_customer_timer_display()
 	_update_day_night_visuals()
+	_build_golden_story_panels()
 
 	var crosshair := Label.new()
 	crosshair.text = "+"
@@ -5061,11 +5093,17 @@ func _get_inventory_slot_capacity() -> int:
 func _get_inventory_capacity() -> int:
 	return _get_inventory_slot_capacity() * BASE_INVENTORY_CAPACITY
 
-func _get_unlocked_recipes() -> Array[Dictionary]:
+func _get_unlocked_recipes(include_story_recipe: bool = true) -> Array[Dictionary]:
 	var available: Array[Dictionary] = []
 	for recipe in CRAFT_RECIPES:
+		if str(recipe.get("id", "")) == "golden_sweater":
+			continue
 		if int(recipe.get("unlock_level", 0)) <= workshop_level:
 			available.append(recipe)
+	if golden_yarn_found and not golden_yarn_used and include_story_recipe:
+		var special_recipe := get_recipe_balance("golden_sweater")
+		if not special_recipe.is_empty():
+			available.append(special_recipe)
 	return available
 
 
@@ -5540,7 +5578,7 @@ func _make_customer_order(order_index: int) -> Dictionary:
 	var quality_requirements: Array[String] = ["Отличное", "Хорошее", "Простое", "Отличное", "Хорошее", "Отличное"]
 	var customer_index := posmod(order_index, customer_names.size())
 	var visit_number := int(order_index / customer_names.size()) + 1
-	var unlocked_recipes := _get_unlocked_recipes()
+	var unlocked_recipes := _get_unlocked_recipes(false)
 	var recipe_index := posmod(order_index + visit_number - 1, unlocked_recipes.size())
 	var quality_index := posmod(order_index + visit_number - 1, quality_requirements.size())
 	var required_quality := quality_requirements[quality_index]
@@ -5708,6 +5746,11 @@ func _get_story_journal_text() -> String:
 				str(rumor.get("line", ""))
 			])
 	lines.append("")
+	if golden_yarn_found:
+		lines.append("НАЙДЕНО: золотой моток. Выкройка золотого свитера открыта.")
+	elif golden_yarn_used:
+		lines.append("Золотой моток уже стал частью свитера.")
+	lines.append("")
 	lines.append("НАЙДЕННЫЕ ЗАПИСКИ")
 	var any_note := false
 	for raw_note_id in STORY_NOTE_DATA.keys():
@@ -5804,6 +5847,7 @@ func _is_story_chapter_two_complete() -> bool:
 func _refresh_story_chapter_progress() -> void:
 	if story_step == 3 and _is_story_chapter_two_complete():
 		story_step = 4
+		_refresh_golden_hideout()
 		_update_story_tracker()
 		_update_story_journal()
 		_show_message("Ты собрал две старые записи и услышал разные версии легенды. Теперь известно: ищи звёздную метку возле старой партии пряжи в ангаре.", 7.0)
@@ -5831,9 +5875,18 @@ func _update_story_tracker() -> void:
 		3:
 			story_heading_label.text = "ГЛАВА 2 • СЛЕДЫ ЗОЛОТОЙ НИТИ"
 			story_body_label.text = "Легенда о золотом клубке открыта. Поговори с двумя разными котиками и найди две старые записки. Слухи: %d/2 • Записки: %d/2" % [mini(story_rumors_heard.size(), 2), mini(story_notes_found.size(), 2)]
+		4:
+			story_heading_label.text = "ГЛАВА 3 • ТАЙНИК ПОД ГОРОЙ"
+			story_body_label.text = "Подсказки собраны. Найди и открой люк под горой пряжи в ангаре."
+		5:
+			story_heading_label.text = "ГЛАВА 4 • ЗОЛОТАЯ ВЫКРОЙКА"
+			story_body_label.text = "Золотой моток у тебя в лапах. Вернись к рабочему столу и свяжи золотой свитер: 5 обычных мотков и 15 петель."
+		6:
+			story_heading_label.text = "ФИНАЛ • ПОЛЁТ К ЛУНЕ"
+			story_body_label.text = "Золотой свитер готов. Золотое сияние поднимает тебя к Луне..."
 		_:
-			story_heading_label.text = "ГЛАВА 2 ЗАВЕРШЕНА • СЛЕДУЮЩАЯ ЦЕЛЬ"
-			story_body_label.text = "Подсказки собраны! Ищи звёздную метку возле самой старой партии пряжи в ангаре."
+			story_heading_label.text = "ИСТОРИЯ ЗАВЕРШЕНА"
+			story_body_label.text = "Ты связал золотой свитер и завершил своё путешествие. Время: %s" % _format_game_time(completion_time_seconds)
 	if story_journal_button != null:
 		story_journal_button.visible = story_step >= 3 and not NetworkManager.is_session_active()
 		story_journal_button.text = "ЖУРНАЛ ПОДСКАЗОК (J) • %d/4" % mini(story_notes_found.size() + story_rumors_heard.size(), 4)
@@ -5843,7 +5896,7 @@ func _update_story_tracker() -> void:
 func _advance_story(next_step: int, notification: String = "", duration: float = 3.2) -> void:
 	if NetworkManager.is_session_active() or next_step <= story_step:
 		return
-	story_step = clampi(next_step, 0, 3)
+	story_step = clampi(next_step, 0, 7)
 	_update_story_tracker()
 	if not notification.is_empty():
 		_show_message(notification, duration)
@@ -7412,6 +7465,19 @@ func _start_new_game() -> void:
 	story_notes_found.clear()
 	story_rumors_heard.clear()
 	story_journal_open = false
+	golden_hatch_open = false
+	golden_hatch_area_cleared = false
+	golden_yarn_found = false
+	golden_yarn_used = false
+	golden_sweater_knitted = false
+	game_elapsed_seconds = 0.0
+	completion_time_seconds = 0.0
+	game_completed = false
+	ending_in_progress = false
+	golden_pattern_open = false
+	if golden_yarn_held_visual != null and is_instance_valid(golden_yarn_held_visual):
+		golden_yarn_held_visual.queue_free()
+	golden_yarn_held_visual = null
 	has_waiting_area = false
 	has_showcase = false
 	has_precision_hook = false
@@ -7441,6 +7507,7 @@ func _start_new_game() -> void:
 	_clear_yarn_pile()
 	_restore_dropped_yarn([])
 	_spawn_yarn_mountain()
+	_refresh_golden_hideout()
 	_spawn_customer()
 
 	var warehouse_door := get_node_or_null("WarehouseDoor")
@@ -7466,6 +7533,10 @@ func _continue_game() -> void:
 		_start_new_game()
 		return
 	_enter_game()
+	if game_completed:
+		_show_victory_screen()
+	elif golden_sweater_knitted:
+		call_deferred("_begin_ending_cutscene")
 
 
 func _save_from_pause() -> void:
@@ -7541,6 +7612,14 @@ func _save_game() -> void:
 		"shop_rating_count": shop_rating_count,
 		"bad_reviews": bad_reviews,
 		"story_step": story_step,
+		"golden_hatch_open": golden_hatch_open,
+		"golden_hatch_area_cleared": golden_hatch_area_cleared,
+		"golden_yarn_found": golden_yarn_found,
+		"golden_yarn_used": golden_yarn_used,
+		"golden_sweater_knitted": golden_sweater_knitted,
+		"game_elapsed_seconds": game_elapsed_seconds,
+		"completion_time_seconds": completion_time_seconds,
+		"game_completed": game_completed,
 		"story_notes_found": story_notes_found.duplicate(),
 		"story_rumors_heard": story_rumors_heard.duplicate(true),
 		"has_waiting_area": has_waiting_area,
@@ -7597,7 +7676,15 @@ func _load_game() -> bool:
 	shop_rating_total = maxi(0, int(data.get("shop_rating_total", 0)))
 	shop_rating_count = maxi(0, int(data.get("shop_rating_count", 0)))
 	bad_reviews = maxi(0, int(data.get("bad_reviews", 0)))
-	story_step = clampi(int(data.get("story_step", -1)), -1, 4)
+	story_step = clampi(int(data.get("story_step", -1)), -1, 7)
+	golden_hatch_open = bool(data.get("golden_hatch_open", false))
+	golden_hatch_area_cleared = bool(data.get("golden_hatch_area_cleared", false))
+	golden_yarn_found = bool(data.get("golden_yarn_found", false))
+	golden_yarn_used = bool(data.get("golden_yarn_used", false))
+	golden_sweater_knitted = bool(data.get("golden_sweater_knitted", false))
+	game_elapsed_seconds = maxf(0.0, float(data.get("game_elapsed_seconds", 0.0)))
+	completion_time_seconds = maxf(0.0, float(data.get("completion_time_seconds", 0.0)))
+	game_completed = bool(data.get("game_completed", false))
 	story_notes_found.clear()
 	var saved_story_notes: Variant = data.get("story_notes_found", [])
 	if saved_story_notes is Array:
@@ -7703,6 +7790,8 @@ func _load_game() -> bool:
 	var saved_dropped_yarn: Variant = data.get("dropped_yarn", [])
 	if saved_dropped_yarn is Array:
 		_restore_dropped_yarn(saved_dropped_yarn)
+	_refresh_golden_hideout()
+	_restore_held_golden_yarn()
 
 	player.global_position = _array_to_vector3(data.get("player_position", []), Vector3(0.0, 0.04, 4.7))
 	player.rotation.y = float(data.get("player_yaw", 0.0))
@@ -7842,6 +7931,8 @@ func _create_saved_yarn(ball_id: String, ball_position: Vector3, ball_rotation: 
 
 
 func _process(delta: float) -> void:
+	if not in_main_menu and not ending_in_progress and not game_completed and (not get_tree().paused or crafting_open):
+		game_elapsed_seconds += delta
 	if Input.is_action_just_pressed("story_journal"):
 		if story_journal_open:
 			_toggle_story_journal()

@@ -197,6 +197,29 @@ func _hide_instance(ball_id: int) -> void:
 		if collision != null and is_instance_valid(collision):
 			collision.disabled = true
 
+func reveal_secret_hatch_patch(global_center: Vector3, radius: float, maximum_height: float = 8.0) -> int:
+	if yarn_multimesh == null:
+		return 0
+	var local_center := to_local(global_center)
+	var cleared := 0
+	for slot_index in range(slot_occupants.size()):
+		var ball_id := slot_occupants[slot_index]
+		if ball_id < 0 or collected_indices.has(ball_id):
+			continue
+		var ball_position: Vector3 = current_ball_positions[ball_id]
+		var horizontal_distance := Vector2(ball_position.x - local_center.x, ball_position.z - local_center.z).length()
+		if horizontal_distance > radius or ball_position.y > maximum_height:
+			continue
+		collected_indices[ball_id] = true
+		slot_occupants[slot_index] = -1
+		active_shifts.erase(ball_id)
+		current_ball_positions[ball_id] = ball_positions[ball_id]
+		target_ball_positions[ball_id] = ball_positions[ball_id]
+		_hide_instance(ball_id)
+		cleared += 1
+	return cleared
+
+
 func _find_slot_for_ball(ball_id: int) -> int:
 	for slot_index in range(slot_occupants.size()):
 		if slot_occupants[slot_index] == ball_id:
