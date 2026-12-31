@@ -3549,9 +3549,10 @@ func _build_hud() -> void:
 		canvas,
 		"ВЯЖЕМ КОТИКА",
 		"Выбери изделие и цвет пряжи.",
-		Vector2(560, 500)
+		Vector2(720, 600)
 	)
 	var craft_content := craft_panel.get_node("Content") as VBoxContainer
+	craft_content.add_theme_constant_override("separation", 10)
 	craft_status_label = craft_panel.get_node("Content/PanelBody") as Label
 	craft_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	craft_status_label.add_theme_font_size_override("font_size", 15)
@@ -3606,6 +3607,9 @@ func _build_hud() -> void:
 	craft_progress_label = Label.new()
 	craft_progress_label.text = "Петель: 0 / %d   •   Точные попадания: 0" % craft_loop_target
 	craft_progress_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	craft_progress_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	craft_progress_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	craft_progress_label.custom_minimum_size = Vector2(0, 82)
 	craft_progress_label.add_theme_font_size_override("font_size", 15)
 	craft_content.add_child(craft_progress_label)
 
@@ -5735,10 +5739,19 @@ func _update_craft_meter_feedback() -> void:
 
 
 func _update_craft_progress_label() -> void:
-	var stitches := ""
+	# Keep long recipes (especially the 100-stitch golden sweater) inside the
+	# crafting window by displaying stitch markers in rows instead of one long line.
+	var stitch_rows := PackedStringArray()
+	var stitches_in_row := ""
 	for index in range(craft_loop_target):
-		stitches += "● " if index < craft_loop_count else "○ "
-	craft_progress_label.text = "%s   Точные: %d / %d" % [stitches.strip_edges(), craft_accuracy_score, craft_loop_target]
+		if index > 0 and index % 20 == 0:
+			stitch_rows.append(stitches_in_row.strip_edges())
+			stitches_in_row = ""
+		stitches_in_row += "● " if index < craft_loop_count else "○ "
+	if not stitches_in_row.is_empty():
+		stitch_rows.append(stitches_in_row.strip_edges())
+	stitch_rows.append("Точные: %d / %d" % [craft_accuracy_score, craft_loop_target])
+	craft_progress_label.text = "\n".join(stitch_rows)
 
 
 func _craft_stitch() -> void:
