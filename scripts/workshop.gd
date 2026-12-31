@@ -2410,6 +2410,10 @@ func _setup_network_player_replication() -> void:
 		NetworkManager.toy_action_rejected.connect(_on_network_toy_action_rejected)
 	if not NetworkManager.player_rest_action_rejected.is_connected(_on_network_rest_action_rejected):
 		NetworkManager.player_rest_action_rejected.connect(_on_network_rest_action_rejected)
+	if not NetworkManager.crafting_state_changed.is_connected(_on_network_crafting_state_changed):
+		NetworkManager.crafting_state_changed.connect(_on_network_crafting_state_changed)
+	if not NetworkManager.crafting_action_rejected.is_connected(_on_network_crafting_action_rejected):
+		NetworkManager.crafting_action_rejected.connect(_on_network_crafting_action_rejected)
 	if not NetworkManager.status_changed.is_connected(_on_network_status_changed):
 		NetworkManager.status_changed.connect(_on_network_status_changed)
 	if not NetworkManager.connection_error.is_connected(_on_network_connection_error):
@@ -2449,14 +2453,17 @@ func _spawn_network_player(peer_id: int, profile: Dictionary, spawn_position: Ve
 		"is_crouching": false,
 		"is_seated": false,
 		"is_sleeping": false,
+		"is_crafting": false,
 		"is_grounded": true,
-		"held_toy_record": NetworkManager.get_held_toy_record(peer_id)
+		"held_toy_record": NetworkManager.get_held_toy_record(peer_id),
+		"crafting_state": NetworkManager.get_crafting_state(peer_id)
 	}
 	network_player_spawner.spawn(spawn_data)
 
 
 func _on_network_session_started(role: String) -> void:
 	_refresh_multiplayer_lobby()
+	NetworkManager.register_local_yarn_inventory(_get_flat_yarn_inventory())
 	if role == "host" and NetworkManager.is_host() and player != null:
 		var local_id := NetworkManager.get_local_peer_id()
 		player.call("configure_network_identity", local_id, true)
@@ -2529,6 +2536,95 @@ func _on_network_yarn_pile_state_received(collected_ids: Array) -> void:
 func _on_network_yarn_pile_pickup_rejected(peer_id: int, _ball_id: int, reason: String) -> void:
 	if peer_id == NetworkManager.get_local_peer_id():
 		_show_message(reason)
+
+
+func _get_flat_yarn_inventory() -> Array[String]:
+	var colors: Array[String] = []
+	for entry in yarn_inventory:
+		for color_key in _get_stack_colors(entry):
+			colors.append(color_key)
+	return colors
+
+
+func _apply_authoritative_yarn_inventory(raw_colors: Array) -> void:
+	yarn_inventory.clear()
+	for raw_color in raw_colors:
+		var color_key := str(raw_color).trim_prefix("#").to_lower()
+		if color_key.length() == 6:
+			_store_yarn_color(color_key, 1)
+	yarn_total = _get_inventory_total()
+	selected_inventory_slot = -1
+	_update_inventory_ui()
+	if crafting_open:
+		_refresh_crafting_options()
+
+
+func _on_network_crafting_state_changed(peer_id: int, state: Dictionary) -> void:
+	var remote_player := network_players_root.get_node_or_null("RemotePlayer_%d" % peer_id) if network_players_root != null else null
+	if remote_player != null and remote_player.has_method("set_network_crafting_state"):
+		remote_player.call("set_network_crafting_state", state)
+
+	var local_peer_id := NetworkManager.get_local_peer_id()
+	var is_local_player := peer_id == local_peer_id
+	if is_local_player:
+		craft_loop_count = clampi(int(state.get("loop_count", 0)), 0, craft_loop_target)
+		craft_accuracy_score = clampi(int(state.get("accuracy_score", 0)), 0, craft_loop_target)
+		craft_loop_target = maxi(1, int(state.get("loop_target", craft_loop_target)))
+		if craft_progress_label != null:
+			_update_craft_progress_label()
+		if bool(state.get("active", false)):
+			if craft_loop_count == 1:
+				craft_status_label.text = "Вяжем «%s»! Лови зелёную зону." % str(selected_craft_recipe.get("name", "изделие"))
+			elif craft_loop_count == int(ceil(float(craft_loop_target) * 0.5)):
+				AudioManager.play_sound("row_complete", "Effects", -6.0)
+			if player != null and player.has_method("play_crochet_action"):
+				player.call("play_crochet_action")
+			_play_character_action("craft")
+		if bool(state.get("cancelled", false)):
+			craft_loop_count = 0
+			craft_accuracy_score = 0
+			if craft_progress_label != null:
+				_update_craft_progress_label()
+		if bool(state.get("completed", false)):
+			var remaining_colors: Variant = state.get("inventory_colors", [])
+			if remaining_colors is Array:
+				_apply_authoritative_yarn_inventory(remaining_colors)
+			var toy_name := str(state.get("toy_record", {}).get("name", "игрушка"))
+			var toy_quality := str(state.get("toy_record", {}).get("quality", "Простое"))
+			if craft_status_label != null:
+				craft_status_label.text = "Готово! Ты связал «%s». Качество: %s." % [toy_name, toy_quality]
+			if craft_progress_label != null:
+				craft_progress_label.text = "Точные петли: %d из %d." % [craft_accuracy_score, craft_loop_target]
+			AudioManager.play_sound("craft_finish", "Effects", -5.0)
+
+	if bool(state.get("completed", false)):
+		var toy_record: Variant = state.get("toy_record", {})
+		if toy_record is Dictionary and not toy_record.is_empty():
+			var visual_id := str(toy_record.get("visual_id", ""))
+			var already_present := false
+			for existing_toy in crafted_toys:
+				if str(existing_toy.get("visual_id", "")) == visual_id:
+					already_present = true
+					break
+			if not already_present:
+				crafted_toys.append(toy_record.duplicate(true))
+				_spawn_crafted_toy(
+					str(toy_record.get("color", "e88da8")),
+					str(toy_record.get("quality", "Простое")),
+					str(toy_record.get("name", "Вязаная игрушка")),
+					str(toy_record.get("recipe_id", "plush_cat")),
+					visual_id
+				)
+				_update_economy_ui()
+				_save_game()
+
+
+func _on_network_crafting_action_rejected(peer_id: int, reason: String) -> void:
+	if peer_id != NetworkManager.get_local_peer_id():
+		return
+	if craft_status_label != null and crafting_open:
+		craft_status_label.text = reason
+	_show_message(reason)
 
 
 func _find_crafted_toy_visual(visual_id: String) -> StaticBody3D:
@@ -2689,6 +2785,7 @@ func _on_network_player_motion_received(peer_id: int, state: Dictionary) -> void
 	remote_player.set("network_is_crouching", bool(state.get("is_crouching", false)))
 	remote_player.set("network_is_seated", bool(state.get("is_seated", false)))
 	remote_player.set("network_is_sleeping", bool(state.get("is_sleeping", false)))
+	remote_player.set("network_is_crafting", bool(state.get("is_crafting", false)))
 	remote_player.set("network_is_grounded", bool(state.get("is_grounded", true)))
 
 
@@ -2707,6 +2804,7 @@ func _sync_local_network_avatar() -> void:
 		"is_crouching": player.is_crouching,
 		"is_seated": player.is_seated,
 		"is_sleeping": player.is_sleeping,
+		"is_crafting": crafting_open,
 		"is_grounded": player.is_on_floor()
 	}
 	if NetworkManager.is_host():
@@ -4813,12 +4911,18 @@ func _on_crafting_requested() -> void:
 	craft_button.text = "Сделать петлю"
 	_refresh_recipe_options()
 	_refresh_crafting_options()
-	get_tree().paused = true
-	player.process_mode = Node.PROCESS_MODE_ALWAYS
+	if NetworkManager.is_session_active():
+		get_tree().paused = false
+		player.process_mode = Node.PROCESS_MODE_DISABLED
+	else:
+		get_tree().paused = true
+		player.process_mode = Node.PROCESS_MODE_ALWAYS
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
 func _close_crafting() -> void:
+	if NetworkManager.is_session_active():
+		NetworkManager.request_cancel_crafting()
 	crafting_open = false
 	craft_panel.visible = false
 	_set_character_crafting_pose(false)
@@ -4950,6 +5054,31 @@ func get_recipe_balance(recipe_id: String) -> Dictionary:
 	return {}
 
 
+func get_next_available_display_slot() -> int:
+	return _get_next_available_display_slot()
+
+
+func get_craft_quality(accurate_stitches: int) -> String:
+	return _get_craft_quality(accurate_stitches)
+
+
+func create_network_crafted_toy_record(recipe_id: String, color_key: String, quality: String) -> Dictionary:
+	var recipe := get_recipe_balance(recipe_id)
+	var display_slot := _get_next_available_display_slot()
+	if recipe.is_empty() or display_slot < 0:
+		return {}
+	var visual_id := "toy_%06d" % toy_visual_serial
+	toy_visual_serial += 1
+	return {
+		"name": str(recipe.get("name", "Вязаная игрушка")),
+		"recipe_id": recipe_id,
+		"color": color_key.trim_prefix("#").to_lower(),
+		"quality": quality,
+		"visual_id": visual_id,
+		"display_slot": display_slot
+	}
+
+
 func _can_collect_yarn() -> bool:
 	if _get_inventory_total() >= _get_inventory_capacity():
 		_show_message("Инвентарь заполнен (%d/%d мотка). Улучши рюкзак или используй пряжу." % [
@@ -5006,6 +5135,18 @@ func _update_craft_progress_label() -> void:
 
 
 func _craft_stitch() -> void:
+	if NetworkManager.is_session_active():
+		if selected_craft_recipe.is_empty() or selected_craft_color.is_empty():
+			craft_status_label.text = "Выбери схему и цвет пряжи."
+			return
+		var request_result := NetworkManager.request_craft_stitch(
+			str(selected_craft_recipe.get("id", "")),
+			selected_craft_color,
+			_is_precise_stitch(craft_meter.value)
+		)
+		if request_result != "Петля связана.":
+			craft_status_label.text = "Ожидаем подтверждение хоста…"
+		return
 	if selected_craft_color.is_empty() or _get_inventory_total() < int(selected_craft_recipe.get("yarn_cost", 3)):
 		craft_button.disabled = true
 		craft_status_label.text = "Не хватает пряжи для выбранного изделия."
@@ -5049,6 +5190,8 @@ func _get_craft_quality(accurate_stitches: int) -> String:
 
 
 func _finish_crafted_toy() -> void:
+	if NetworkManager.is_session_active():
+		return
 	if crafted_toys.size() >= MAX_DISPLAY_TOYS:
 		craft_status_label.text = "Стол готовых изделий заполнен. Возьми или продай одну из игрушек."
 		craft_loop_count = 0
@@ -6736,6 +6879,7 @@ func _drop_inventory_yarn(slot_index: int) -> void:
 	if drop_yarn_from_inventory(stack_colors[-1], slot_index):
 		selected_inventory_slot = -1
 		_update_inventory_ui()
+		NetworkManager.register_local_yarn_inventory(_get_flat_yarn_inventory())
 		_show_message("Один моток упал на пол. Его можно снова подобрать ПКМ.")
 
 func drop_yarn_from_inventory(color_key: String, preferred_slot_index: int = -1) -> bool:
@@ -6967,6 +7111,7 @@ func _start_new_game() -> void:
 	customer_spawn_cooldown = 0.0
 	_close_customer_visits_for_night() if not daytime_active else _clear_active_customer()
 	_update_inventory_ui()
+	NetworkManager.register_local_yarn_inventory(_get_flat_yarn_inventory())
 	_update_economy_ui()
 	_update_shop_upgrades_ui()
 	_update_precision_hint()
@@ -7186,6 +7331,7 @@ func _load_game() -> bool:
 				for restored_color in restored_colors:
 					_store_yarn_color(restored_color, 1)
 	yarn_total = _get_inventory_total()
+	NetworkManager.register_local_yarn_inventory(_get_flat_yarn_inventory())
 	# If an older save has more stacks than its old backpack level allows, unlock enough cells.
 	while (yarn_inventory.size() > _get_inventory_slot_capacity() or yarn_total > _get_inventory_capacity()) and inventory_upgrade_level < MAX_INVENTORY_UPGRADE_LEVEL:
 		inventory_upgrade_level += 1
