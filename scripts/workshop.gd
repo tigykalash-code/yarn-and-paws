@@ -8201,7 +8201,6 @@ func _update_inventory_ui() -> void:
 			slot_column.visible = slot_index < visible_slot_count
 		var slot_unlocked := slot_index < _get_inventory_slot_capacity()
 		var has_stack := slot_unlocked and slot_index < yarn_inventory.size()
-		var slot_button := inventory_slot_buttons[slot_index]
 		slot_button.disabled = not has_stack
 		slot_button.modulate = Color.WHITE if slot_unlocked else Color(0.58, 0.56, 0.58, 0.72)
 		var slot_style := _make_slot_style()
