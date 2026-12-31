@@ -1959,7 +1959,8 @@ func _run_smoke_tests() -> void:
 		return
 
 	# Infinite inventory expands the backpack while keeping yarn consumption unchanged.
-	game.set("yarn_inventory", [])
+	var inventory_to_clear_before_test: Variant = game.get("yarn_inventory")
+	inventory_to_clear_before_test.clear()
 	game.call("_update_inventory_ui")
 	var inventory_before_infinite_test := int(game.call("_get_inventory_total"))
 	game.set("infinite_inventory_enabled", true)
@@ -1977,9 +1978,11 @@ func _run_smoke_tests() -> void:
 	if int(game.call("_get_inventory_capacity")) != 6 or int(game.call("_get_inventory_total")) != expected_infinite_total - 2:
 		_fail("Turning off infinite inventory lost stored yarn or changed the regular backpack capacity.")
 		return
-	game.set("yarn_inventory", [])
+	var inventory_to_clear_after_test: Variant = game.get("yarn_inventory")
+	inventory_to_clear_after_test.clear()
 	game.call("_update_inventory_ui")
 	game.call("_developer_refill_yarn")
+	print("DEV_REFILL_DEBUG: total=%d capacity=%d" % [int(game.call("_get_inventory_total")), int(game.call("_get_inventory_capacity"))])
 	if int(game.call("_get_inventory_total")) != int(game.call("_get_inventory_capacity")):
 		_fail("Developer mode did not fill the backpack for crafting tests.")
 		return
