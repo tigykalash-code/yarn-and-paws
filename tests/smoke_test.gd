@@ -1964,6 +1964,7 @@ func _run_smoke_tests() -> void:
 	game.set("infinite_inventory_enabled", true)
 	var infinite_collected: int = int(game.call("_store_yarn_color", "e88da8", 57))
 	game.call("_update_inventory_ui")
+	print("INFINITE_DEBUG: collected=%d total=%d slots=%d labels=%d can_collect=%s" % [infinite_collected, int(game.call("_get_inventory_total")), int(game.call("_get_inventory_slot_capacity")), (game.get("inventory_slot_labels") as Array).size(), bool(game.call("_can_collect_yarn"))])
 	if infinite_collected != 57 or int(game.call("_get_inventory_total")) != 57 or int(game.call("_get_inventory_slot_capacity")) < 19 or (game.get("inventory_slot_labels") as Array).size() < 19 or not bool(game.call("_can_collect_yarn")):
 		_fail("Infinite inventory did not expand the backpack and keep collecting beyond the regular capacity.")
 		return
