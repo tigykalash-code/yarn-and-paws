@@ -207,6 +207,10 @@ var toy_visual_serial: int = 0
 var recent_orders: Array[Dictionary] = []
 var pending_order_queue: Array[Dictionary] = []
 var order_history_label: Label
+var story_tracker_panel: PanelContainer
+var story_heading_label: Label
+var story_body_label: Label
+var story_step: int = 0
 var order_queue_label: Label
 var crafting_open: bool = false
 var selected_craft_color: String = ""
@@ -2464,6 +2468,7 @@ func _spawn_network_player(peer_id: int, profile: Dictionary, spawn_position: Ve
 
 func _on_network_session_started(role: String) -> void:
 	_refresh_multiplayer_lobby()
+	_update_story_tracker()
 	NetworkManager.register_local_yarn_inventory(_get_flat_yarn_inventory())
 	if role == "host" and NetworkManager.is_host() and player != null:
 		var local_id := NetworkManager.get_local_peer_id()
@@ -2476,6 +2481,7 @@ func _on_network_session_started(role: String) -> void:
 func _on_network_session_ended(_reason: String) -> void:
 	network_player_profiles.clear()
 	_refresh_multiplayer_lobby()
+	_update_story_tracker()
 	if network_players_root == null:
 		return
 	for remote_player in network_players_root.get_children():
@@ -2862,6 +2868,7 @@ func _build_hud() -> void:
 	order_history_label.add_theme_constant_override("shadow_offset_x", 2)
 	order_history_label.add_theme_constant_override("shadow_offset_y", 2)
 	canvas.add_child(order_history_label)
+	_build_story_tracker(canvas)
 
 	customer_timer_hud_label = Label.new()
 	customer_timer_hud_label.name = "CustomerTimerLabel"
@@ -5240,6 +5247,8 @@ func _finish_crafted_toy() -> void:
 	craft_status_label.text = "Готово! Ты связал «%s». Качество: %s.\nВсего изделий: %d." % [completed_name, quality, crafted_toys.size()]
 	craft_progress_label.text = "Точные петли: %d из %d." % [final_accuracy, final_loop_target]
 	_update_economy_ui()
+	if story_step == 1 and str(toy_data.get("recipe_id", "")) == "plush_cat":
+		_advance_story(2, "Первый котик готов! Возьми его со стола и отнеси покупателю в сад.", 4.8)
 	_save_game()
 
 
@@ -5546,6 +5555,73 @@ func _ensure_order_queue() -> void:
 		var next_order_index := orders_resolved + pending_order_queue.size()
 		pending_order_queue.append(_make_customer_order(next_order_index))
 	_update_order_queue_ui()
+
+
+func _build_story_tracker(canvas: CanvasLayer) -> void:
+	story_tracker_panel = PanelContainer.new()
+	story_tracker_panel.name = "StoryTracker"
+	story_tracker_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	story_tracker_panel.offset_left = 18.0
+	story_tracker_panel.offset_top = 56.0
+	story_tracker_panel.offset_right = 370.0
+	story_tracker_panel.offset_bottom = 154.0
+	story_tracker_panel.custom_minimum_size = Vector2(352.0, 98.0)
+	var panel_style := StyleBoxFlat.new()
+	panel_style.bg_color = Color(0.16, 0.12, 0.15, 0.88)
+	panel_style.border_color = Color(0.72, 0.50, 0.40, 0.92)
+	panel_style.set_border_width_all(1)
+	panel_style.set_corner_radius_all(8)
+	panel_style.content_margin_left = 11.0
+	panel_style.content_margin_right = 11.0
+	panel_style.content_margin_top = 7.0
+	panel_style.content_margin_bottom = 7.0
+	story_tracker_panel.add_theme_stylebox_override("panel", panel_style)
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation", 3)
+	story_tracker_panel.add_child(content)
+	story_heading_label = Label.new()
+	story_heading_label.name = "StoryHeading"
+	story_heading_label.add_theme_font_size_override("font_size", 12)
+	story_heading_label.add_theme_color_override("font_color", Color(1.0, 0.83, 0.55))
+	content.add_child(story_heading_label)
+	story_body_label = Label.new()
+	story_body_label.name = "StoryObjective"
+	story_body_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	story_body_label.add_theme_font_size_override("font_size", 13)
+	story_body_label.add_theme_color_override("font_color", Color(1.0, 0.94, 0.86))
+	content.add_child(story_body_label)
+	canvas.add_child(story_tracker_panel)
+	_update_story_tracker()
+
+
+func _update_story_tracker() -> void:
+	if story_tracker_panel == null or not is_instance_valid(story_tracker_panel):
+		return
+	story_tracker_panel.visible = not in_main_menu and not NetworkManager.is_session_active()
+	if story_heading_label == null or story_body_label == null:
+		return
+	match story_step:
+		0:
+			story_heading_label.text = "ПРОЛОГ • ПЕРВЫЕ ПЕТЛИ"
+			story_body_label.text = "Найди и подбери два клубка пряжи. (%d / 2)" % mini(_get_inventory_total(), 2)
+		1:
+			story_heading_label.text = "ПРОЛОГ • ПЕРВЫЕ ПЕТЛИ"
+			story_body_label.text = "Свяжи своего первого вязаного котика на рабочем столе."
+		2:
+			story_heading_label.text = "ПРОЛОГ • ПЕРВЫЙ ЗАКАЗ"
+			story_body_label.text = "Возьми котика со стола и продай его одному из покупателей в саду."
+		_:
+			story_heading_label.text = "ГЛАВА 1 ЗАВЕРШЕНА • ЗОЛОТАЯ ЛЕГЕНДА"
+			story_body_label.text = "Ты услышал легенду о золотом клубке, спрятанном в горе мотков. Развивай мастерскую — впереди новые подсказки."
+
+
+func _advance_story(next_step: int, notification: String = "", duration: float = 3.2) -> void:
+	if NetworkManager.is_session_active() or next_step <= story_step:
+		return
+	story_step = clampi(next_step, 0, 3)
+	_update_story_tracker()
+	if not notification.is_empty():
+		_show_message(notification, duration)
 
 
 func _update_economy_ui() -> void:
@@ -6253,6 +6329,8 @@ func sell_toy_to_customer(customer: Node) -> String:
 	coins += price
 	customers_served += 1
 	orders_resolved += 1
+	if story_step == 2 and toy_recipe == "plush_cat":
+		_advance_story(3, "%s: В старых историях говорят о золотом клубке, спрятанном в горе пряжи. Из него можно связать особенный свитер!" % buyer_name, 6.0)
 	AudioManager.play_sound("coin_cash", "Effects", -3.0)
 	AudioManager.play_sound("reputation_up", "Effects", -7.0)
 	AudioManager.play_3d("cat_happy", customer.global_position, "Cats", -3.0)
@@ -6787,10 +6865,10 @@ func _on_prompt_changed(text: String) -> void:
 	prompt_label.text = text
 
 
-func _show_message(text: String) -> void:
+func _show_message(text: String, duration: float = 3.2) -> void:
 	message_label.text = text
 	message_label.visible = true
-	message_time_left = 3.2
+	message_time_left = maxf(0.1, duration)
 
 
 func _on_yarn_collected(yarn_color: Color) -> void:
@@ -6802,6 +6880,8 @@ func _on_yarn_collected(yarn_color: Color) -> void:
 		return
 	yarn_total = _get_inventory_total()
 	_update_inventory_ui()
+	if story_step == 0 and yarn_total >= 2:
+		_advance_story(1, "Отличное начало! Теперь свяжи первого вязаного котика.", 4.2)
 	_play_character_action("pickup")
 	AudioManager.play_sound("yarn_pickup", "Effects", -4.0)
 	if craft_panel != null and crafting_open:
@@ -7038,6 +7118,7 @@ func _show_main_menu() -> void:
 		settings_panel.visible = false
 	if day_status_label != null:
 		day_status_label.visible = false
+	_update_story_tracker()
 	var menu_card := main_menu_panel.get_node_or_null("MenuCard") as Control
 	if menu_card != null:
 		menu_card.visible = true
@@ -7066,6 +7147,7 @@ func _enter_game() -> void:
 		settings_panel.visible = false
 	if day_status_label != null:
 		day_status_label.visible = true
+	_update_story_tracker()
 	pause_panel.visible = false
 	inventory_panel.visible = false
 	craft_panel.visible = false
@@ -7091,6 +7173,7 @@ func _start_new_game() -> void:
 	shop_rating_total = 0
 	shop_rating_count = 0
 	bad_reviews = 0
+	story_step = 0
 	has_waiting_area = false
 	has_showcase = false
 	has_precision_hook = false
@@ -7136,6 +7219,7 @@ func _start_new_game() -> void:
 	head.rotation = Vector3.ZERO
 	_enter_game()
 	_save_game()
+	_show_message("Каждая мастерская начинается с первого мотка. Собери два клубка и свяжи своего первого котика!", 4.8)
 
 
 func _continue_game() -> void:
@@ -7218,6 +7302,7 @@ func _save_game() -> void:
 		"shop_rating_total": shop_rating_total,
 		"shop_rating_count": shop_rating_count,
 		"bad_reviews": bad_reviews,
+		"story_step": story_step,
 		"has_waiting_area": has_waiting_area,
 		"has_showcase": has_showcase,
 		"has_precision_hook": has_precision_hook,
@@ -7272,6 +7357,7 @@ func _load_game() -> bool:
 	shop_rating_total = maxi(0, int(data.get("shop_rating_total", 0)))
 	shop_rating_count = maxi(0, int(data.get("shop_rating_count", 0)))
 	bad_reviews = maxi(0, int(data.get("bad_reviews", 0)))
+	story_step = clampi(int(data.get("story_step", -1)), -1, 3)
 	has_waiting_area = bool(data.get("has_waiting_area", false))
 	has_showcase = bool(data.get("has_showcase", false))
 	has_precision_hook = bool(data.get("has_precision_hook", false))
@@ -7346,6 +7432,15 @@ func _load_game() -> bool:
 			if raw_toy is Dictionary:
 				crafted_toys.append(raw_toy.duplicate(true))
 	_restore_crafted_toys()
+	if story_step < 0:
+		if customers_served > 0:
+			story_step = 3
+		else:
+			story_step = 1 if _get_inventory_total() >= 2 else 0
+			for saved_toy in crafted_toys:
+				if str(saved_toy.get("recipe_id", "")) == "plush_cat":
+					story_step = maxi(story_step, 2)
+	_update_story_tracker()
 
 	var saved_yarn: Variant = data.get("remaining_yarn", [])
 	if saved_yarn is Array:

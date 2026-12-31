@@ -880,6 +880,9 @@ func _run_smoke_tests() -> void:
 
 	game.call("_start_new_game")
 	print("SMOKE_STAGE: new_game_started")
+	if int(game.get("story_step")) != 0 or game.get_node_or_null("HUD/StoryTracker") == null:
+		_fail("A new game did not start the story prologue or build its objective tracker.")
+		return
 	if not bool(game.get("daytime_active")) or not is_equal_approx(float(game.call("_get_day_cycle_duration")), 1440.0) or not is_equal_approx(float(game.get("day_cycle_phase")), 10.0 / 24.0):
 		_fail("A new game should start at 10:00, with one real second equal to one in-game minute.")
 		return
@@ -1226,6 +1229,9 @@ func _run_smoke_tests() -> void:
 	if int(game.get("yarn_total")) != 3 or bool(game.call("_can_collect_yarn")):
 		_fail("The starter backpack must stop collecting after exactly three yarn balls.")
 		return
+	if int(game.get("story_step")) != 1:
+		_fail("Collecting the second yarn ball did not advance the prologue to the first crafting objective.")
+		return
 	if (drop_buttons[0] as Button).disabled:
 		_fail("A filled inventory slot did not enable its own drop button.")
 		return
@@ -1318,6 +1324,9 @@ func _run_smoke_tests() -> void:
 
 	if game.get("crafted_toys").size() != 1:
 		_fail("The ten-stitch loop did not create a plush toy.")
+		return
+	if int(game.get("story_step")) != 2:
+		_fail("Crafting the first plush cat did not advance the prologue to the first customer objective.")
 		return
 	if int(game.get("yarn_total")) != 1:
 		_fail("Knitting a kitten should consume exactly two of the three starter yarn balls.")
@@ -1488,6 +1497,9 @@ func _run_smoke_tests() -> void:
 	if int(game.get("coins")) != 30 or int(game.get("customers_served")) != 1 or not str(game.get("held_toy_visual_id")).is_empty():
 		_fail("Coins or customers served did not update after the ideal-quality sale, or the sold item remained in hand.")
 		return
+	if int(game.get("story_step")) != 3 or not str(game.get("story_body_label").text).contains("золотом клубке"):
+		_fail("Selling the first plush cat did not reveal the golden-yarn legend and complete the prologue.")
+		return
 	if buyer.is_in_group("customers") or buyer.is_in_group("interactable") or int(buyer.get("collision_layer")) != 0 or not bool(buyer.call("is_delivery_reaction_active")):
 		_fail("A successfully served cat remained interactable instead of entering its short farewell reaction.")
 		return
@@ -1545,6 +1557,9 @@ func _run_smoke_tests() -> void:
 	var economy_loaded: bool = bool(game.call("_load_game"))
 	if not economy_loaded or int(game.get("coins")) != 30 or int(game.get("customers_served")) != 1 or int(game.get("shop_reputation")) != 2:
 		_fail("Shop coins, reputation, and customer progress did not persist in the save.")
+		return
+	if int(game.get("story_step")) != 3:
+		_fail("Story progress did not persist through save/load.")
 		return
 	if game.get("recent_orders").size() != 1:
 		_fail("Recent order history did not persist in the save.")
