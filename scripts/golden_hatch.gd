@@ -13,6 +13,7 @@ func configure(owner: Node) -> void:
 	collision_layer = 1
 	collision_mask = 1
 	add_to_group("interactable")
+	add_to_group("golden_hatch")
 	var dark_material := StandardMaterial3D.new()
 	dark_material.albedo_color = Color(0.035, 0.025, 0.022)
 	var opening := MeshInstance3D.new()
@@ -111,7 +112,7 @@ func configure(owner: Node) -> void:
 func set_story_unlocked(unlocked: bool) -> void:
 	story_unlocked = unlocked
 	visible = unlocked
-	collision_layer = 3 if unlocked else 1
+	collision_layer = 3 if unlocked else 0
 	if not unlocked:
 		set_open(false, false)
 
@@ -123,21 +124,28 @@ func get_interaction_text() -> String:
 	if is_open and actor != null and actor.global_position.y < -1.0:
 		return "ПКМ — подняться обратно в ангар"
 	if not story_unlocked:
-		return "Под горой пряжи что-то скрыто..."
+		var note_count := (story_owner.get("story_notes_found") as Array).size()
+		var rumor_count := (story_owner.get("story_rumors_heard") as Array).size()
+		return "Люк заперт • Записки %d/2 • Слухи %d/2" % [mini(note_count, 2), mini(rumor_count, 2)]
 	if is_open:
-		return "Люк открыт — внизу мерцает золотой моток"
-	return "ПКМ — открыть люк"
+		return "Люк открыт — спускайся за золотыми мотками"
+	return "ПКМ — открыть тайный люк"
 
 
-func interact() -> String:
+func interact_by(reader: Node) -> String:
 	if story_owner == null or not is_instance_valid(story_owner):
 		return "Люк не поддаётся."
-	var actor := story_owner.get("player") as Node3D
+	var actor := reader as Node3D
 	if is_open and actor != null and actor.global_position.y < -1.0:
 		return str(story_owner.call("exit_golden_hideout"))
 	if not story_unlocked:
-		return "Сначала собери все подсказки о золотой нити."
+		return "Сначала поговори с двумя разными котиками и прочитай обе записки."
 	return str(story_owner.call("open_golden_hatch"))
+
+
+func interact() -> String:
+	var actor := story_owner.get("player") as Node if story_owner != null and is_instance_valid(story_owner) else null
+	return interact_by(actor)
 
 
 func set_open(opened: bool, animate: bool = false) -> void:

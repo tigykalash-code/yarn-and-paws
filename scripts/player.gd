@@ -145,6 +145,10 @@ func _process(_delta: float) -> void:
 		var target := interaction_ray.get_collider()
 		if target != null and target.has_method("get_interaction_text"):
 			new_prompt = str(target.get_interaction_text())
+	if new_prompt.is_empty():
+		var nearby_hatch := _get_nearby_golden_hatch()
+		if nearby_hatch != null:
+			new_prompt = str(nearby_hatch.call("get_interaction_text"))
 
 	if new_prompt != _prompt_cache:
 		_prompt_cache = new_prompt
@@ -210,6 +214,25 @@ func leave_resting_place() -> void:
 
 
 
+func _get_nearby_golden_hatch(max_distance: float = 2.4) -> Node:
+	if not is_local_controlled:
+		return null
+	var closest_hatch: Node3D
+	var closest_distance := max_distance
+	for candidate in get_tree().get_nodes_in_group("golden_hatch"):
+		var hatch_node := candidate as Node3D
+		if hatch_node == null or not is_instance_valid(hatch_node) or not hatch_node.visible:
+			continue
+		var offset := hatch_node.global_position - global_position
+		if absf(offset.y) > 2.0:
+			continue
+		var distance := Vector2(offset.x, offset.z).length()
+		if distance <= closest_distance:
+			closest_distance = distance
+			closest_hatch = hatch_node
+	return closest_hatch
+
+
 func get_interaction_target() -> Object:
 	interaction_ray.force_raycast_update()
 	if not interaction_ray.is_colliding():
@@ -219,10 +242,18 @@ func get_interaction_target() -> Object:
 
 func try_interact() -> String:
 	interaction_ray.force_raycast_update()
-	if not interaction_ray.is_colliding():
+	var target: Object = interaction_ray.get_collider() if interaction_ray.is_colliding() else null
+	var target_is_interactable := target != null and (
+		target.has_method("interact_by")
+		or target.has_method("interact_at")
+		or target.has_method("interact")
+	)
+	if not target_is_interactable:
+		var nearby_hatch := _get_nearby_golden_hatch()
+		if nearby_hatch != null:
+			return str(nearby_hatch.call("interact_by", self))
+	if target == null:
 		return "Посмотри на предмет поближе."
-
-	var target := interaction_ray.get_collider()
 	if target != null and target.has_method("interact_by"):
 		return str(target.call("interact_by", self))
 	if target != null and target.has_method("interact_at"):

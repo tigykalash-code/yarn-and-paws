@@ -1547,6 +1547,23 @@ func _run_smoke_tests() -> void:
 	if int(game.get("story_step")) != 4 or not str(game.get("story_body_label").text).contains("звёздную метку"):
 		_fail("Finding both notes and hearing two rumors did not complete the second story chapter.")
 		return
+	var hatch := game.get_node_or_null("GoldenHatch") as StaticBody3D
+	if hatch == null or not bool(hatch.get("story_unlocked")) or not hatch.visible:
+		_fail("Completing the golden-yarn clues did not reveal and unlock the secret hatch.")
+		return
+	var player_start_position := player.global_position
+	var player_start_yaw := player.rotation.y
+	var player_start_pitch := (player.get_node("Head") as Node3D).rotation.x
+	player.global_position = Vector3(0.0, 0.04, -18.65)
+	player.rotation.y = 0.0
+	(player.get_node("Head") as Node3D).rotation.x = 0.0
+	var hatch_open_reply := str(player.call("try_interact"))
+	if not bool(game.get("golden_hatch_open")) or not bool(hatch.get("is_open")) or game.get("golden_vault_root").visible == false or not hatch_open_reply.contains("открыл"):
+		_fail("The player could not open the revealed hatch with right-click while standing beside it.")
+		return
+	player.global_position = player_start_position
+	player.rotation.y = player_start_yaw
+	(player.get_node("Head") as Node3D).rotation.x = player_start_pitch
 	if not str(game.get("story_journal_label").text).contains("Мечтатель") or not str(game.get("story_journal_label").text).contains("Коллекционер"):
 		_fail("The journal did not preserve the two distinct customer rumors.")
 		return
@@ -1609,8 +1626,8 @@ func _run_smoke_tests() -> void:
 	if not economy_loaded or int(game.get("coins")) != 30 or int(game.get("customers_served")) != 1 or int(game.get("shop_reputation")) != 2:
 		_fail("Shop coins, reputation, and customer progress did not persist in the save.")
 		return
-	if int(game.get("story_step")) != 4 or game.get("story_notes_found").size() != 2 or game.get("story_rumors_heard").size() != 2:
-		_fail("The golden-yarn clue journal did not persist through save/load.")
+	if int(game.get("story_step")) != 4 or game.get("story_notes_found").size() != 2 or game.get("story_rumors_heard").size() != 2 or not bool(game.get("golden_hatch_open")) or not bool((game.get_node("GoldenHatch") as Node).get("is_open")):
+		_fail("The golden-yarn clue journal or opened secret hatch did not persist through save/load.")
 		return
 	if game.get("recent_orders").size() != 1:
 		_fail("Recent order history did not persist in the save.")
