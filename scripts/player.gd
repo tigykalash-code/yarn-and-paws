@@ -251,10 +251,6 @@ func try_interact() -> String:
 		or target.has_method("interact_at")
 		or target.has_method("interact")
 	)
-	if not target_is_interactable:
-		var nearby_hatch := _get_nearby_golden_hatch()
-		if nearby_hatch != null:
-			return str(nearby_hatch.call("interact_by", self))
 	if target == null:
 		return "Посмотри на предмет поближе."
 	if target != null and target.has_method("interact_by"):
