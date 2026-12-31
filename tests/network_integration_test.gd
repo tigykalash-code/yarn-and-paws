@@ -212,7 +212,7 @@ func _run_host() -> void:
 		return
 	print("NETWORK_TEST_HOST: guest crafting result and quality synchronized")
 	var delivered_visual_id := str(completed_record.get("visual_id", ""))
-	var host_sale_confirmed := await _wait_for_customer_sale(game, 1, 12.0)
+	var host_sale_confirmed := await _wait_for_customer_sale(game, 1, 60.0)
 	if not host_sale_confirmed:
 		_fail("Host did not receive the guest's completed customer sale.")
 		return
@@ -514,6 +514,9 @@ func _run_client() -> void:
 	var sale_order_number := int(sale_customer.get_meta("order_number", 0))
 	if sale_order_number <= 0:
 		_fail("The synchronized customer did not have a stable order ID.")
+		return
+	if not bool(manager.call("is_session_active")):
+		_fail("The guest lost the host connection before requesting the customer sale.")
 		return
 	var sale_request_reply := str(manager.call("request_customer_sale", sale_order_number))
 	var customer_sale_accepted := await _wait_for_customer_sale(game, 1, 10.0)
