@@ -2605,6 +2605,9 @@ func _on_network_toy_ownership_changed(peer_id: int, toy_record: Dictionary, is_
 	if visual_id.is_empty():
 		return
 	var table_visual := _find_crafted_toy_visual(visual_id)
+	var owner_proxy := network_players_root.get_node_or_null("RemotePlayer_%d" % peer_id) if network_players_root != null else null
+	if owner_proxy != null and owner_proxy.has_method("set_network_held_toy"):
+		owner_proxy.call("set_network_held_toy", toy_record if is_held and peer_id != NetworkManager.get_local_peer_id() else {})
 	if is_held:
 		if table_visual != null:
 			table_visual.visible = false
@@ -2646,12 +2649,18 @@ func _on_network_toy_ownership_changed(peer_id: int, toy_record: Dictionary, is_
 			held_toy_visual = null
 			_play_character_action("place")
 			_show_message("Игрушка возвращена на общий стол.")
-		elif table_visual != null:
-			table_visual.visible = true
-			table_visual.collision_layer = 2
-			var pickup_shape := table_visual.get_node_or_null("PickupCollider") as CollisionShape3D
-			if pickup_shape != null:
-				pickup_shape.set_deferred("disabled", false)
+		else:
+			var returned_visual := table_visual if table_visual != null else _ensure_local_toy_visual(toy_record)
+			if returned_visual != null:
+				returned_visual.reparent(self, false)
+				returned_visual.position = _get_toy_display_position(visual_id)
+				returned_visual.rotation = Vector3.ZERO
+				returned_visual.scale = Vector3.ONE
+				returned_visual.visible = true
+				returned_visual.collision_layer = 2
+				var pickup_shape := returned_visual.get_node_or_null("PickupCollider") as CollisionShape3D
+				if pickup_shape != null:
+					pickup_shape.set_deferred("disabled", false)
 	if NetworkManager.is_host():
 		call_deferred("_save_game")
 

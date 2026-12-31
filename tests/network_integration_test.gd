@@ -247,8 +247,9 @@ func _run_client() -> void:
 
 	var toy_display_position: Vector3 = game.call("_get_toy_display_position", "network_test_toy")
 	var toy_approach_position := Vector3(toy_display_position.x, 0.04, toy_display_position.z + 2.0)
+	var toy_approach_start := player.global_position
 	for step in range(1, 41):
-		player.global_position = player.global_position.lerp(toy_approach_position, 1.0 / float(42 - step))
+		player.global_position = toy_approach_start.lerp(toy_approach_position, float(step) / 40.0)
 		await create_timer(0.06).timeout
 	var near_toy := await _wait_for_remote_node_position(local_proxy, toy_approach_position, 6.0)
 	if not near_toy:

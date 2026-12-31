@@ -348,6 +348,9 @@ func _validate_rest_pose(peer_id: int, position: Vector3, wants_seat: bool, want
 		var exact_seat_position: Vector3 = seat.get("sitting_position")
 		return not _is_seat_occupied(exact_seat_position, peer_id)
 	if wants_sleep:
+		var workshop := get_tree().get_first_node_in_group("game_workshop")
+		if workshop != null and bool(workshop.get("daytime_active")):
+			return false
 		for bed in get_tree().get_nodes_in_group("sleep_beds"):
 			if bed is Node3D and (bed as Node3D).global_position.distance_to(position) <= 1.55:
 				return true
