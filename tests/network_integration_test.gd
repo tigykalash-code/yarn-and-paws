@@ -338,7 +338,7 @@ func _run_client() -> void:
 	await create_timer(0.35).timeout
 
 	var stations := game.get_tree().get_nodes_in_group("crafting_stations")
-	var workbench := stations[0] if not stations.is_empty() else null
+	var workbench: Node = stations[0] if not stations.is_empty() else null
 	if workbench == null:
 		_fail("No crafting station was registered for the multiplayer crafting test.")
 		return
@@ -359,7 +359,7 @@ func _run_client() -> void:
 	if craft_inventory_before != 2:
 		_fail("Multiplayer crafting fixture did not provide the expected two yarn balls.")
 		return
-	var workbench_item_count_before := game.get("crafted_toys").size()
+	var workbench_item_count_before: int = game.get("crafted_toys").size()
 	for stitch_index in range(10):
 		var meter: ProgressBar = game.get("craft_meter")
 		meter.value = 0.78
