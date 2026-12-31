@@ -120,6 +120,12 @@ func _run_host() -> void:
 		"display_slot": 0
 	}
 	game.set("crafted_toys", [test_toy])
+	var host_toy_record: Dictionary = game.call("get_network_toy_record", "network_test_toy")
+	var host_toy_position: Vector3 = game.call("get_network_toy_world_position", "network_test_toy")
+	print("NETWORK_TEST_HOST: fixture record=", host_toy_record, " world_position=", host_toy_position)
+	if host_toy_record.is_empty():
+		_fail("Host test fixture was not registered in crafted_toys.")
+		return
 	var toy_visual: Node = game.call("_spawn_crafted_toy", "e88da8", "Отличное", "Тестовый котик", "plush_cat", "network_test_toy")
 	if toy_visual == null:
 		_fail("Host could not create the network test toy.")
@@ -255,10 +261,11 @@ func _run_client() -> void:
 	if not near_toy:
 		_fail("Client could not approach the shared workbench toy.")
 		return
-	manager.call("request_toy_pickup", "network_test_toy")
+	var pickup_result := str(manager.call("request_toy_pickup", "network_test_toy"))
+	print("NETWORK_TEST_CLIENT: toy pickup request result=", pickup_result, " player=", player.global_position, " expected_toy_position=", toy_display_position)
 	var local_toy_held := await _wait_for_local_toy_hold(game, "network_test_toy", 5.0)
 	if not local_toy_held:
-		_fail("Client did not receive the server-confirmed toy pickup.")
+		_fail("Client did not receive the server-confirmed toy pickup. Request result: " + pickup_result)
 		return
 	var local_proxy_record: Dictionary = local_proxy.get("network_held_toy_record")
 	if str(local_proxy_record.get("visual_id", "")) != "network_test_toy":
@@ -374,6 +381,8 @@ func _wait_for_pile_ball(pile: Node, ball_id: int, timeout_seconds: float) -> bo
 func _wait_for_remote_toy_owner(remote_player: Node, visual_id: String, timeout_seconds: float) -> bool:
 	var elapsed := 0.0
 	while elapsed < timeout_seconds:
+		if not is_instance_valid(remote_player):
+			return false
 		var record: Dictionary = remote_player.get("network_held_toy_record")
 		if str(record.get("visual_id", "")) == visual_id:
 			return true

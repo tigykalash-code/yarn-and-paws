@@ -224,7 +224,9 @@ func _get_authoritative_player_position(peer_id: int) -> Variant:
 func _submit_toy_pickup(visual_id: String) -> void:
 	if not is_host():
 		return
-	_server_try_pickup_toy(multiplayer.get_remote_sender_id(), visual_id)
+	var sender_id := multiplayer.get_remote_sender_id()
+	print("NETWORK_TOY: pickup RPC sender=", sender_id, " id=", visual_id)
+	_server_try_pickup_toy(sender_id, visual_id)
 
 
 func _server_try_pickup_toy(peer_id: int, visual_id: String) -> bool:
@@ -240,16 +242,27 @@ func _server_try_pickup_toy(peer_id: int, visual_id: String) -> bool:
 		return false
 	var workshop := get_tree().get_first_node_in_group("game_workshop")
 	if workshop == null or not workshop.has_method("get_network_toy_record") or not workshop.has_method("get_network_toy_world_position"):
+		print("NETWORK_TOY: reject missing workshop/group")
+		_reject_toy_action(peer_id, "Игрушка сейчас недоступна.")
 		return false
 	var record: Variant = workshop.call("get_network_toy_record", visual_id)
 	var toy_position: Variant = workshop.call("get_network_toy_world_position", visual_id)
-	if not (record is Dictionary) or record.is_empty() or not (toy_position is Vector3):
+	if not (record is Dictionary) or record.is_empty():
+		print("NETWORK_TOY: reject missing record id=", visual_id, " toys=", workshop.get("crafted_toys"))
+		_reject_toy_action(peer_id, "Игрушка не найдена на общем столе.")
+		return false
+	if not (toy_position is Vector3):
+		print("NETWORK_TOY: reject bad toy position id=", visual_id, " value=", toy_position)
+		_reject_toy_action(peer_id, "Не удалось определить положение игрушки.")
 		return false
 	var player_position: Variant = _get_authoritative_player_position(peer_id)
 	if not (player_position is Vector3):
+		print("NETWORK_TOY: reject missing player position peer=", peer_id, " last=", _last_authoritative_positions.get(peer_id), " age=", Time.get_ticks_msec() - int(_last_authoritative_msec.get(peer_id, 0)))
 		_reject_toy_action(peer_id, "Сначала подойди к игрушке.")
 		return false
-	if (player_position as Vector3).distance_to(toy_position) > 6.0:
+	var distance := (player_position as Vector3).distance_to(toy_position)
+	print("NETWORK_TOY: positions peer=", peer_id, " player=", player_position, " toy=", toy_position, " distance=", distance, " record=", record)
+	if distance > 6.0:
 		_reject_toy_action(peer_id, "Подойди ближе к игрушке, чтобы взять её.")
 		return false
 	var safe_record: Dictionary = record.duplicate(true)
