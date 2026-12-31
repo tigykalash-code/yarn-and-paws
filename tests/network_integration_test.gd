@@ -354,6 +354,9 @@ func _run_client() -> void:
 	if not seated_ok:
 		_fail("Host did not accept and replicate the client's registered seat interaction.")
 		return
+	# Keep the replicated seated state visible long enough for the host test process
+	# to observe it before the client immediately sends its stand-up snapshot.
+	await create_timer(0.65).timeout
 	player.call("leave_resting_place")
 	var stood_up := await _wait_for_remote_seated(local_proxy, false, 5.0)
 	if not stood_up:
