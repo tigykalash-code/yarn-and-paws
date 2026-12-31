@@ -139,6 +139,15 @@ func _run_host() -> void:
 		_fail("The shared workbench toy remained visible while held by a guest.")
 		return
 	print("NETWORK_TEST_HOST: toy ownership and workbench visibility synchronized")
+	var guest_seated := await _wait_for_remote_seated(remote_client, true, 15.0)
+	if not guest_seated:
+		_fail("Host did not receive the client's validated seat pose.")
+		return
+	var guest_stood_up := await _wait_for_remote_seated(remote_client, false, 10.0)
+	if not guest_stood_up:
+		_fail("Host did not receive the client's stand-up pose.")
+		return
+	print("NETWORK_TEST_HOST: registered furniture interaction and stand-up synchronized")
 	await create_timer(1.0).timeout
 	manager.call("disconnect_session", "Network integration test complete.")
 	print("NETWORK_TEST_HOST: PASS")
@@ -419,6 +428,8 @@ func _wait_for_local_toy_release(game_node: Node, timeout_seconds: float) -> boo
 func _wait_for_remote_seated(remote_player: Node, expected: bool, timeout_seconds: float) -> bool:
 	var elapsed := 0.0
 	while elapsed < timeout_seconds:
+		if not is_instance_valid(remote_player):
+			return false
 		if bool(remote_player.get("network_is_seated")) == expected:
 			return true
 		await create_timer(0.05).timeout
