@@ -148,6 +148,16 @@ func _run_host() -> void:
 		_fail("Host did not receive the client's stand-up pose.")
 		return
 	print("NETWORK_TEST_HOST: registered furniture interaction and stand-up synchronized")
+	var crafted_shared := await _wait_for_crafted_toy_count(game, 2, 15.0)
+	if not crafted_shared:
+		_fail("The guest's completed toy did not appear in the host's shared workbench.")
+		return
+	var shared_toys: Array = game.get("crafted_toys")
+	var completed_record: Dictionary = shared_toys[shared_toys.size() - 1]
+	if str(completed_record.get("recipe_id", "")) != "plush_cat" or str(completed_record.get("quality", "")) != "Идеальное":
+		_fail("The host received an unexpected recipe or quality for the network-crafted toy.")
+		return
+	print("NETWORK_TEST_HOST: guest crafting result and quality synchronized")
 	await create_timer(1.0).timeout
 	manager.call("disconnect_session", "Network integration test complete.")
 	print("NETWORK_TEST_HOST: PASS")
@@ -319,7 +329,56 @@ func _run_client() -> void:
 		_fail("Host did not replicate the client's stand-up interaction.")
 		return
 
-	print("NETWORK_TEST_CLIENT: shared pickup replicated; duplicate/range checks, toy hold/drop and furniture pose passed")
+	var local_inventory: Array = game.get("yarn_inventory")
+	local_inventory.clear()
+	game.call("_store_yarn_color", "e88da8", 1)
+	game.call("_store_yarn_color", "f2b7c7", 1)
+	game.call("_update_inventory_ui")
+	manager.call("register_local_yarn_inventory", game.call("_get_flat_yarn_inventory"))
+	await create_timer(0.35).timeout
+
+	var stations := game.get_tree().get_nodes_in_group("crafting_stations")
+	var workbench := stations[0] if not stations.is_empty() else null
+	if workbench == null:
+		_fail("No crafting station was registered for the multiplayer crafting test.")
+		return
+	var crafting_position := Vector3(0.2, 0.04, 0.5)
+	var crafting_start := player.global_position
+	for step in range(1, 41):
+		player.global_position = crafting_start.lerp(crafting_position, float(step) / 40.0)
+		await create_timer(0.06).timeout
+	var near_workbench := await _wait_for_remote_node_position(local_proxy, crafting_position, 6.0)
+	if not near_workbench:
+		_fail("Client could not approach the shared crafting station.")
+		return
+	game.call("_on_crafting_requested")
+	game.call("_on_craft_recipe_selected", 0)
+	game.call("_on_craft_color_selected", 0)
+	var craft_inventory_before := int(game.call("_get_inventory_total"))
+	if craft_inventory_before != 2:
+		_fail("Multiplayer crafting fixture did not provide the expected two yarn balls.")
+		return
+	var workbench_item_count_before := game.get("crafted_toys").size()
+	for stitch_index in range(10):
+		var meter: ProgressBar = game.get("craft_meter")
+		meter.value = 0.78
+		game.call("_craft_stitch")
+		await create_timer(0.12).timeout
+	var craft_completed := await _wait_for_crafted_toy_count(game, workbench_item_count_before + 1, 8.0)
+	if not craft_completed:
+		_fail("The client did not receive the host-confirmed completed crochet toy.")
+		return
+	if int(game.call("_get_inventory_total")) != 0:
+		_fail("The server-confirmed crafting result did not consume the required two yarn balls.")
+		return
+	var client_toys: Array = game.get("crafted_toys")
+	var crafted_record: Dictionary = client_toys[client_toys.size() - 1]
+	if str(crafted_record.get("recipe_id", "")) != "plush_cat" or str(crafted_record.get("quality", "")) != "Идеальное":
+		_fail("The client received an unexpected recipe or stitch quality.")
+		return
+	game.call("_close_crafting")
+
+	print("NETWORK_TEST_CLIENT: shared yarn pickup, toy hold/drop, furniture and authoritative 10-stitch crafting passed")
 	manager.call("disconnect_session", "Network integration test complete.")
 	print("NETWORK_TEST_CLIENT: PASS")
 	quit(0)
@@ -386,6 +445,17 @@ func _wait_for_pile_ball(pile: Node, ball_id: int, timeout_seconds: float) -> bo
 	var elapsed := 0.0
 	while elapsed < timeout_seconds:
 		if not bool(pile.call("is_ball_available", ball_id)):
+			return true
+		await create_timer(0.05).timeout
+		elapsed += 0.05
+	return false
+
+
+func _wait_for_crafted_toy_count(game_node: Node, expected_count: int, timeout_seconds: float) -> bool:
+	var elapsed := 0.0
+	while elapsed < timeout_seconds:
+		var toys: Array = game_node.get("crafted_toys")
+		if toys.size() >= expected_count:
 			return true
 		await create_timer(0.05).timeout
 		elapsed += 0.05
