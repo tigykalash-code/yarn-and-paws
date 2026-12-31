@@ -124,8 +124,10 @@ func get_interaction_text() -> String:
 	if is_open and actor != null and actor.global_position.y < -1.0:
 		return "ПКМ — подняться обратно в ангар"
 	if not story_unlocked:
-		var note_count := (story_owner.get("story_notes_found") as Array).size()
-		var rumor_count := (story_owner.get("story_rumors_heard") as Array).size()
+		var note_ids: Variant = story_owner.get("story_notes_found")
+		var rumor_records: Variant = story_owner.get("story_rumors_heard")
+		var note_count := note_ids.size() if note_ids is Array else 0
+		var rumor_count := rumor_records.size() if rumor_records is Array else 0
 		return "Люк заперт • Записки %d/2 • Слухи %d/2" % [mini(note_count, 2), mini(rumor_count, 2)]
 	if is_open:
 		return "Люк открыт — спускайся за золотыми мотками"
@@ -144,7 +146,9 @@ func interact_by(reader: Node) -> String:
 
 
 func interact() -> String:
-	var actor := story_owner.get("player") as Node if story_owner != null and is_instance_valid(story_owner) else null
+	if story_owner == null or not is_instance_valid(story_owner):
+		return "Люк не поддаётся."
+	var actor := story_owner.get("player") as Node
 	return interact_by(actor)
 
 
